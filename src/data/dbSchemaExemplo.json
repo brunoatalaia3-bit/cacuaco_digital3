@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "EsquemaBancoDadosEscolas",
+  "description": "Estrutura de dados em Português preparada para fácil integração com MySQL e PHP no Backend",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Coluna MySQL: id_escola (VARCHAR(64) PRIMARY KEY)"
+    },
+    "nome": {
+      "type": "string",
+      "description": "Coluna MySQL: nome_escola (VARCHAR(255) NOT NULL)"
+    },
+    "tipo_gestao": {
+      "type": "string",
+      "enum": ["publica", "comparticipada", "privada"],
+      "description": "Coluna MySQL: tipo_gestao ENUM('publica', 'comparticipada', 'privada')"
+    },
+    "nivel_ensino": {
+      "type": "string",
+      "enum": ["primario", "secundario", "medio"],
+      "description": "Coluna MySQL: nivel_ensino ENUM('primario', 'secundario', 'medio')"
+    },
+    "turnos": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Coluna MySQL: turnos (TEXT ou JSON)"
+    },
+    "localizacao": {
+      "type": "object",
+      "properties": {
+        "distrito": { "type": "string", "description": "Coluna MySQL: distrito_urbano (VARCHAR(100))" },
+        "bairro": { "type": "string", "description": "Coluna MySQL: bairro (VARCHAR(100))" },
+        "rua": { "type": "string", "description": "Coluna MySQL: rua_referencia (VARCHAR(255))" }
+      },
+      "required": ["distrito", "bairro"]
+    },
+    "coordenadores": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "cargo": { "type": "string", "description": "Coluna MySQL: cargo (VARCHAR(100))" },
+          "estado": { "type": "string", "description": "Coluna MySQL: estado_exercicio (VARCHAR(100))" }
+        }
+      },
+      "description": "Lista de coordenadores e responsáveis pedagógicos"
+    },
+    "cursos": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Coluna MySQL: cursos_ministrados (TEXT ou JSON)"
+    },
+    "infraestruturas": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Coluna MySQL: infraestruturas (TEXT ou JSON)"
+    },
+    "estatisticas": {
+      "type": "object",
+      "properties": {
+        "alunos_qtd": { "type": "integer", "description": "Coluna MySQL: total_alunos (INT)" },
+        "funcionarios_qtd": { "type": "integer", "description": "Coluna MySQL: total_funcionarios (INT)" },
+        "salas_qtd": { "type": "integer", "description": "Coluna MySQL: total_salas (INT)" }
+      }
+    },
+    "contactos": {
+      "type": "object",
+      "properties": {
+        "telefone": { "type": "string", "description": "Coluna MySQL: telefone (VARCHAR(50))" },
+        "email": { "type": "string", "description": "Coluna MySQL: email (VARCHAR(100))" },
+        "horario_atendimento": { "type": "string", "description": "Coluna MySQL: horario_atendimento (VARCHAR(255))" }
+      }
+    }
+  },
+  "required": ["id", "nome", "tipo_gestao", "nivel_ensino", "localizacao", "coordenadores", "cursos", "infraestruturas", "estatisticas", "contactos"]
+}

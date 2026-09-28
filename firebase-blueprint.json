@@ -1,0 +1,37 @@
+{
+  "$schema": "https://firebase.google.com/docs/firestore/reference/security-rules.json",
+  "entities": {
+    "protocolos": {
+      "title": "Protocolos do Munícipe",
+      "description": "Requerimentos, pedidos de informação, denúncias e solicitações de munícipes em tempo real"
+    },
+    "noticias": {
+      "title": "Notícias Municipais",
+      "description": "Notícias e comunicados de imprensa da administração de Cacuaco"
+    },
+    "instituicoes": {
+      "title": "Instituições e Infraestruturas",
+      "description": "Escolas, hospitais, centros de saúde, mercados, armazéns e transportes"
+    },
+    "cadastramentos_comerciais": {
+      "title": "Cadastramentos Comerciais",
+      "description": "Registo de estabelecimentos comerciais, lojas, cantinas e feirantes"
+    },
+    "comunicados_institucionais": {
+      "title": "Comunicações Internas e SMS",
+      "description": "Mensagens, ofícios, circulares e SMS entre direções municipais e painel admin"
+    },
+    "usuarios": {
+      "title": "Utilizadores do Sistema",
+      "description": "Contas administrativas, administradores-adjuntos e gestores de direção"
+    },
+    "eventos": {
+      "title": "Eventos Municipais",
+      "description": "Agenda oficial de eventos municipais de Cacuaco"
+    },
+    "configuracoes": {
+      "title": "Configurações do Portal",
+      "description": "Textos dinâmicos, contactos e rodapé oficial"
+    }
+  }
+}

@@ -1,0 +1,1328 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  FileText, Plus, X, Search, Paperclip,
+  CheckCircle2, AlertCircle, Clock, ChevronDown,
+  ChevronUp, ArrowRight, ShieldCheck, Download,
+  Mail, ClipboardList, Shield, Landmark, Lock, Edit3, MessageSquare,
+  Building2, GraduationCap, Globe
+} from 'lucide-react';
+import {
+  ComunicadoInstitucional
+} from '../../types';
+import {
+  getStoredComunicadosInstitucionais,
+  addComunicadoInstitucional,
+  despacharComunicadoInstitucional,
+  getStoredProtocols,
+  markAllSmsAsRead,
+  CitizenProtocol
+} from '../../data/municipalStore';
+import { LISTA_DIRECOES_MUNICIPAIS } from '../../utils/rbac';
+
+interface AdminComunicacoesSMSProps {
+  direcaoFiltroId?: string;
+  direcaoNome?: string;
+  onShowFeedback?: (msg: string) => void;
+  userRole?: string;
+  userEmail?: string;
+  userNome?: string;
+  userCargo?: string;
+}
+
+// PDF padrão em Base64 para download/visualização direta
+const SAMPLE_PDF_DATA_URL = 'data:application/pdf;base64,JVBERi0xLjQKJcTl8uXrp/Og0MTGCjQgMCBvYmoKPDwKL0NyZWF0b3IgKFBvcnRhbCBNdW5pY2lwYWwgZGUgQ2FjdWFjbyAtIEFkbWluaXN0cmHDp8OjbyBNdW5pY2lwYWwpCi9Qcm9kdWNlciAoR292ZXJubyBkZSBBbmdvbGEpCi9UaXRsZSAoRG9jdW1lbnRvIE9maWNpYWwgQWRtaW5pc3RyYXRpdm8pCj4+CmVuZG9iagoxIDAgb2JqCjw8Ci9UeXBlIC9DYXRhbG9nCi9QYWdlcyAyIDAgUgo+PgplbmRvYmoKMiAwIG9iago8PAovVHlwZSAvUGFnZXMKL0tpZHMgWzMgMCBSXQovQ291bnQgMQo+PgplbmRvYmoKMyAwIG9iago8PAovVHlwZSAvUGFnZQovUGFyZW50IDIgMCBSCi9NZWRpYUJveCBbMCAwIDU5NSA4NDJdCi9Db250ZW50cyA1IDAgUgovUmVzb3VyY2VzIDw8Ci9Gb250IDw8Ci9GMSA2IDAgUgo+Pgo+Pgo+PgplbmRvYmoKNiAwIG9iago8PAovVHlwZSAvRm9udAovU3VidHlwZSAvVHlwZTEKL0Jhc2VGb250IC9IZWx2ZXRpY2EKL0VuY29kaW5nIC9XaW5BbnNpRW5jb2RpbmcKPj4KZW5kb2JqCjUgMCBvYmoKPDwKL0xlbmd0aCAxNzUKPj4Kc3RyZWFtCkJUCi9GMSAxNCBUZgoxIDAgMCAxIDUwIDc3MCBUbQooUkVQw5pCTElDQSBERSBBTkdPTEEgLSBHT1ZFUk5PIExPQ0FMKSBUagowIC0yNSBUZAovRjEgMTIgVGYKKEFETUlOSVNUSkHDh8ODTyBNVU5JQ0lQQUwgREUgQ0FDVUFDTykgVGoKMCAtMzAgVGMKKERvY3VtZW50byBPZmljaWFsIGRlIEV4cGVkaWVudGUgZSBDb211bmljYcOnw6NvKSBUagpFVAplbmRzdHJlYW0KZW5kb2JqCnhyZWYKMCA3CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDEzNSAwMDAwMCBuIAowMDAwMDAwMTg0IDAwMDAwIG4gCjAwMDAwMDAyMzUgMDAwMDAgbiAKMDAwMDAwMDAxNSAwMDAwMCBuIAowMDAwMDAwNDI5IDAwMDAwIG4gCjAwMDAwMDAzMzYgMDAwMDAgbiAKdHJhaWxlcgo8PAovU2l6ZSA3Ci9Sb290IDEgMCBSCj4+CnN0YXJ0eHJlZgo2NTQKJSVFT0Y=';
+
+// Tipo unificado para exibição minimalista
+interface DocumentoProtocoloItem {
+  id: string;
+  tipoFluxo: 'interno' | 'protocolo_utente';
+  protocoloNum: string;
+  titulo: string;
+  cidadaoNome?: string;
+  dataHora: string;
+  remetenteNome: string;
+  remetenteCargo?: string;
+  destinatarioNome: string;
+  atendenteNome?: string;
+  mensagem: string;
+  status: string;
+  statusColor: 'yellow' | 'green' | 'blue' | 'slate';
+  statusLabel: string;
+  documentoPdf?: {
+    nome: string;
+    tamanho: string;
+    dataUrl: string;
+  };
+  despachoOficial?: {
+    texto?: string;
+    responsavel?: string;
+    data?: string;
+  };
+  rawComunicado?: ComunicadoInstitucional;
+  rawProtocol?: CitizenProtocol;
+}
+
+export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
+  direcaoFiltroId,
+  direcaoNome,
+  onShowFeedback,
+  userRole = 'admin_geral',
+  userEmail = 'admin.geral@cacuaco.gov.ao',
+  userNome = 'Administrador Geral',
+  userCargo = 'Administrador Geral Municipal'
+}) => {
+  const isGestorConteudo = userRole === 'gestor_conteudo';
+
+  // Aba ativa principal: 'interno' | 'protocolos' (gestor de conteúdo tem apenas 'interno')
+  const [activeWorkflowTab, setActiveWorkflowTab] = useState<'interno' | 'protocolos'>(
+    isGestorConteudo ? 'interno' : 'interno'
+  );
+
+  // Forçar 'interno' se for gestor de conteúdo
+  useEffect(() => {
+    if (isGestorConteudo && activeWorkflowTab !== 'interno') {
+      setActiveWorkflowTab('interno');
+    }
+  }, [isGestorConteudo, activeWorkflowTab]);
+  
+  // Lista de Comunicados e Protocolos
+  const [comunicados, setComunicados] = useState<ComunicadoInstitucional[]>([]);
+  const [citizenProtocols, setCitizenProtocols] = useState<CitizenProtocol[]>([]);
+  
+  // Controle de expansão de notas/comentários por item ID (a entidade só vê se clicar)
+  const [expandedNotes, setExpandedNotes] = useState<Record<string, boolean>>({});
+
+  // Filtro de pesquisa
+  const [searchTerm, setSearchTerm] = useState<string>('');
+
+  // Modais
+  const [showModalNovoEnvio, setShowModalNovoEnvio] = useState<boolean>(false);
+  const [showModalDespacho, setShowModalDespacho] = useState<boolean>(false);
+  const [selectedItemForDespacho, setSelectedItemForDespacho] = useState<DocumentoProtocoloItem | null>(null);
+  const [despachoTexto, setDespachoTexto] = useState<string>('');
+  const [novoStatus, setNovoStatus] = useState<string>('Despachado');
+
+  // Formulário de Novo Envio
+  const [formWorkflowTipo, setFormWorkflowTipo] = useState<'interno' | 'protocolo_utente'>('interno');
+  const [formDestinatario, setFormDestinatario] = useState<string>('educacao');
+  const [formAssunto, setFormAssunto] = useState<string>('');
+  const [formCidadaoNome, setFormCidadaoNome] = useState<string>('');
+  const [formAtendenteNome, setFormAtendenteNome] = useState<string>('Maria João (Atendente Balcão Único)');
+  const [formMensagem, setFormMensagem] = useState<string>('');
+  const [formPdf, setFormPdf] = useState<{ nome: string; tamanho: string; dataUrl: string } | null>(null);
+  const [formError, setFormError] = useState<string>('');
+  const [isSending, setIsSending] = useState<boolean>(false);
+  const [feedbackSuccess, setFeedbackSuccess] = useState<string>('');
+
+  // Carregar dados
+  const loadData = () => {
+    const coms = getStoredComunicadosInstitucionais();
+    setComunicados(coms);
+    const prots = getStoredProtocols();
+    setCitizenProtocols(prots);
+  };
+
+  useEffect(() => {
+    // Ao clicar e abrir a aba/módulo de Mensagens SMS, todas as mensagens não lidas são marcadas como lidas automaticamente
+    markAllSmsAsRead();
+    loadData();
+    window.addEventListener('cacuaco_comunicados_changed', loadData);
+    window.addEventListener('municipal_protocols_changed', loadData);
+    return () => {
+      window.removeEventListener('cacuaco_comunicados_changed', loadData);
+      window.removeEventListener('municipal_protocols_changed', loadData);
+    };
+  }, []);
+
+  // Alternar visualização da nota/SMS (clique para expandir/ocultar)
+  const toggleNote = (id: string) => {
+    setExpandedNotes(prev => ({
+      ...prev,
+      [id]: !prev[id]
+    }));
+  };
+
+  // Upload do ficheiro PDF
+  const handlePdfUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setFormError('');
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+      setFormError('Por favor anexe um ficheiro em formato PDF (.pdf).');
+      return;
+    }
+
+    if (file.size > 10 * 1024 * 1024) {
+      setFormError('O ficheiro selecionado ultrapassa o limite de 10 MB.');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const dataUrl = event.target?.result as string;
+      const tamanho = file.size > 1024 * 1024 
+        ? `${(file.size / (1024 * 1024)).toFixed(2)} MB` 
+        : `${Math.round(file.size / 1024)} KB`;
+
+      setFormPdf({
+        nome: file.name,
+        tamanho,
+        dataUrl
+      });
+    };
+    reader.readAsDataURL(file);
+  };
+
+  // Download do PDF
+  const handleDownloadPdf = (pdf: { nome: string; dataUrl: string }) => {
+    try {
+      const link = document.createElement('a');
+      link.href = pdf.dataUrl;
+      link.download = pdf.nome.endsWith('.pdf') ? pdf.nome : `${pdf.nome}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      if (onShowFeedback) {
+        onShowFeedback(`A descarregar ${pdf.nome}...`);
+      }
+    } catch {
+      window.open(pdf.dataUrl, '_blank');
+    }
+  };
+
+  // Submissão do Documento / Protocolo
+  const handleSubmitEnvio = (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError('');
+
+    if (!formAssunto.trim()) {
+      setFormError('Por favor preencha o assunto ou título.');
+      return;
+    }
+
+    if (formWorkflowTipo === 'protocolo_utente' && !formCidadaoNome.trim()) {
+      setFormError('Por favor informe o nome do munícipe requerente.');
+      return;
+    }
+
+    setIsSending(true);
+
+    let destNome = 'Direção Municipal';
+    const foundDir = LISTA_DIRECOES_MUNICIPAIS.find(d => d.id === formDestinatario);
+    if (foundDir) {
+      destNome = foundDir.nome;
+    } else if (formDestinatario === 'admin_geral') {
+      destNome = 'Administração Geral';
+    } else if (formDestinatario === 'gestor_conteudo') {
+      destNome = 'Gestor de Conteúdo (Redação do Portal)';
+    } else if (formDestinatario === 'todas_escolas') {
+      destNome = 'Rede Escolar de Cacuaco';
+    }
+
+    const finalPdf = formPdf || {
+      nome: `${formAssunto.trim().replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 30) || 'Oficio'}.pdf`,
+      tamanho: '1.45 MB',
+      dataUrl: SAMPLE_PDF_DATA_URL
+    };
+
+    setTimeout(() => {
+      if (formWorkflowTipo === 'protocolo_utente') {
+        // Registo de protocolo de utente triado pelo atendente
+        addComunicadoInstitucional({
+          assunto: formAssunto.trim(),
+          mensagem: formMensagem.trim() || 'Requerimento com documentação conferida e validada no atendimento.',
+          fluxo: 'atendente_para_admin',
+          canal: 'oficio_pdf',
+          urgencia: 'Normal',
+          remetenteNome: formAtendenteNome,
+          remetenteCargo: 'Atendente Balcão Único',
+          remetenteEmail: userEmail,
+          direcaoOrigemId: 'balcao_unico',
+          direcaoOrigemNome: 'Balcão Único do Cidadão',
+          destinatarioTipo: 'direcao',
+          destinatarioNome: destNome,
+          direcaoDestinoId: formDestinatario,
+          direcaoDestinoNome: destNome,
+          tipoComunicado: 'Ofício de Solicitação',
+          cidadaoNome: formCidadaoNome.trim(),
+          atendenteOrigemNome: formAtendenteNome.split('(')[0].trim(),
+          protocoloOriginal: `2026/${Math.floor(100 + Math.random() * 900)}`,
+          documentoPdf: finalPdf,
+          status: 'Recebido'
+        });
+      } else {
+        // Envio direto interno entre Direções, Instituições, Operadores e Administração / Gestor de Conteúdo
+        const isParaConteudo = formDestinatario === 'gestor_conteudo';
+        let destTipo: any = 'direcao';
+        if (formDestinatario === 'admin_geral') destTipo = 'admin_geral';
+        else if (isParaConteudo) destTipo = 'gestor_conteudo';
+        else if (formDestinatario === 'todas_escolas') destTipo = 'todas_escolas';
+
+        addComunicadoInstitucional({
+          assunto: formAssunto.trim(),
+          mensagem: formMensagem.trim() || (isParaConteudo ? 'Solicitação de publicação de notícia/conteúdo oficial no portal municipal.' : 'Documento oficial enviado para despacho administrativo.'),
+          fluxo: isParaConteudo ? 'direcao_para_admin' : 'direcao_para_admin',
+          canal: isParaConteudo ? 'sms' : 'oficio_pdf',
+          urgencia: 'Normal',
+          remetenteNome: direcaoNome || userNome,
+          remetenteCargo: userCargo || (isGestorConteudo ? 'Redação Municipal' : 'Direção Municipal'),
+          remetenteEmail: userEmail,
+          direcaoOrigemId: direcaoFiltroId || (isGestorConteudo ? 'conteudo' : 'direcao'),
+          direcaoOrigemNome: direcaoNome || (userCargo || 'Direção Municipal'),
+          destinatarioTipo: destTipo,
+          destinatarioNome: destNome,
+          direcaoDestinoId: isParaConteudo ? 'conteudo' : formDestinatario,
+          direcaoDestinoNome: destNome,
+          tipoComunicado: isParaConteudo ? 'SMS de Solicitação' : 'Relatório Periódico',
+          documentoPdf: finalPdf,
+          smsEntregue: isParaConteudo ? true : undefined,
+          smsOperadora: isParaConteudo ? 'Unitel' : undefined,
+          status: isParaConteudo ? 'Enviado por SMS' : 'Recebido'
+        });
+      }
+
+      setIsSending(false);
+      setShowModalNovoEnvio(false);
+
+      setFormAssunto('');
+      setFormCidadaoNome('');
+      setFormMensagem('');
+      setFormPdf(null);
+      loadData();
+
+      const msg = formWorkflowTipo === 'protocolo_utente'
+        ? `Protocolo de ${formCidadaoNome} validado e encaminhado com sucesso para ${destNome}!`
+        : formDestinatario === 'gestor_conteudo'
+          ? `Pedido de publicação e SMS enviados com sucesso para o Gestor de Conteúdo!`
+          : `Documento "${formAssunto}" enviado com sucesso para ${destNome}!`;
+
+      setFeedbackSuccess(msg);
+      setTimeout(() => setFeedbackSuccess(''), 5000);
+      if (onShowFeedback) {
+        onShowFeedback(msg);
+      }
+    }, 400);
+  };
+
+  // Abrir Modal de Despacho / Publicação
+  const handleOpenDespacho = (item: DocumentoProtocoloItem) => {
+    if (userRole === 'admin_auxiliar') {
+      if (onShowFeedback) {
+        onShowFeedback('Aviso: As comunicações de SMS e protocolos da Administração são direcionados e despachados exclusivamente pelo Administrador Geral.');
+      }
+      return;
+    }
+    setSelectedItemForDespacho(item);
+    setDespachoTexto(item.despachoOficial?.texto || '');
+    setNovoStatus(
+      isGestorConteudo
+        ? (item.status === 'Publicado' ? 'Publicado' : 'Publicado')
+        : (item.status === 'Despachado' ? 'Despachado' : 'Despachado')
+    );
+    setShowModalDespacho(true);
+  };
+
+  // Guardar Despacho / Publicação Editorial
+  const handleSalvarDespacho = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedItemForDespacho || !despachoTexto.trim()) return;
+
+    if (selectedItemForDespacho.rawComunicado) {
+      despacharComunicadoInstitucional(
+        selectedItemForDespacho.rawComunicado.id,
+        despachoTexto.trim(),
+        userNome,
+        novoStatus as any,
+        userCargo || (isGestorConteudo ? 'Gestão de Conteúdo' : 'Administração Municipal')
+      );
+    }
+
+    setShowModalDespacho(false);
+    setSelectedItemForDespacho(null);
+    loadData();
+
+    const msg = isGestorConteudo
+      ? 'Publicação / Resposta editorial registada com sucesso no portal!'
+      : 'Despacho administrativo registado com sucesso!';
+    setFeedbackSuccess(msg);
+    setTimeout(() => setFeedbackSuccess(''), 5000);
+    if (onShowFeedback) {
+      onShowFeedback(msg);
+    }
+  };
+
+  // Mapear dados unificados
+  const unifiedItems: DocumentoProtocoloItem[] = useMemo(() => {
+    const list: DocumentoProtocoloItem[] = [];
+
+    // 1. Protocolos de Munícipes (CitizenProtocols do balcão/portal)
+    citizenProtocols.forEach(p => {
+      // Regra de Tramitação: Para o Administrador Geral/Auxiliar, pedidos e SMS do portal só chegam se o atendente tiver validado/permitido
+      if ((userRole === 'admin_geral' || userRole === 'admin_auxiliar') && !p.encaminhadoPorAtendente && p.status === 'Recebido') {
+        return;
+      }
+
+      const atendenteTramit = p.historicoTramitacao?.find(h => 
+        h.acao.toLowerCase().includes('triagem') || 
+        h.responsavel.toLowerCase().includes('atendente') ||
+        h.responsavel.toLowerCase().includes('balcão')
+      );
+      const atendenteNome = atendenteTramit ? atendenteTramit.responsavel : 'Maria João (Atendente Balcão Único)';
+
+      const isDespachado = p.status === 'Respondido' || p.status === 'Concluído';
+      const statusLabel = isDespachado
+        ? 'Despachado'
+        : `Encaminhado para ${p.setorResponsavel || 'Direção Competente'}`;
+
+      list.push({
+        id: `cp-${p.id}`,
+        tipoFluxo: 'protocolo_utente',
+        protocoloNum: p.protocolo.replace(/^PROT-/, ''),
+        titulo: p.assunto,
+        cidadaoNome: p.cidadaoNome,
+        dataHora: p.dataSubmissao,
+        remetenteNome: p.cidadaoNome,
+        destinatarioNome: p.setorResponsavel || 'Direção Competente',
+        atendenteNome,
+        mensagem: p.mensagem,
+        status: p.status,
+        statusColor: isDespachado ? 'green' : 'yellow',
+        statusLabel,
+        documentoPdf: p.anexos?.[0] ? {
+          nome: p.anexos[0].nomeOriginal,
+          tamanho: p.anexos[0].tamanhoFormatado,
+          dataUrl: SAMPLE_PDF_DATA_URL
+        } : {
+          nome: `Requerimento_${p.protocolo.replace(/\//g, '_')}.pdf`,
+          tamanho: '1.45 MB',
+          dataUrl: SAMPLE_PDF_DATA_URL
+        },
+        despachoOficial: p.respostaOficial ? {
+          texto: p.respostaOficial,
+          responsavel: p.respondidoPor,
+          data: p.dataResposta
+        } : undefined,
+        rawProtocol: p
+      });
+    });
+
+    // 2. Comunicados e Documentos Internos / Protocolos de Atendente
+    comunicados.forEach(c => {
+      const isUtente = c.cidadaoNome || c.fluxo === 'atendente_para_admin' || c.tipoComunicado === 'SMS Munícipe Redirecionada';
+
+      if (isUtente) {
+        const isDespachado = c.status === 'Despachado';
+        const statusLabel = isDespachado
+          ? 'Despachado'
+          : `Encaminhado para ${c.direcaoDestinoNome || 'Direção'}`;
+
+        list.push({
+          id: `com-${c.id}`,
+          tipoFluxo: 'protocolo_utente',
+          protocoloNum: c.protocoloOriginal || c.protocolo?.replace(/^SMS-ATEND-/, '') || c.numeroOficio,
+          titulo: c.assunto.replace(/^SMS URGENTE REDIRECIONADA:\s*/i, '').replace(/^SMS REDIRECIONADA:\s*/i, ''),
+          cidadaoNome: c.cidadaoNome || 'Munícipe de Cacuaco',
+          dataHora: `${c.dataEnvio}${c.horaEnvio ? `, ${c.horaEnvio}` : ''}`,
+          remetenteNome: c.cidadaoNome || c.remetenteNome,
+          destinatarioNome: c.direcaoDestinoNome,
+          atendenteNome: c.atendenteOrigemNome ? `${c.atendenteOrigemNome} (Atendente Balcão Único)` : c.remetenteNome,
+          mensagem: c.mensagem || 'Requerimento com documentação conferida.',
+          status: c.status,
+          statusColor: isDespachado ? 'green' : 'yellow',
+          statusLabel,
+          documentoPdf: c.documentoPdf || {
+            nome: `Processo_${c.numeroOficio.replace(/\//g, '_')}.pdf`,
+            tamanho: '1.20 MB',
+            dataUrl: SAMPLE_PDF_DATA_URL
+          },
+          despachoOficial: c.despachoOficial ? {
+            texto: c.despachoOficial.despachoTexto || c.despachoOficial.texto,
+            responsavel: c.despachoOficial.despachadoPor || c.despachoOficial.responsavel,
+            data: c.despachoOficial.dataDespacho || c.despachoOficial.data
+          } : undefined,
+          rawComunicado: c
+        });
+      } else {
+        // Envio Direto (Interno)
+        const isDespachado = c.status === 'Despachado';
+        const statusLabel = isDespachado ? 'Despachado' : c.status;
+
+        list.push({
+          id: `com-int-${c.id}`,
+          tipoFluxo: 'interno',
+          protocoloNum: c.protocolo || c.numeroOficio,
+          titulo: c.assunto,
+          dataHora: `${c.dataEnvio}${c.horaEnvio ? `, ${c.horaEnvio}` : ''}`,
+          remetenteNome: c.direcaoOrigemNome || c.remetenteNome,
+          remetenteCargo: c.remetenteCargo,
+          destinatarioNome: c.destinatarioNome || c.direcaoDestinoNome,
+          mensagem: c.mensagem || 'Comunicação oficial interna expedida.',
+          status: c.status,
+          statusColor: isDespachado ? 'green' : 'blue',
+          statusLabel,
+          documentoPdf: c.documentoPdf || {
+            nome: `Oficio_${c.numeroOficio.replace(/\//g, '_')}.pdf`,
+            tamanho: '1.45 MB',
+            dataUrl: SAMPLE_PDF_DATA_URL
+          },
+          despachoOficial: c.despachoOficial ? {
+            texto: c.despachoOficial.despachoTexto || c.despachoOficial.texto,
+            responsavel: c.despachoOficial.despachadoPor || c.despachoOficial.responsavel,
+            data: c.despachoOficial.dataDespacho || c.despachoOficial.data
+          } : undefined,
+          rawComunicado: c
+        });
+      }
+    });
+
+    return list;
+  }, [comunicados, citizenProtocols]);
+
+  // Contadores
+  const countInterno = useMemo(() => {
+    if (isGestorConteudo) {
+      return unifiedItems.filter(i =>
+        i.tipoFluxo === 'interno' && (
+          i.destinatarioNome.toLowerCase().includes('conteúdo') ||
+          i.destinatarioNome.toLowerCase().includes('portal') ||
+          i.remetenteNome.toLowerCase().includes('conteúdo') ||
+          (i.rawComunicado?.destinatarioTipo === 'gestor_conteudo') ||
+          (i.rawComunicado?.direcaoDestinoId === 'conteudo') ||
+          i.titulo.toLowerCase().includes('publicação') ||
+          i.titulo.toLowerCase().includes('portal') ||
+          i.titulo.toLowerCase().includes('notícia')
+        )
+      ).length;
+    }
+    return unifiedItems.filter(i => i.tipoFluxo === 'interno').length;
+  }, [unifiedItems, isGestorConteudo]);
+
+  const countProtocolos = useMemo(() => {
+    return unifiedItems.filter(i => i.tipoFluxo === 'protocolo_utente').length;
+  }, [unifiedItems]);
+
+  // Itens filtrados pela aba e busca
+  const displayedItems = unifiedItems.filter(item => {
+    if (activeWorkflowTab === 'interno' && item.tipoFluxo !== 'interno') return false;
+    if (activeWorkflowTab === 'protocolos' && item.tipoFluxo !== 'protocolo_utente') return false;
+
+    if (isGestorConteudo) {
+      // O Gestor de Conteúdo visualiza exclusivamente pedidos de publicação e comunicações direcionadas a ele ou ao portal
+      const isParaConteudo =
+        item.destinatarioNome.toLowerCase().includes('conteúdo') ||
+        item.destinatarioNome.toLowerCase().includes('portal') ||
+        item.remetenteNome.toLowerCase().includes('conteúdo') ||
+        (item.rawComunicado?.destinatarioTipo === 'gestor_conteudo') ||
+        (item.rawComunicado?.direcaoDestinoId === 'conteudo') ||
+        item.titulo.toLowerCase().includes('publicação') ||
+        item.titulo.toLowerCase().includes('portal') ||
+        item.titulo.toLowerCase().includes('notícia');
+      if (!isParaConteudo) return false;
+    }
+
+    if (searchTerm.trim() !== '') {
+      const term = searchTerm.toLowerCase();
+      const match =
+        item.titulo.toLowerCase().includes(term) ||
+        item.protocoloNum.toLowerCase().includes(term) ||
+        item.remetenteNome.toLowerCase().includes(term) ||
+        item.destinatarioNome.toLowerCase().includes(term) ||
+        (item.cidadaoNome && item.cidadaoNome.toLowerCase().includes(term)) ||
+        (item.atendenteNome && item.atendenteNome.toLowerCase().includes(term)) ||
+        item.mensagem.toLowerCase().includes(term);
+      if (!match) return false;
+    }
+
+    return true;
+  });
+
+  // Limpeza de título de Documento Interno
+  const cleanInternalTitle = (t: string) => {
+    return t.replace(/^DOCUMENTO INTERNO\s*[-—–]\s*/i, '').trim();
+  };
+
+  // Limpeza de título de Protocolo
+  const cleanProtocolTitle = (t: string) => {
+    return t.replace(/^PROTOCOLO\s*(?:#[^—–\-]+)?\s*[-—–]\s*/i, '').trim();
+  };
+
+  // Formatação limpa de datas: "2026-03-11, 08:30" -> "11 Mar, 08:30"
+  const formatCleanDate = (dStr?: string) => {
+    if (!dStr) return '';
+    const match = dStr.match(/(\d{4})-(\d{2})-(\d{2})(?:[,\s]+(\d{2}:\d{2}))?/);
+    if (match) {
+      const months = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+      const day = parseInt(match[3], 10);
+      const month = months[parseInt(match[2], 10) - 1] || match[2];
+      const time = match[4] ? `, ${match[4]}` : '';
+      return `${day} ${month}${time}`;
+    }
+    return dStr;
+  };
+
+  // Formatação amigável e enxuta de nomes
+  const formatRemetenteName = (name?: string) => {
+    if (!name) return 'Direção';
+    if (name.toLowerCase().includes('educação')) return 'Dir. Educação';
+    if (name.toLowerCase().includes('saúde')) return 'Dir. Saúde';
+    if (name.toLowerCase().includes('transporte')) return 'Dir. Transportes';
+    if (name.toLowerCase().includes('ambiente')) return 'Dir. Ambiente';
+    if (name.toLowerCase().includes('económico') || name.toLowerCase().includes('promoção')) return 'Dir. Económica';
+    if (name.toLowerCase().includes('fiscalização')) return 'Comando Fiscalização';
+    if (name.toLowerCase().includes('escola 4002') || name.toLowerCase().includes('antónio mateus')) return 'Escola 4002 / Operador';
+    if (name.toLowerCase().includes('escola')) return name;
+    return name;
+  };
+
+  const formatDestinatarioName = (name?: string) => {
+    if (!name) return 'Gabinete';
+    if (name.toLowerCase().includes('conteúdo') || name.toLowerCase().includes('portal')) return 'Gestor de Conteúdo';
+    if (name.toLowerCase().includes('escolas')) return 'Escolas de Cacuaco';
+    if (name.toLowerCase().includes('gabinete') && name.toLowerCase().includes('geral')) return 'Gabinete do Admin. Geral';
+    if (name.toLowerCase().includes('educação')) return 'Dir. Educação';
+    if (name.toLowerCase().includes('saúde')) return 'Dir. Saúde';
+    return name;
+  };
+
+  const formatMunicipeName = (name?: string) => {
+    if (!name) return 'Munícipe';
+    const parts = name.trim().split(/\s+/);
+    if (parts.length > 2) return `${parts[0]} ${parts[1]}`;
+    return name;
+  };
+
+  const formatAtendenteName = (name?: string) => {
+    if (!name) return 'Maria João';
+    return name.replace(/\s*\([^)]*\)/g, '').trim();
+  };
+
+  return (
+    <div className="space-y-4">
+      
+      {/* ALERTA DE SUCESSO */}
+      {feedbackSuccess && (
+        <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between text-emerald-900 text-xs font-semibold shadow-2xs">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>{feedbackSuccess}</span>
+          </div>
+          <button
+            onClick={() => setFeedbackSuccess('')}
+            className="text-emerald-700 hover:text-emerald-900 cursor-pointer p-1"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* CABEÇALHO GESTÃO DE DOCUMENTOS & PROTOCOLOS (Exibido na Aba Protocolos de Utentes como no Layout 2) */}
+      {activeWorkflowTab === 'protocolos' && (
+        <div className="bg-white px-5 py-4 rounded-xl border border-slate-200/80 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm sm:text-base font-bold text-slate-900 tracking-tight">
+              GESTÃO DE DOCUMENTOS & PROTOCOLOS
+            </h2>
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              Fluxo oficial: envios diretos internos e triagem presencial/remota de requerimentos de utentes.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setFormWorkflowTipo('protocolo_utente');
+              setFormAssunto('');
+              setFormCidadaoNome('');
+              setFormMensagem('');
+              setFormPdf(null);
+              setFormError('');
+              setShowModalNovoEnvio(true);
+            }}
+            className="px-3.5 py-2 bg-[#1054A3] hover:bg-[#0D4485] text-white font-semibold rounded-lg text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs shrink-0 transition-colors"
+          >
+            <Plus className="w-3.5 h-3.5 text-amber-300" />
+            <span>+ Enviar Documento</span>
+          </button>
+        </div>
+      )}
+
+      {/* FAIXA INSTITUCIONAL / GABINETE / POSTO */}
+      {userRole === 'admin_auxiliar' ? (
+        <div className="bg-slate-50 border border-slate-200 text-slate-800 rounded-xl px-4 py-3 text-xs flex items-center gap-3 shadow-2xs">
+          <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+            <Shield className="w-4 h-4" />
+          </div>
+          <div>
+            <div className="font-bold text-slate-900">Gabinete do Administrador-Adjunto • Modo de Acompanhamento</div>
+            <p className="text-[11px] text-slate-600 leading-relaxed mt-0.5">
+              Por diretriz municipal, as <strong>SMS e protocolos</strong> de munícipes e comunicações da Administração são canalizados e despachados exclusivamente pelo <strong>Administrador Geral</strong>.
+            </p>
+          </div>
+        </div>
+      ) : userRole === 'admin_geral' ? (
+        <div className="bg-slate-50 border border-slate-200 text-slate-800 rounded-xl px-4 py-3 text-xs flex items-center gap-3 shadow-2xs">
+          <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+            <Landmark className="w-4 h-4" />
+          </div>
+          <div>
+            <div className="font-bold text-slate-900">Gabinete do Administrador Municipal Geral</div>
+            <p className="text-[11px] text-slate-600 leading-relaxed mt-0.5">
+              Canal centralizado e exclusivo de receção e despacho das <strong>SMS e protocolos</strong> da Administração Municipal.
+            </p>
+          </div>
+        </div>
+      ) : userRole === 'gestor_direcao' || userRole === 'gestor_institucional' ? (
+        <div className="bg-slate-50 border border-slate-200 text-slate-800 rounded-xl px-4 py-3 text-xs flex items-center gap-3 shadow-2xs">
+          <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+            <Building2 className="w-4 h-4 text-[#1054A3]" />
+          </div>
+          <div>
+            <div className="font-bold text-slate-900">
+              Gabinete da Direção Municipal {direcaoNome ? `de ${direcaoNome}` : (userCargo || '')}
+            </div>
+            <p className="text-[11px] text-slate-600 leading-relaxed mt-0.5">
+              Canal setorial oficial de expedição direta, receção de orientações e acompanhamento de protocolos de utentes da Direção.
+            </p>
+          </div>
+        </div>
+      ) : userRole === 'gestor_instituicao' ? (
+        <div className="bg-slate-50 border border-slate-200 text-slate-800 rounded-xl px-4 py-3 text-xs flex items-center gap-3 shadow-2xs">
+          <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+            <GraduationCap className="w-4 h-4 text-[#1054A3]" />
+          </div>
+          <div>
+            <div className="font-bold text-slate-900">
+              Direção da Instituição • {userCargo || 'Escola / Unidade'}
+            </div>
+            <p className="text-[11px] text-slate-600 leading-relaxed mt-0.5">
+              Canal institucional de envio direto com a Direção Municipal e receção de orientações oficiais e protocolos comunitários da instituição.
+            </p>
+          </div>
+        </div>
+      ) : userRole === 'operador' || userRole === 'operador_institucional' ? (
+        <div className="bg-slate-50 border border-slate-200 text-slate-800 rounded-xl px-4 py-3 text-xs flex items-center gap-3 shadow-2xs">
+          <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+            <ClipboardList className="w-4 h-4 text-[#1054A3]" />
+          </div>
+          <div>
+            <div className="font-bold text-slate-900">
+              Posto Operacional Institucional • {userCargo || 'Operador de Registo'}
+            </div>
+            <p className="text-[11px] text-slate-600 leading-relaxed mt-0.5">
+              Expedição de documentos, pedidos diretos de publicação e registo de encaminhamentos de utentes.
+            </p>
+          </div>
+        </div>
+      ) : userRole === 'gestor_conteudo' ? (
+        <div className="bg-slate-50 border border-slate-200 text-slate-800 rounded-xl px-4 py-3 text-xs flex items-center gap-3 shadow-2xs">
+          <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+            <Globe className="w-4 h-4 text-emerald-600" />
+          </div>
+          <div>
+            <div className="font-bold text-slate-900">Redação & Gestão de Conteúdo Municipal</div>
+            <p className="text-[11px] text-slate-600 leading-relaxed mt-0.5">
+              Central de receção de <strong>pedidos de publicação e atualizações do portal</strong> enviados por SMS e PDF pelas Direções Municipais, Instituições e Operadores.
+            </p>
+          </div>
+        </div>
+      ) : null}
+
+      {/* ABAS DE FLUXO & FILTRO POR ASSUNTO */}
+      <div className="bg-white p-2.5 rounded-xl border border-slate-200/80 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        {/* Abas: [ Envio Direto ] e [ Protocolos de Utentes ] (Apenas Envio Direto para Gestor de Conteúdo) */}
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          <button
+            type="button"
+            onClick={() => setActiveWorkflowTab('interno')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-all flex items-center gap-2 whitespace-nowrap ${
+              activeWorkflowTab === 'interno'
+                ? 'bg-slate-900 text-white shadow-2xs'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80'
+            }`}
+          >
+            <Mail className="w-4 h-4" />
+            <span>{isGestorConteudo ? 'Envio Direto' : (activeWorkflowTab === 'interno' ? 'Envio Direto' : 'Envio Direto (Interno)')}</span>
+            <span className={`px-1.5 py-0.2 rounded-md text-[10px] font-mono ${
+              activeWorkflowTab === 'interno' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
+            }`}>
+              {countInterno}
+            </span>
+          </button>
+
+          {!isGestorConteudo && (
+            <button
+              type="button"
+              onClick={() => setActiveWorkflowTab('protocolos')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-all flex items-center gap-2 whitespace-nowrap ${
+                activeWorkflowTab === 'protocolos'
+                  ? 'bg-slate-900 text-white shadow-2xs'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80'
+              }`}
+            >
+              <ClipboardList className="w-4 h-4" />
+              <span>Protocolos de Utentes</span>
+              <span className={`px-1.5 py-0.2 rounded-md text-[10px] font-mono ${
+                activeWorkflowTab === 'protocolos' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
+              }`}>
+                {countProtocolos}
+              </span>
+            </button>
+          )}
+        </div>
+
+        {/* Campo de pesquisa e botão de envio interno */}
+        <div className="flex items-center gap-2">
+          <div className="relative sm:w-64">
+            <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-slate-400" />
+            <input
+              type="text"
+              placeholder="Filtrar por assunto..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full pl-8 pr-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-[#1054A3] focus:bg-white"
+            />
+          </div>
+          {activeWorkflowTab === 'interno' && (
+            <button
+              type="button"
+              onClick={() => {
+                setFormWorkflowTipo('interno');
+                setFormAssunto('');
+                setFormCidadaoNome('');
+                setFormMensagem('');
+                setFormPdf(null);
+                setFormError('');
+                setShowModalNovoEnvio(true);
+              }}
+              className="px-2.5 py-1.5 bg-[#1054A3] hover:bg-[#0D4485] text-white font-semibold rounded-lg text-xs flex items-center gap-1 cursor-pointer shadow-2xs shrink-0 transition-colors"
+              title="Enviar novo documento interno"
+            >
+              <Plus className="w-3.5 h-3.5 text-amber-300" />
+              <span className="hidden sm:inline">Enviar</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* LISTAGEM COM AS NOVAS CAIXAS ENXUTAS */}
+      {displayedItems.length === 0 ? (
+        <div className="bg-white rounded-xl p-8 text-center border border-slate-200/80 space-y-2">
+          <FileText className="w-8 h-8 text-slate-300 mx-auto" />
+          <h3 className="text-xs font-bold text-slate-700">Nenhum registo encontrado</h3>
+          <p className="text-[11px] text-slate-500 max-w-sm mx-auto">
+            Não existem documentos ou protocolos para o filtro selecionado.
+          </p>
+        </div>
+      ) : (
+        <div className="bg-white rounded-xl border border-slate-200/80 divide-y divide-slate-100 shadow-2xs overflow-hidden">
+          {displayedItems.map((item) => {
+            const isExpanded = !!expandedNotes[item.id];
+            
+            // Badge de status enxuta
+            const statusBadgeText = item.tipoFluxo === 'interno'
+              ? (item.statusLabel.toLowerCase().includes('enviado') ? 'Enviado p/ SMS' : item.statusLabel)
+              : (item.statusLabel.toLowerCase().includes('encaminhado') ? 'Encaminhado' : item.statusLabel);
+
+            return (
+              <div key={item.id} className="p-3.5 sm:p-4 hover:bg-slate-50/60 transition-colors space-y-2">
+                
+                {/* LINHA 1: TÍTULO À ESQUERDA | STATUS À DIREITA */}
+                <div className="flex items-start sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 min-w-0">
+                    {item.tipoFluxo === 'protocolo_utente' ? (
+                      <>
+                        <span className="font-mono text-xs sm:text-sm font-bold text-slate-900 shrink-0">
+                          #{item.protocoloNum}
+                        </span>
+                        <h3 className="text-xs sm:text-sm font-bold text-slate-900 truncate" title={item.titulo}>
+                          {cleanProtocolTitle(item.titulo)}
+                        </h3>
+                      </>
+                    ) : (
+                      <h3 className="text-xs sm:text-sm font-bold text-slate-900 truncate" title={item.titulo}>
+                        {cleanInternalTitle(item.titulo)}
+                      </h3>
+                    )}
+                  </div>
+
+                  {/* Badge de Status à direita */}
+                  <span className="px-2.5 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 text-slate-800 border border-slate-200 shrink-0 whitespace-nowrap">
+                    {statusBadgeText}
+                  </span>
+                </div>
+
+                {/* LINHA 2: METADADOS À ESQUERDA | BOTÕES [ PDF ] [ Responder ] À DIREITA */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+                  {/* Metadados à esquerda */}
+                  <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-1.5 min-w-0">
+                    {item.tipoFluxo === 'protocolo_utente' ? (
+                      <>
+                        <span>Munícipe:</span>
+                        <strong className="text-slate-800 font-semibold">{formatMunicipeName(item.cidadaoNome)}</strong>
+                        <span className="text-slate-300">•</span>
+                        <span>Validação:</span>
+                        <strong className="text-slate-800 font-semibold">{formatAtendenteName(item.atendenteNome)}</strong>
+                        <span className="text-slate-300">•</span>
+                        <span className="text-slate-500">{formatCleanDate(item.dataHora)}</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>De:</span>
+                        <strong className="text-slate-800 font-semibold">{formatRemetenteName(item.remetenteNome)}</strong>
+                        <span className="text-slate-300">•</span>
+                        <span>Para:</span>
+                        <strong className="text-slate-800 font-semibold">{formatDestinatarioName(item.destinatarioNome)}</strong>
+                        <span className="text-slate-300">•</span>
+                        <span className="text-slate-500">{formatCleanDate(item.dataHora)}</span>
+                      </>
+                    )}
+                  </div>
+
+                  {/* Botões à direita */}
+                  <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
+                    {item.documentoPdf && (
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadPdf(item.documentoPdf!)}
+                        className="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 text-xs font-medium rounded-md border border-slate-300 flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
+                      >
+                        <FileText className="w-3.5 h-3.5 text-slate-500" />
+                        <span>PDF</span>
+                      </button>
+                    )}
+
+                    {userRole === 'admin_auxiliar' ? (
+                      <span
+                        className="px-2.5 py-1 bg-slate-100 text-slate-400 text-[11px] font-medium rounded-md border border-slate-200 flex items-center gap-1.5 cursor-not-allowed select-none"
+                        title="As SMS e protocolos da Administração são direcionados e despachados exclusivamente pelo Administrador Geral"
+                      >
+                        <Lock className="w-3.5 h-3.5 text-slate-400" />
+                        <span>Despacho do Admin Geral</span>
+                      </span>
+                    ) : isGestorConteudo ? (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenDespacho(item)}
+                        className="px-2.5 py-1 bg-white hover:bg-emerald-50 text-emerald-800 text-xs font-semibold rounded-md border border-emerald-300 flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
+                      >
+                        <Globe className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>Publicar / Responder</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenDespacho(item)}
+                        className="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded-md border border-slate-300 flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
+                      >
+                        <Edit3 className="w-3.5 h-3.5 text-slate-600" />
+                        <span>Responder</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => toggleNote(item.id)}
+                      className="px-2 py-1 bg-white hover:bg-slate-100 text-slate-600 text-xs font-medium rounded-md border border-slate-300 flex items-center gap-1 cursor-pointer transition-colors"
+                      title="Clique para ler ou ocultar o conteúdo / SMS"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5 text-slate-400" />
+                      {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                    </button>
+                  </div>
+                </div>
+
+                {/* CAIXA EXPANSÍVEL DA NOTA / SMS / DESPACHO */}
+                {isExpanded && (
+                  <div className="mt-2 p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 space-y-2.5 animate-in fade-in duration-150">
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-[10px] font-bold text-slate-500 uppercase">
+                          {item.rawComunicado?.canal === 'sms' || item.tipoFluxo === 'interno' ? 'Conteúdo da Mensagem / Pedido via SMS:' : 'Conteúdo do Documento / Requerimento:'}
+                        </span>
+                        {item.rawComunicado?.smsEntregue && (
+                          <span className="text-[10px] text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 font-medium">
+                            SMS Recebido via {item.rawComunicado.smsOperadora || 'Unitel'}
+                          </span>
+                        )}
+                      </div>
+                      <p className="italic leading-relaxed text-slate-800 bg-white p-2.5 rounded border border-slate-200/80">
+                        "{item.mensagem}"
+                      </p>
+                    </div>
+
+                    {item.documentoPdf && (
+                      <div className="pt-2 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <FileText className="w-4 h-4 text-red-600 shrink-0" />
+                          <span className="font-semibold text-slate-800 truncate">{item.documentoPdf.nome}</span>
+                          <span className="text-slate-400 font-mono text-[11px] shrink-0">({item.documentoPdf.tamanho})</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadPdf(item.documentoPdf!)}
+                          className="px-2.5 py-1 bg-white hover:bg-slate-100 text-[#1054A3] text-xs font-semibold rounded-md border border-slate-300 flex items-center gap-1.5 cursor-pointer shadow-2xs self-start sm:self-auto"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>{isGestorConteudo ? 'Baixar PDF para Publicação' : 'Baixar PDF'}</span>
+                        </button>
+                      </div>
+                    )}
+
+                    {item.despachoOficial && (
+                      <div className="pt-2 border-t border-slate-200 text-slate-900 text-xs">
+                        <div className="flex items-center gap-1.5 font-bold text-[11px] text-slate-800 mb-0.5">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                          <span>
+                            {isGestorConteudo ? 'ESTADO EDITORIAL / PUBLICAÇÃO NO PORTAL' : 'DESPACHO OFICIAL REGISTADO'} ({item.despachoOficial.data}):
+                          </span>
+                        </div>
+                        <p className="italic font-medium text-slate-800 pl-5">
+                          "{item.despachoOficial.texto}"
+                        </p>
+                        {item.despachoOficial.responsavel && (
+                          <p className="text-[10px] text-slate-500 pl-5 mt-0.5">
+                            Por: {item.despachoOficial.responsavel}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* MODAL: ENVIAR NOVO DOCUMENTO (MANTIDO E SIMPLIFICADO)                      */}
+      {/* ========================================================================= */}
+      {showModalNovoEnvio && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-150">
+          <div className="bg-white w-full max-w-lg rounded-2xl shadow-xl border border-slate-200 flex flex-col max-h-[92vh] sm:max-h-[88vh] overflow-hidden my-auto animate-in zoom-in-95 duration-150">
+            {/* Header */}
+            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex items-center justify-between shrink-0 sticky top-0 z-10 bg-white">
+              <h3 className="text-xs sm:text-sm font-bold text-slate-900">
+                Enviar Novo Documento
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowModalNovoEnvio(false)}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-md cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Form */}
+            <form onSubmit={handleSubmitEnvio} className="flex flex-col flex-1 overflow-hidden">
+              <div className="p-4 sm:p-5 space-y-3.5 text-xs overflow-y-auto flex-1">
+                {formError && (
+                  <div className="p-2.5 bg-red-50 border border-red-200 rounded-lg text-red-700 font-medium flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{formError}</span>
+                  </div>
+                )}
+
+                {/* Seletor de Tipo de Fluxo */}
+                <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-lg">
+                  <button
+                    type="button"
+                    onClick={() => setFormWorkflowTipo('interno')}
+                    className={`py-1.5 px-2 rounded-md text-xs font-semibold cursor-pointer transition-all flex items-center justify-center gap-1.5 ${
+                      formWorkflowTipo === 'interno'
+                        ? 'bg-white text-slate-900 shadow-2xs font-bold'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Mail className="w-3.5 h-3.5 text-slate-500" />
+                    <span>Documento Interno</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFormWorkflowTipo('protocolo_utente')}
+                    className={`py-1.5 px-2 rounded-md text-xs font-semibold cursor-pointer transition-all flex items-center justify-center gap-1.5 ${
+                      formWorkflowTipo === 'protocolo_utente'
+                        ? 'bg-white text-slate-900 shadow-2xs font-bold'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <ClipboardList className="w-3.5 h-3.5 text-slate-500" />
+                    <span>Protocolo de Utente</span>
+                  </button>
+                </div>
+
+                {/* Se for protocolo de utente: Nome do Munícipe e Atendente */}
+                {formWorkflowTipo === 'protocolo_utente' && (
+                  <div className="p-3 bg-amber-50/70 border border-amber-200 rounded-lg space-y-2.5">
+                    <div>
+                      <label className="block text-slate-700 font-bold mb-1">
+                        Munícipe Requerente *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="Ex: João Domingos"
+                        value={formCidadaoNome}
+                        onChange={(e) => setFormCidadaoNome(e.target.value)}
+                        className="w-full p-2 bg-white border border-amber-300 rounded-lg text-slate-800 focus:outline-none focus:border-[#1054A3]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-slate-700 font-bold mb-1">
+                        Atendente Responsável pela Triagem & Verificação *
+                      </label>
+                      <input
+                        type="text"
+                        value={formAtendenteNome}
+                        onChange={(e) => setFormAtendenteNome(e.target.value)}
+                        className="w-full p-2 bg-white border border-amber-300 rounded-lg text-slate-800 focus:outline-none focus:border-[#1054A3]"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* 1. Destinatário * */}
+                <div>
+                  <label className="block text-slate-700 font-bold mb-1">
+                    1. Destinatário *
+                  </label>
+                  <select
+                    value={formDestinatario}
+                    onChange={(e) => setFormDestinatario(e.target.value)}
+                    className="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg font-medium text-slate-800 focus:outline-none focus:border-[#1054A3] focus:bg-white"
+                  >
+                    <optgroup label="Administração Municipal">
+                      <option value="admin_geral">Administração Geral (Gabinete do Administrador Geral - Exclusivo)</option>
+                    </optgroup>
+                    <optgroup label="Portal Municipal & Publicações">
+                      <option value="gestor_conteudo">Gestor de Conteúdo (Atualizações e Notícias do Portal via SMS + PDF)</option>
+                    </optgroup>
+                    <optgroup label="Direções Municipais (11 Pastas)">
+                      {LISTA_DIRECOES_MUNICIPAIS.map((dir) => (
+                        <option key={dir.id} value={dir.id}>
+                          {dir.nome}
+                        </option>
+                      ))}
+                    </optgroup>
+                  </select>
+                </div>
+
+                {/* 2. Assunto / Título do Documento * */}
+                <div>
+                  <label className="block text-slate-700 font-bold mb-1">
+                    2. Assunto / Título do Documento *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder={formWorkflowTipo === 'protocolo_utente' ? "Ex: Requerimento de Licença de Obra" : "Ex: Relatório Trimestral da Saúde"}
+                    value={formAssunto}
+                    onChange={(e) => setFormAssunto(e.target.value)}
+                    className="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-[#1054A3] focus:bg-white"
+                  />
+                </div>
+
+                {/* 3. Anexar Ficheiro PDF * */}
+                <div>
+                  <label className="block text-slate-700 font-bold mb-1">
+                    3. Anexar Ficheiro PDF *
+                  </label>
+                  
+                  {formPdf ? (
+                    <div className="flex items-center justify-between p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-800">
+                      <div className="flex items-center gap-2 truncate pr-2">
+                        <FileText className="w-4 h-4 text-red-600 shrink-0" />
+                        <span className="font-semibold truncate">{formPdf.nome}</span>
+                        <span className="text-slate-500 text-[11px] shrink-0">({formPdf.tamanho})</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setFormPdf(null)}
+                        className="text-slate-400 hover:text-red-600 p-1 cursor-pointer"
+                        title="Remover ficheiro"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ) : (
+                    <div>
+                      <label className="border border-dashed border-slate-300 hover:border-[#1054A3] bg-slate-50/80 rounded-lg p-3.5 flex flex-col items-center justify-center cursor-pointer transition-colors text-center">
+                        <Paperclip className="w-4 h-4 text-slate-400 mb-1" />
+                        <span className="text-slate-700 font-medium">
+                          Clique para selecionar o ficheiro PDF (Máx. 10 MB)
+                        </span>
+                        <input
+                          type="file"
+                          accept=".pdf,application/pdf"
+                          onChange={handlePdfUpload}
+                          className="hidden"
+                        />
+                      </label>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFormPdf({
+                            nome: `${formAssunto.trim().replace(/\s+/g, '_') || 'Documento_Oficial'}.pdf`,
+                            tamanho: '1.45 MB',
+                            dataUrl: SAMPLE_PDF_DATA_URL
+                          });
+                        }}
+                        className="mt-1 text-[11px] text-[#1054A3] hover:underline font-semibold block"
+                      >
+                        + Anexar modelo oficial pré-gerado em PDF
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* 4. Comentário / Observações */}
+                <div>
+                  <label className="block text-slate-700 font-bold mb-1">
+                    4. Comentário / Observações
+                  </label>
+                  <textarea
+                    rows={2}
+                    placeholder="Escreva aqui as notas ou orientações sobre este documento..."
+                    value={formMensagem}
+                    onChange={(e) => setFormMensagem(e.target.value)}
+                    className="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-[#1054A3] focus:bg-white resize-none"
+                  />
+                </div>
+              </div>
+
+              {/* Botões */}
+              <div className="p-3 sm:p-4 border-t border-slate-200 flex items-center justify-end gap-2 shrink-0 bg-slate-50">
+                <button
+                  type="button"
+                  onClick={() => setShowModalNovoEnvio(false)}
+                  className="px-3.5 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold rounded-lg cursor-pointer transition-colors"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSending}
+                  className="px-3.5 py-1.5 bg-[#1054A3] hover:bg-[#0D4485] text-white font-semibold rounded-lg cursor-pointer transition-colors disabled:opacity-50"
+                >
+                  {isSending ? 'A Enviar...' : 'Enviar PDF'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* MODAL: RESPONDER / EMITIR DESPACHO                                        */}
+      {/* ========================================================================= */}
+      {showModalDespacho && selectedItemForDespacho && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-150">
+          <div className="bg-white w-full max-w-lg rounded-2xl shadow-xl border border-slate-200 flex flex-col max-h-[92vh] sm:max-h-[88vh] overflow-hidden my-auto animate-in zoom-in-95 duration-150">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex items-center justify-between shrink-0 sticky top-0 z-10 bg-white">
+              <div>
+                <h3 className="text-xs sm:text-sm font-bold text-slate-900">
+                  {isGestorConteudo ? 'Publicar no Portal / Responder Pedido' : 'Responder / Emitir Despacho'}
+                </h3>
+                <p className="text-[11px] text-slate-500 truncate max-w-sm mt-0.5">
+                  Ref: {selectedItemForDespacho.titulo}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowModalDespacho(false)}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-md cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSalvarDespacho} className="flex flex-col flex-1 overflow-hidden">
+              <div className="p-4 sm:p-5 space-y-3.5 text-xs overflow-y-auto flex-1">
+                <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-200 text-[11px] space-y-1 text-slate-600">
+                  <p>
+                    <strong>Origem:</strong> {selectedItemForDespacho.cidadaoNome ? `Munícipe ${selectedItemForDespacho.cidadaoNome}` : selectedItemForDespacho.remetenteNome}
+                  </p>
+                  <p>
+                    <strong>Data de Entrada:</strong> {selectedItemForDespacho.dataHora}
+                  </p>
+                  {selectedItemForDespacho.mensagem && (
+                    <p className="italic text-slate-500 pt-1 border-t border-slate-200/60">
+                      "{selectedItemForDespacho.mensagem}"
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-slate-700 font-bold mb-1">
+                    Novo Estado
+                  </label>
+                  {isGestorConteudo ? (
+                    <select
+                      value={novoStatus}
+                      onChange={(e) => setNovoStatus(e.target.value)}
+                      className="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg font-medium text-slate-800 focus:outline-none focus:border-[#1054A3]"
+                    >
+                      <option value="Publicado">Publicado no Portal Municipal (Disponível aos Munícipes)</option>
+                      <option value="Em Análise">Em Redação / Edição de Fotografia</option>
+                      <option value="Aguardando">Aguardando Informações Adicionais da Direção</option>
+                    </select>
+                  ) : (
+                    <select
+                      value={novoStatus}
+                      onChange={(e) => setNovoStatus(e.target.value)}
+                      className="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg font-medium text-slate-800 focus:outline-none focus:border-[#1054A3]"
+                    >
+                      <option value="Despachado">Despachado (Validado e Homologado)</option>
+                      <option value="Em Análise">Em Análise (A aguardar instrução técnica)</option>
+                      <option value="Encaminhado">Encaminhado para Direção Competente</option>
+                    </select>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-slate-700 font-bold mb-1">
+                    {isGestorConteudo ? 'Nota Editorial / Parecer de Publicação *' : 'Despacho / Parecer da Administração Municipal *'}
+                  </label>
+                  <textarea
+                    rows={4}
+                    required
+                    placeholder={
+                      isGestorConteudo
+                        ? 'Ex: Comunicado e fotos inseridos no portal municipal com sucesso. Notícia disponível na secção oficial.'
+                        : 'Ex: Documento rececionado e validado. Providenciar reforço da fiscalização sanitária.'
+                    }
+                    value={despachoTexto}
+                    onChange={(e) => setDespachoTexto(e.target.value)}
+                    className="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-[#1054A3] focus:bg-white resize-none"
+                  />
+                </div>
+              </div>
+
+              <div className="p-3 sm:p-4 border-t border-slate-200 flex items-center justify-end gap-2 shrink-0 bg-slate-50">
+                <button
+                  type="button"
+                  onClick={() => setShowModalDespacho(false)}
+                  className="px-3.5 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold rounded-lg cursor-pointer transition-colors"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="px-3.5 py-1.5 bg-[#1054A3] hover:bg-[#0D4485] text-white font-semibold rounded-lg cursor-pointer transition-colors"
+                >
+                  {isGestorConteudo ? 'Confirmar Publicação' : 'Registar Despacho'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+    </div>
+  );
+};

@@ -1,0 +1,1573 @@
+import React, { useState, useEffect } from 'react';
+import { 
+  Building2, Edit3, CheckCircle2, Search, Phone, Mail, User, 
+  ShieldAlert, Plus, Check, MapPin, Layers, FileText, AlertCircle,
+  GraduationCap, HeartPulse, Stethoscope, Hospital, Filter, X,
+  Truck, Users, Zap, HardHat, FileCheck, Wheat, Shield,
+  BarChart3, Archive, FolderKanban, Activity, Settings, Clock,
+  ArrowRightLeft, Download, ShieldCheck, Eye, Share2, AlertTriangle,
+  Send, RefreshCw, ChevronRight, FileSpreadsheet, FileDown, UserCheck,
+  CheckSquare, MessageSquare, Briefcase, ExternalLink, Droplet, TrendingUp,
+  Sliders, Calendar, HelpCircle
+} from 'lucide-react';
+import { 
+  DIRECOES_MUNICIPAIS_DATA,
+  ESCOLAS_DETALHADAS_DATA,
+  UNIDADES_SAUDE_DETALHADAS_DATA,
+  DirecaoCompletaData, 
+  EscolaDetalhada, 
+  UnidadeSaudeDetalhada, 
+  UnidadeGenerica,
+  VisibilidadeTipo,
+  getStoredDirecoesData,
+  saveStoredDirecoesData,
+  getStoredEscolasDetalhadas,
+  saveStoredEscolasDetalhadas,
+  getStoredSaudeDetalhadas,
+  saveStoredSaudeDetalhadas
+} from '../../data/direcoesData';
+import { AdminEscolaDetalheModal } from './AdminEscolaDetalheModal';
+import { AdminSaudeDetalheModal } from './AdminSaudeDetalheModal';
+import { AdminUnidadeGenericaDetalheModal } from './AdminUnidadeGenericaDetalheModal';
+
+interface AdminDirecoesProps {
+  onShowFeedback: (msg: string) => void;
+  isReadOnly?: boolean;
+  userRole?: string;
+  userEmail?: string;
+  userDirecaoScope?: string;
+}
+
+export const AdminDirecoes: React.FC<AdminDirecoesProps> = ({ 
+  onShowFeedback, 
+  isReadOnly = false, 
+  userRole = 'admin_geral',
+  userEmail = '',
+  userDirecaoScope
+}) => {
+  // Master Direções List loaded from centralized structured data
+  const [direcoes, setDirecoes] = useState<DirecaoCompletaData[]>([]);
+  const [escolas, setEscolas] = useState<EscolaDetalhada[]>([]);
+  const [unidadesSaude, setUnidadesSaude] = useState<UnidadeSaudeDetalhada[]>([]);
+  
+  // Selected Directorate state (null means overview dashboard list)
+  const [selectedDirecaoId, setSelectedDirecaoId] = useState<string | null>(userDirecaoScope || null);
+  
+  // Sub-tabs within selected Directorate
+  const [activeSubTab, setActiveSubTab] = useState<'resumo' | 'instituicoes' | 'indicadores' | 'atividades' | 'documentos' | 'ocorrencias'>('resumo');
+  
+  // Filter and search
+  const [searchTerm, setSearchTerm] = useState('');
+
+  // Selected School, Health Unit or Generic Unit for Deep Dive Modal
+  const [selectedEscola, setSelectedEscola] = useState<EscolaDetalhada | null>(null);
+  const [selectedSaude, setSelectedSaude] = useState<UnidadeSaudeDetalhada | null>(null);
+  const [selectedGenerica, setSelectedGenerica] = useState<UnidadeGenerica | null>(null);
+
+  // Modal for registering new institution under a directorate
+  const [isNewInstModalOpen, setIsNewInstModalOpen] = useState(false);
+  const [newInstNome, setNewInstNome] = useState('');
+  const [newInstTipo, setNewInstTipo] = useState('');
+  const [newInstDistrito, setNewInstDistrito] = useState('Vila Sede');
+  const [newInstBairro, setNewInstBairro] = useState('');
+  const [newInstResponsavel, setNewInstResponsavel] = useState('');
+  const [newInstTelefone, setNewInstTelefone] = useState('');
+  const [newInstVisibilidade, setNewInstVisibilidade] = useState<VisibilidadeTipo>('publico');
+
+  // Modal for registering new project
+  const [isNewProjectModalOpen, setIsNewProjectModalOpen] = useState(false);
+  const [newProjectNome, setNewProjectNome] = useState('');
+  const [newProjectDescricao, setNewProjectDescricao] = useState('');
+  const [newProjectOrcamento, setNewProjectOrcamento] = useState('');
+  const [newProjectResponsavel, setNewProjectResponsavel] = useState('');
+
+  // Modal for registering new occurrence
+  const [isNewOcorrenciaModalOpen, setIsNewOcorrenciaModalOpen] = useState(false);
+  const [newOcorrenciaTitulo, setNewOcorrenciaTitulo] = useState('');
+  const [newOcorrenciaDescricao, setNewOcorrenciaDescricao] = useState('');
+  const [newOcorrenciaLocal, setNewOcorrenciaLocal] = useState('');
+  const [newOcorrenciaPrioridade, setNewOcorrenciaPrioridade] = useState<'Baixa' | 'Média' | 'Alta' | 'Urgente'>('Média');
+
+  useEffect(() => {
+    setDirecoes(getStoredDirecoesData());
+    setEscolas(getStoredEscolasDetalhadas());
+    setUnidadesSaude(getStoredSaudeDetalhadas());
+  }, []);
+
+  // Role permissions checks: Administrador Geral e Adjunto têm visão global e somente leitura de Direcções e Instituições
+  const isAdmin = userRole === 'admin_geral' || userRole === 'admin' || userRole === 'admin_auxiliar';
+  const isEffectiveReadOnly = isReadOnly || userRole === 'admin_geral' || userRole === 'admin_auxiliar' || userRole === 'visualizador';
+  const isGestorDirecao = !isEffectiveReadOnly && (userRole === 'gestor_direcao' || userRole === 'gestor_institucional');
+  const isOperator = !isEffectiveReadOnly && (userRole === 'operador' || userRole === 'operador_institucional');
+
+  // Get active directorate
+  const activeDirecao = direcoes.find(d => d.id === selectedDirecaoId) || direcoes[0];
+
+  // Helper for directorate icon
+  const getDirecaoIcon = (iconeName: string) => {
+    switch (iconeName) {
+      case 'GraduationCap': return GraduationCap;
+      case 'HeartPulse': return HeartPulse;
+      case 'Briefcase': return Briefcase;
+      case 'Truck': return Truck;
+      case 'Users': return Users;
+      case 'Zap': return Zap;
+      case 'HardHat': return HardHat;
+      case 'FileCheck': return FileCheck;
+      case 'Wheat': return Wheat;
+      case 'Shield': return Shield;
+      default: return Building2;
+    }
+  };
+
+  // Filtered Direções list
+  const filteredDirecoes = direcoes.filter(d => {
+    if (userDirecaoScope) {
+      const isMyDir = d.id === userDirecaoScope || 
+        (userDirecaoScope === 'educacao' && (d.id === 'dmed' || d.id === 'dme' || d.id === 'educacao')) ||
+        (userDirecaoScope === 'saude' && (d.id === 'dms' || d.id === 'saude')) ||
+        (userDirecaoScope === 'transportes' && (d.id === 'dmttm' || d.id === 'transportes')) ||
+        (userDirecaoScope === 'promocao' && (d.id === 'dmpdei' || d.id === 'promocao')) ||
+        (userDirecaoScope === 'fiscalizacao' && (d.id === 'dmf' || d.id === 'fiscalizacao')) ||
+        (userDirecaoScope === 'agricultura' && (d.id === 'dmapp' || d.id === 'agricultura')) ||
+        (userDirecaoScope === 'social' && (d.id === 'dmasctjd' || d.id === 'social')) ||
+        (userDirecaoScope === 'ambiente' && (d.id === 'dmagrs' || d.id === 'ambiente')) ||
+        (userDirecaoScope === 'obras' && (d.id === 'dmiuh' || d.id === 'obras')) ||
+        (userDirecaoScope === 'energia' && (d.id === 'dmea' || d.id === 'energia'));
+      if (!isMyDir) return false;
+    }
+    const matchesSearch = d.nome.toLowerCase().includes(searchTerm.toLowerCase()) || 
+                          d.sigla.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                          d.director.toLowerCase().includes(searchTerm.toLowerCase());
+    return matchesSearch;
+  });
+
+  // Handle Save Escola update
+  const handleSaveEscola = (updatedEscola: EscolaDetalhada) => {
+    const newEscolas = escolas.map(esc => esc.id === updatedEscola.id ? updatedEscola : esc);
+    setEscolas(newEscolas);
+    saveStoredEscolasDetalhadas(newEscolas);
+  };
+
+  // Handle Save Saúde update
+  const handleSaveSaude = (updatedSaude: UnidadeSaudeDetalhada) => {
+    const newSaude = unidadesSaude.map(u => u.id === updatedSaude.id ? updatedSaude : u);
+    setUnidadesSaude(newSaude);
+    saveStoredSaudeDetalhadas(newSaude);
+  };
+
+  // Handle Register New Institution
+  const handleCadastrarInstituicao = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newInstNome.trim() || !activeDirecao) return;
+
+    if (activeDirecao.id === 'dme') {
+      const novaEscola: EscolaDetalhada = {
+        id: `esc-${Date.now()}`,
+        nome: newInstNome.trim(),
+        codigo: `ESC-${Math.floor(1000 + Math.random() * 9000)}`,
+        tipo: (newInstTipo as any) || 'Pública',
+        niveisEnsino: ['Primário', 'Iº Ciclo'],
+        localizacao: {
+          distrito: newInstDistrito,
+          bairro: newInstBairro || 'Bairro Central',
+          rua: 'Avenida Principal'
+        },
+        contactos: {
+          telefone: newInstTelefone || '+244 923 000 000',
+          email: `${newInstNome.toLowerCase().replace(/\s+/g, '')}@cacuaco.gov.ao`,
+          horario: '07h30 - 17h30'
+        },
+        diretor: {
+          nome: newInstResponsavel || 'A Designar',
+          cargo: 'Director(a) da Escola'
+        },
+        estado: 'Ativa',
+        visibilidade: newInstVisibilidade,
+        fotos: [],
+        infraestrutura: {
+          salas: 12,
+          laboratorios: 1,
+          biblioteca: true,
+          campoDesportivo: true,
+          sanitarios: true,
+          agua: 'Rede Pública',
+          energia: 'Rede ENDE',
+          internet: false,
+          cantina: true
+        },
+        indicadores: {
+          alunos: 650,
+          professores: 24,
+          funcionarios: 8,
+          matriculasAtivas: 650,
+          vagasDisponiveis: 50,
+          taxaFrequencia: '92%',
+          taxaAproveitamento: '86%',
+          taxaAbandono: '2.5%'
+        },
+        gestaoInterna: {
+          necessidades: ['Kits escolares suplementares', 'Carteiras adicionais'],
+          problemas: [],
+          manutencoes: [],
+          obras: [],
+          equipamentos: ['Quadro interativo', 'Computador de secretaria'],
+          relatorios: ['Termo de Criação e Registo Municipal']
+        },
+        approvalStatus: 'Publicado'
+      };
+
+      const updated = [novaEscola, ...escolas];
+      setEscolas(updated);
+      saveStoredEscolasDetalhadas(updated);
+
+    } else if (activeDirecao.id === 'dms') {
+      const novaUnidade: UnidadeSaudeDetalhada = {
+        id: `sau-${Date.now()}`,
+        nome: newInstNome.trim(),
+        codigo: `CS-${Math.floor(100 + Math.random() * 900)}`,
+        tipo: (newInstTipo as any) || 'Posto de Saúde',
+        localizacao: {
+          distrito: newInstDistrito,
+          bairro: newInstBairro || 'Bairro Central',
+          rua: 'Rua Principal'
+        },
+        contactos: {
+          telefone: newInstTelefone || '+244 923 000 000',
+          email: `${newInstNome.toLowerCase().replace(/\s+/g, '')}@cacuaco.gov.ao`,
+          horario: '08h00 - 16h00'
+        },
+        responsavel: {
+          nome: newInstResponsavel || 'A Designar',
+          cargo: 'Responsável Sanitário'
+        },
+        servicos: ['Consultas Gerais', 'Vacinação', 'Planeamento Familiar'],
+        estado: 'Ativa',
+        visibilidade: newInstVisibilidade,
+        fotos: [],
+        infraestrutura: {
+          consultorios: 4,
+          salaTratamento: true,
+          farmacia: true,
+          laboratorio: false,
+          agua: 'Rede Pública',
+          energia: 'Rede ENDE',
+          internet: false,
+          equipamentos: ['Esterilizador', 'Balança pediátrica', 'Tensiómetros']
+        },
+        indicadoresAgregados: {
+          atendimentosMes: 850,
+          consultasGerais: 520,
+          urgencias: 90,
+          vacinacaoMes: 240,
+          saudeMaternaPartos: 0,
+          saudeInfantil: 210
+        },
+        recursos: {
+          medicos: 1,
+          enfermeiros: 6,
+          tecnicosDiagnostico: 1,
+          funcionariosApoio: 4
+        },
+        gestaoInterna: {
+          necessidades: ['Kits de vacinação adicionais', 'Termómetros digitais'],
+          equipamentosAvariados: [],
+          manutencoesPendentes: [],
+          insumosMedicamentosCriticos: ['Paracetamol pediátrico', 'Soro fisiológico'],
+          relatorios: ['Certificado de Abertura Sanitária Municipal']
+        },
+        approvalStatus: 'Publicado'
+      };
+
+      const updated = [novaUnidade, ...unidadesSaude];
+      setUnidadesSaude(updated);
+      saveStoredSaudeDetalhadas(updated);
+
+    } else {
+      // General institution for other directorates
+      const novaUnidadeGeral: UnidadeGenerica = {
+        id: `inst-${Date.now()}`,
+        nome: newInstNome.trim(),
+        categoria: newInstTipo || 'Posto / Equipamento',
+        distrito: newInstDistrito,
+        localizacaoTexto: `${newInstDistrito} - ${newInstBairro || 'Centro'}`,
+        responsavel: newInstResponsavel || 'Encarregado',
+        contacto: newInstTelefone || '+244 923 000 000',
+        estado: 'Ativa',
+        detalhes: 'Unidade sob gestão direta da Direção Municipal.',
+        visibilidade: newInstVisibilidade
+      };
+
+      const updatedDirs = direcoes.map(dir => {
+        if (dir.id === activeDirecao.id) {
+          return {
+            ...dir,
+            unidadesGenericas: [novaUnidadeGeral, ...(dir.unidadesGenericas || [])]
+          };
+        }
+        return dir;
+      });
+      setDirecoes(updatedDirs);
+      saveStoredDirecoesData(updatedDirs);
+    }
+
+    setIsNewInstModalOpen(false);
+    setNewInstNome('');
+    setNewInstTipo('');
+    setNewInstBairro('');
+    setNewInstResponsavel('');
+    setNewInstTelefone('');
+    onShowFeedback('Nova instituição / unidade cadastrada com sucesso sob esta Direção!');
+  };
+
+  // Handle Add Project
+  const handleCadastrarProjeto = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newProjectNome.trim() || !activeDirecao) return;
+
+    const novoProj = {
+      id: `proj-${Date.now()}`,
+      nome: newProjectNome.trim(),
+      descricao: newProjectDescricao.trim() || 'Projeto estratégico municipal sob execução técnica.',
+      estado: 'Em Execução' as const,
+      percentualExecucao: 10,
+      orcamentoKz: newProjectOrcamento.trim() || 'Sob Alocação Orçamental',
+      dataInicio: '2026-03-01',
+      dataFimEstimada: '2026-12-31',
+      responsavel: newProjectResponsavel.trim() || activeDirecao.director,
+      visibilidade: 'publico' as VisibilidadeTipo
+    };
+
+    const updatedDirs = direcoes.map(dir => {
+      if (dir.id === activeDirecao.id) {
+        return {
+          ...dir,
+          projetos: [novoProj, ...dir.projetos]
+        };
+      }
+      return dir;
+    });
+
+    setDirecoes(updatedDirs);
+    saveStoredDirecoesData(updatedDirs);
+
+    setIsNewProjectModalOpen(false);
+    setNewProjectNome('');
+    setNewProjectDescricao('');
+    setNewProjectOrcamento('');
+    setNewProjectResponsavel('');
+    onShowFeedback('Atividade/Projeto registado com sucesso na Direção!');
+  };
+
+  // Handle Add Occurrence
+  const handleCadastrarOcorrencia = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newOcorrenciaTitulo.trim() || !activeDirecao) return;
+
+    const novaOcorr = {
+      id: `ocorr-${Date.now()}`,
+      titulo: newOcorrenciaTitulo.trim(),
+      descricao: newOcorrenciaDescricao.trim(),
+      localOuInstituicao: newOcorrenciaLocal.trim() || 'Município de Cacuaco',
+      dataRegisto: new Date().toISOString().split('T')[0],
+      prioridade: newOcorrenciaPrioridade,
+      estado: 'Pendente' as const,
+      visibilidade: 'interno' as VisibilidadeTipo
+    };
+
+    const updatedDirs = direcoes.map(dir => {
+      if (dir.id === activeDirecao.id) {
+        return {
+          ...dir,
+          ocorrencias: [novaOcorr, ...dir.ocorrencias]
+        };
+      }
+      return dir;
+    });
+
+    setDirecoes(updatedDirs);
+    saveStoredDirecoesData(updatedDirs);
+
+    setIsNewOcorrenciaModalOpen(false);
+    setNewOcorrenciaTitulo('');
+    setNewOcorrenciaDescricao('');
+    setNewOcorrenciaLocal('');
+    onShowFeedback('Ocorrência / Necessidade registada internamente!');
+  };
+
+  // Get total units count for this directorate
+  const getInstituicoesCount = (dirId: string) => {
+    if (dirId === 'dme') return escolas.length;
+    if (dirId === 'dms') return unidadesSaude.length;
+    const d = direcoes.find(x => x.id === dirId);
+    return (d?.unidadesGenericas || []).length;
+  };
+
+  return (
+    <div className="space-y-6">
+      
+      {/* TOP DIRECTORY BAR */}
+      <div className="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200 shadow-xs space-y-4">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+          <div className="space-y-1.5 min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="inline-flex items-center px-2.5 py-1 bg-blue-50 text-[#1054A3] border border-blue-200/70 rounded-lg text-xs font-bold uppercase tracking-wider whitespace-nowrap">
+                Administração Municipal de Cacuaco
+              </span>
+              <span className="inline-flex items-center px-2.5 py-1 bg-slate-100 text-slate-700 rounded-lg text-xs font-semibold whitespace-nowrap">
+                10 Direções Municipais
+              </span>
+            </div>
+            <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+              Painel das Direções Municipais
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-500 max-w-3xl leading-relaxed">
+              Gestão institucional, indicadores municipais, infraestruturas, projetos e documentos oficiais com separação clara de dados públicos, internos e operacionais.
+            </p>
+          </div>
+
+          {/* Quick Directorate Selector Dropdown */}
+          <div className="flex items-center gap-2.5 bg-slate-50 p-2 sm:p-2.5 rounded-xl border border-slate-200/80 shrink-0 self-start xl:self-center w-full sm:w-auto">
+            <div className="flex items-center gap-2 text-xs font-bold text-slate-700 whitespace-nowrap shrink-0">
+              <Building2 className="w-4 h-4 text-[#1054A3]" />
+              <span>Direção:</span>
+            </div>
+            <select
+              value={selectedDirecaoId || ''}
+              onChange={(e) => {
+                setSelectedDirecaoId(e.target.value || null);
+                setActiveSubTab('resumo');
+              }}
+              className="w-full sm:w-64 bg-white border border-slate-300 rounded-lg px-3 py-1.5 text-xs font-bold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500 shadow-2xs"
+            >
+              <option value="">Visão Geral (Todas as 10 Direções)</option>
+              {direcoes.map(dir => (
+                <option key={dir.id} value={dir.id}>
+                  {dir.sigla} — {dir.nome.replace('Direção Municipal ', '')}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* SEARCH BAR (Visible in Overview Mode) */}
+        {!selectedDirecaoId && (
+          <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+            <div className="relative flex-1 max-w-md">
+              <Search className="w-4 h-4 absolute left-3.5 top-3 text-slate-400" />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Pesquisar por direção, sigla ou diretor..."
+                className="w-full pl-9 pr-8 py-2 bg-slate-50 hover:bg-white focus:bg-white border border-slate-200 rounded-xl text-xs font-medium focus:outline-hidden focus:ring-2 focus:ring-blue-500 shadow-2xs transition-colors"
+              />
+              {searchTerm && (
+                <button
+                  onClick={() => setSearchTerm('')}
+                  className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 text-xs font-bold"
+                  title="Limpar pesquisa"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 text-xs font-semibold text-slate-600 self-end sm:self-auto">
+              <span>A exibir: <strong className="text-slate-900">{filteredDirecoes.length}</strong> de 10 Direções</span>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* VIEW MODE 1: ALL 10 DIRECTORATES OVERVIEW GRID (when no specific direcao is selected) */}
+      {!selectedDirecaoId && (
+        <div className="space-y-5">
+
+          {/* 10 DIRECTORATES CARDS */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {filteredDirecoes.map((dir) => {
+              const IconComponent = getDirecaoIcon(dir.iconeName);
+              const unitsCount = getInstituicoesCount(dir.id);
+              return (
+                <div
+                  key={dir.id}
+                  onClick={() => {
+                    setSelectedDirecaoId(dir.id);
+                    setActiveSubTab('resumo');
+                  }}
+                  className="bg-white rounded-2xl border border-slate-200 p-5 hover:border-blue-400 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between group"
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div 
+                        className="w-10 h-10 rounded-xl flex items-center justify-center text-white shadow-xs"
+                        style={{ backgroundColor: dir.corHex }}
+                      >
+                        <IconComponent className="w-5 h-5" />
+                      </div>
+                      <span className="px-2.5 py-1 bg-slate-100 text-slate-700 rounded-lg text-[11px] font-extrabold uppercase tracking-wider group-hover:bg-blue-50 group-hover:text-blue-700 transition-colors">
+                        {dir.sigla}
+                      </span>
+                    </div>
+
+                    <div>
+                      <h3 className="font-bold text-slate-900 text-sm group-hover:text-blue-700 transition-colors line-clamp-2 leading-snug">
+                        {dir.nome}
+                      </h3>
+                      <p className="text-xs text-slate-500 mt-1 line-clamp-2">
+                        {dir.descricaoPublica}
+                      </p>
+                    </div>
+
+                    <div className="pt-2 border-t border-slate-100 space-y-1.5 text-xs text-slate-600">
+                      <div className="flex items-center gap-1.5">
+                        <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span className="truncate font-medium">{dir.director}</span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span className="truncate text-slate-500">{dir.localizacao}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
+                    <div className="flex items-center gap-3 text-[11px] font-semibold text-slate-500">
+                      <span>{unitsCount} Unidades</span>
+                      <span>•</span>
+                      <span>{dir.projetos.length} Projetos</span>
+                    </div>
+                    <span className="text-xs font-bold text-blue-700 flex items-center gap-1 group-hover:translate-x-1 transition-transform">
+                      <span>Aceder</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* VIEW MODE 2: SINGLE DIRECTORATE DEEP DIVE (Resumo, Instituições, Indicadores, Atividades, Documentos, Ocorrências) */}
+      {selectedDirecaoId && activeDirecao && (
+        <div className="space-y-5">
+          
+          {/* TOP BREADCRUMB & BACK BUTTON */}
+          <div className="flex items-center justify-between">
+            <button
+              onClick={() => setSelectedDirecaoId(null)}
+              className="px-3 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+            >
+              <ChevronRight className="w-3.5 h-3.5 rotate-180" />
+              <span>Voltar para as 10 Direções</span>
+            </button>
+
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-slate-500">Acesso:</span>
+              <span className="px-2 py-0.5 bg-blue-50 text-blue-800 rounded font-bold text-xs uppercase">
+                {userRole.replace('_', ' ')}
+              </span>
+            </div>
+          </div>
+
+          {/* DIRECTORATE HEADER HERO CARD */}
+          <div className="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200 shadow-xs relative overflow-hidden">
+            <div 
+              className="absolute top-0 left-0 right-0 h-2" 
+              style={{ backgroundColor: activeDirecao.corHex }}
+            />
+
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 pt-2">
+              <div className="flex items-start gap-4">
+                <div 
+                  className="w-14 h-14 rounded-2xl flex items-center justify-center text-white shrink-0 shadow-md"
+                  style={{ backgroundColor: activeDirecao.corHex }}
+                >
+                  {React.createElement(getDirecaoIcon(activeDirecao.iconeName), { className: "w-7 h-7" })}
+                </div>
+                
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="px-2.5 py-0.5 bg-slate-100 text-slate-800 rounded-md text-xs font-extrabold tracking-wider uppercase">
+                      {activeDirecao.sigla}
+                    </span>
+                    <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded-md text-xs font-bold">
+                      {activeDirecao.status}
+                    </span>
+                    <span className="px-2 py-0.5 bg-blue-50 text-blue-800 rounded-md text-xs font-semibold">
+                      Atendimento das 08h00 às 15h30
+                    </span>
+                  </div>
+
+                  <h2 className="text-lg sm:text-2xl font-extrabold text-slate-900 leading-tight">
+                    {activeDirecao.nome}
+                  </h2>
+                  
+                  <p className="text-xs sm:text-sm text-slate-600 max-w-3xl">
+                    {activeDirecao.descricaoPublica}
+                  </p>
+                </div>
+              </div>
+
+              {/* DIRECTOR & CONTACT QUICK INFO */}
+              <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2 shrink-0 lg:w-72">
+                <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                  {activeDirecao.directorCargo}
+                </div>
+                <div className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
+                  <User className="w-3.5 h-3.5 text-blue-700" />
+                  <span>{activeDirecao.director}</span>
+                </div>
+                <div className="text-slate-600 text-[11px] space-y-1">
+                  <div className="flex items-center gap-1.5">
+                    <Phone className="w-3 h-3 text-slate-400" />
+                    <span>{activeDirecao.directorTelefone}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Mail className="w-3 h-3 text-slate-400" />
+                    <span className="truncate">{activeDirecao.directorEmail}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <MapPin className="w-3 h-3 text-slate-400" />
+                    <span className="truncate">{activeDirecao.localizacao}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* SUB-TABS NAVIGATION (6 CLEAR SECTIONS) */}
+          <div className="bg-white rounded-xl p-1.5 border border-slate-200 shadow-xs flex items-center gap-1 overflow-x-auto no-scrollbar">
+            {[
+              { id: 'resumo', label: '1. Resumo & Visão Geral', icon: Building2 },
+              { id: 'instituicoes', label: `2. Instituições / Unidades (${getInstituicoesCount(activeDirecao.id)})`, icon: Layers },
+              { id: 'indicadores', label: `3. Indicadores (${activeDirecao.indicadores.length})`, icon: BarChart3 },
+              { id: 'atividades', label: `4. Atividades & Projetos (${activeDirecao.projetos.length})`, icon: FolderKanban },
+              { id: 'documentos', label: `5. Documentos Oficiais (${activeDirecao.documentos.length})`, icon: FileText },
+              { id: 'ocorrencias', label: `6. Ocorrências & Necessidades (${activeDirecao.ocorrencias.length})`, icon: AlertTriangle }
+            ].map(tab => {
+              const TabIcon = tab.icon;
+              const isActive = activeSubTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveSubTab(tab.id as any)}
+                  className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 shrink-0 cursor-pointer ${
+                    isActive 
+                      ? 'bg-blue-800 text-white shadow-xs' 
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                  }`}
+                >
+                  <TabIcon className={`w-3.5 h-3.5 ${isActive ? 'text-white' : 'text-slate-500'}`} />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* SUB-TAB 1: RESUMO & VISÃO GERAL */}
+          {activeSubTab === 'resumo' && (
+            <div className="space-y-5">
+              
+              {/* PUBLIC / INTERNAL / OPERATIONAL VISIBILITY EXPLANATION BANNER */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div className="bg-emerald-50/80 p-3.5 rounded-xl border border-emerald-200">
+                  <div className="flex items-center gap-1.5 text-emerald-800 font-bold text-xs uppercase tracking-wider">
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>Dados Públicos (Munícipe)</span>
+                  </div>
+                  <p className="text-xs text-emerald-900 mt-1">
+                    Contactos, serviços aos cidadãos, localização, escolas e postos de saúde de acesso livre.
+                  </p>
+                </div>
+
+                <div className="bg-blue-50/80 p-3.5 rounded-xl border border-blue-200">
+                  <div className="flex items-center gap-1.5 text-blue-800 font-bold text-xs uppercase tracking-wider">
+                    <Building2 className="w-3.5 h-3.5" />
+                    <span>Dados Internos (Administração)</span>
+                  </div>
+                  <p className="text-xs text-blue-900 mt-1">
+                    Indicadores estratégicos, projetos, relatórios municipais e orçamento em execução.
+                  </p>
+                </div>
+
+                <div className="bg-amber-50/80 p-3.5 rounded-xl border border-amber-200">
+                  <div className="flex items-center gap-1.5 text-amber-800 font-bold text-xs uppercase tracking-wider">
+                    <Sliders className="w-3.5 h-3.5" />
+                    <span>Dados Operacionais (Gestores)</span>
+                  </div>
+                  <p className="text-xs text-amber-900 mt-1">
+                    Gestão de faltas, avarias de equipamentos, insumos críticos e necessidades diárias.
+                  </p>
+                </div>
+              </div>
+
+              {/* DESCRIÇÃO PÚBLICA VS INTERNA */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                
+                {/* Descrição Pública */}
+                <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3">
+                  <h3 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider flex items-center gap-2">
+                    <Eye className="w-4 h-4 text-emerald-700" />
+                    <span>Missão e Escopo Público da Direção</span>
+                  </h3>
+                  <p className="text-xs text-slate-700 leading-relaxed bg-emerald-50/40 p-3 rounded-xl border border-emerald-100">
+                    {activeDirecao.descricaoPublica}
+                  </p>
+                </div>
+
+                {/* Descrição Interna */}
+                <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3">
+                  <h3 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 text-blue-700" />
+                    <span>Atribuições Administrativas & Internas</span>
+                  </h3>
+                  <p className="text-xs text-slate-700 leading-relaxed bg-blue-50/40 p-3 rounded-xl border border-blue-100">
+                    {activeDirecao.descricaoInterna}
+                  </p>
+                </div>
+
+              </div>
+
+              {/* METRICAS SINTETICAS DA DIREÇÃO */}
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3">
+                <h3 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider">
+                  Resumo de Indicadores da Direção
+                </h3>
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                  {activeDirecao.indicadores.map(ind => (
+                    <div key={ind.id} className="bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                      <span className="text-[10px] font-bold text-slate-500 uppercase line-clamp-1">{ind.label}</span>
+                      <p className="text-lg font-extrabold text-slate-900 mt-1">{ind.valor}</p>
+                      <span className="text-[10px] text-slate-400 font-medium">{ind.unidade || ind.tipo}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+            </div>
+          )}
+
+          {/* SUB-TAB 2: INSTITUIÇÕES / UNIDADES */}
+          {activeSubTab === 'instituicoes' && (
+            <div className="space-y-4">
+              
+              {/* ACTIONS HEADER */}
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+                <div>
+                  <h3 className="font-extrabold text-slate-900 text-sm">
+                    {activeDirecao.id === 'dme' ? 'Escolas e Estabelecimentos de Ensino' :
+                     activeDirecao.id === 'dms' ? 'Hospitais, Centros e Postos de Saúde' :
+                     'Unidades, Polos e Equipamentos sob Gestão'}
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {activeDirecao.id === 'dme' || activeDirecao.id === 'dms' 
+                      ? 'Clique numa unidade para abrir a ficha completa, gerir indicadores, infraestruturas e relatórios.'
+                      : 'Equipamentos e unidades municipais subordinadas à direção.'}
+                  </p>
+                </div>
+
+                {isGestorDirecao && (
+                  <button
+                    onClick={() => setIsNewInstModalOpen(true)}
+                    className="px-3.5 py-2 bg-blue-800 hover:bg-blue-900 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Cadastrar Nova Instituição</span>
+                  </button>
+                )}
+              </div>
+
+              {/* SPECIFIC VIEW FOR EDUCAÇÃO (ESCOLAS) */}
+              {activeDirecao.id === 'dme' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {escolas.map(escola => (
+                    <div
+                      key={escola.id}
+                      className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs hover:border-blue-300 transition-all flex flex-col justify-between"
+                    >
+                      <div className="space-y-2.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="px-2 py-0.5 bg-blue-100 text-blue-900 rounded text-[10px] font-bold">
+                            {escola.codigo}
+                          </span>
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                            escola.visibilidade === 'publico' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'
+                          }`}>
+                            {escola.visibilidade.toUpperCase()}
+                          </span>
+                        </div>
+
+                        <div>
+                          <h4 className="font-bold text-slate-900 text-sm leading-snug">
+                            {escola.nome}
+                          </h4>
+                          <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1">
+                            <MapPin className="w-3 h-3" />
+                            <span>{escola.localizacao.distrito} — {escola.localizacao.bairro}</span>
+                          </p>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-100 text-center">
+                          <div>
+                            <span className="text-[9px] text-slate-500 uppercase font-bold">Alunos</span>
+                            <p className="text-xs font-bold text-slate-800">{escola.indicadores.alunos}</p>
+                          </div>
+                          <div>
+                            <span className="text-[9px] text-slate-500 uppercase font-bold">Professores</span>
+                            <p className="text-xs font-bold text-slate-800">{escola.indicadores.professores}</p>
+                          </div>
+                          <div>
+                            <span className="text-[9px] text-slate-500 uppercase font-bold">Salas</span>
+                            <p className="text-xs font-bold text-slate-800">{escola.infraestrutura.salas}</p>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between">
+                        <span className="text-[11px] text-slate-500">Dir: {escola.diretor.nome.split(' ')[0]}</span>
+                        <button
+                          onClick={() => setSelectedEscola(escola)}
+                          className="px-3 py-1 bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-bold rounded-lg transition-colors cursor-pointer flex items-center gap-1"
+                        >
+                          <span>Ver Ficha Completa</span>
+                          <ChevronRight className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* SPECIFIC VIEW FOR SAÚDE (UNIDADES DE SAÚDE) */}
+              {activeDirecao.id === 'dms' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {unidadesSaude.map(unidade => (
+                    <div
+                      key={unidade.id}
+                      className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs hover:border-teal-300 transition-all flex flex-col justify-between"
+                    >
+                      <div className="space-y-2.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="px-2 py-0.5 bg-teal-100 text-teal-900 rounded text-[10px] font-bold">
+                            {unidade.codigo}
+                          </span>
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                            unidade.visibilidade === 'publico' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'
+                          }`}>
+                            {unidade.visibilidade.toUpperCase()}
+                          </span>
+                        </div>
+
+                        <div>
+                          <h4 className="font-bold text-slate-900 text-sm leading-snug">
+                            {unidade.nome}
+                          </h4>
+                          <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1">
+                            <MapPin className="w-3 h-3" />
+                            <span>{unidade.localizacao.distrito} — {unidade.localizacao.bairro}</span>
+                          </p>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-100 text-center">
+                          <div>
+                            <span className="text-[9px] text-slate-500 uppercase font-bold">Atendimentos/Mês</span>
+                            <p className="text-xs font-bold text-slate-800">{unidade.indicadoresAgregados.atendimentosMes}</p>
+                          </div>
+                          <div>
+                            <span className="text-[9px] text-slate-500 uppercase font-bold">Médicos</span>
+                            <p className="text-xs font-bold text-slate-800">{unidade.recursos.medicos}</p>
+                          </div>
+                          <div>
+                            <span className="text-[9px] text-slate-500 uppercase font-bold">Enfermeiros</span>
+                            <p className="text-xs font-bold text-slate-800">{unidade.recursos.enfermeiros}</p>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between">
+                        <span className="text-[11px] text-slate-500">Resp: {unidade.responsavel.nome.split(' ')[0]}</span>
+                        <button
+                          onClick={() => setSelectedSaude(unidade)}
+                          className="px-3 py-1 bg-teal-50 hover:bg-teal-100 text-teal-800 text-xs font-bold rounded-lg transition-colors cursor-pointer flex items-center gap-1"
+                        >
+                          <span>Ver Ficha Completa</span>
+                          <ChevronRight className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* GENERAL VIEW FOR OTHER 8 DIRECTORATES */}
+              {activeDirecao.id !== 'dme' && activeDirecao.id !== 'dms' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {(activeDirecao.unidadesGenericas || []).map(unidade => (
+                    <div
+                      key={unidade.id}
+                      className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="px-2 py-0.5 bg-slate-100 text-slate-800 rounded text-[10px] font-bold">
+                          {unidade.categoria}
+                        </span>
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                          unidade.visibilidade === 'publico' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'
+                        }`}>
+                          {unidade.visibilidade.toUpperCase()}
+                        </span>
+                      </div>
+
+                      <div>
+                        <h4 className="font-bold text-slate-900 text-sm leading-snug">
+                          {unidade.nome}
+                        </h4>
+                        <p className="text-xs text-slate-500 mt-1 flex items-center gap-1">
+                          <MapPin className="w-3 h-3" />
+                          <span>{unidade.localizacaoTexto}</span>
+                        </p>
+                      </div>
+
+                      <div className="pt-2 border-t border-slate-100 text-xs text-slate-600 space-y-1">
+                        <div><strong>Responsável:</strong> {unidade.responsavel}</div>
+                        <div><strong>Contacto:</strong> {unidade.contacto}</div>
+                        <div><strong>Estado:</strong> <span className="text-emerald-700 font-semibold">{unidade.estado}</span></div>
+                      </div>
+
+                      <div className="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between">
+                        <span className="text-[11px] text-slate-400">Unidade Municipal</span>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedGenerica(unidade)}
+                          className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-bold rounded-lg transition-colors cursor-pointer flex items-center gap-1"
+                        >
+                          <span>Ver Ficha Completa</span>
+                          <ChevronRight className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+            </div>
+          )}
+
+          {/* SUB-TAB 3: INDICADORES ESPECÍFICOS */}
+          {activeSubTab === 'indicadores' && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+                <div>
+                  <h3 className="font-extrabold text-slate-900 text-sm">
+                    Indicadores de Desempenho e Metas Municipais
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Métricas estratégicas para monitorização contínua do Plano de Desenvolvimento Municipal.
+                  </p>
+                </div>
+                <span className="px-2.5 py-1 bg-blue-50 text-blue-800 rounded-lg text-xs font-bold">
+                  Ano 2026
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {activeDirecao.indicadores.map(ind => (
+                  <div key={ind.id} className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                        {ind.unidade || 'Indicador'}
+                      </span>
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                        ind.tipo === 'publico' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'
+                      }`}>
+                        {ind.tipo.toUpperCase()}
+                      </span>
+                    </div>
+
+                    <div>
+                      <h4 className="font-bold text-slate-900 text-sm">
+                        {ind.label}
+                      </h4>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        {ind.descricao || 'Métrica oficial da Direção'}
+                      </p>
+                    </div>
+
+                    <div className="bg-slate-50 p-3 rounded-xl border border-slate-100 flex items-center justify-between">
+                      <div>
+                        <span className="text-[10px] text-slate-500 font-bold uppercase">Valor Atual</span>
+                        <p className="text-lg font-extrabold text-blue-900">{ind.valor}</p>
+                      </div>
+                      {ind.variacao && (
+                        <div className="text-right">
+                          <span className="text-[10px] text-slate-500 font-bold uppercase">Tendência</span>
+                          <p className="text-xs font-bold text-emerald-700">{ind.variacao}</p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* SUB-TAB 4: ATIVIDADES & PROJETOS */}
+          {activeSubTab === 'atividades' && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+                <div>
+                  <h3 className="font-extrabold text-slate-900 text-sm">
+                    Projetos e Atividades em Execução
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Acompanhamento físico e financeiro de obras, programas e intervenções da Direção.
+                  </p>
+                </div>
+
+                {isGestorDirecao && (
+                  <button
+                    onClick={() => setIsNewProjectModalOpen(true)}
+                    className="px-3.5 py-2 bg-blue-800 hover:bg-blue-900 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Registar Novo Projeto</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {activeDirecao.projetos.map(proj => (
+                  <div key={proj.id} className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
+                        proj.estado === 'Concluído' ? 'bg-emerald-100 text-emerald-800' :
+                        proj.estado === 'Em Execução' ? 'bg-blue-100 text-blue-800' :
+                        'bg-amber-100 text-amber-800'
+                      }`}>
+                        {proj.estado}
+                      </span>
+                      <span className="text-xs font-bold text-slate-700">
+                        {proj.percentualExecucao}% executado
+                      </span>
+                    </div>
+
+                    {/* Progress Bar */}
+                    <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+                      <div 
+                        className="bg-blue-600 h-full rounded-full transition-all duration-300"
+                        style={{ width: `${proj.percentualExecucao}%` }}
+                      />
+                    </div>
+
+                    <div>
+                      <h4 className="font-bold text-slate-900 text-sm">
+                        {proj.nome}
+                      </h4>
+                      <p className="text-xs text-slate-600 mt-1">
+                        {proj.descricao}
+                      </p>
+                    </div>
+
+                    <div className="pt-3 border-t border-slate-100 grid grid-cols-2 gap-2 text-xs text-slate-600">
+                      <div><strong>Orçamento:</strong> {proj.orcamentoKz || 'Sob dotação'}</div>
+                      <div><strong>Responsável:</strong> {proj.responsavel}</div>
+                      <div><strong>Início:</strong> {proj.dataInicio}</div>
+                      <div><strong>Conclusão:</strong> {proj.dataFimEstimada}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* SUB-TAB 5: DOCUMENTOS OFICIAIS */}
+          {activeSubTab === 'documentos' && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+                <div>
+                  <h3 className="font-extrabold text-slate-900 text-sm">
+                    Arquivo e Documentos Regulamentares da Direção
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Decretos municipais, ofícios, circulares, editais e regulamentos setoriais.
+                  </p>
+                </div>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
+                <div className="divide-y divide-slate-100">
+                  {activeDirecao.documentos.map(doc => (
+                    <div key={doc.id} className="p-4 hover:bg-slate-50 transition-colors flex items-center justify-between gap-4">
+                      <div className="flex items-start gap-3">
+                        <div className="p-2 bg-blue-50 text-blue-700 rounded-xl mt-0.5">
+                          <FileText className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-[10px] font-bold">
+                              {doc.categoria}
+                            </span>
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                              doc.visibilidade === 'publico' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'
+                            }`}>
+                              {doc.visibilidade.toUpperCase()}
+                            </span>
+                          </div>
+                          <h4 className="font-bold text-slate-900 text-xs sm:text-sm mt-1">
+                            {doc.titulo}
+                          </h4>
+                          <span className="text-[11px] text-slate-500">Emitido em: {doc.dataEmissao} por {doc.autor}</span>
+                        </div>
+                      </div>
+
+                      <button
+                        onClick={() => onShowFeedback(`A descarregar documento oficial: ${doc.titulo}`)}
+                        className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">Descarregar</span>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* SUB-TAB 6: OCORRÊNCIAS & NECESSIDADES */}
+          {activeSubTab === 'ocorrencias' && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+                <div>
+                  <h3 className="font-extrabold text-slate-900 text-sm">
+                    Registo de Ocorrências, Avarias & Necessidades Operacionais
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Registo interno de suporte técnico, manutenção e alertas da Direção.
+                  </p>
+                </div>
+
+                <button
+                  onClick={() => setIsNewOcorrenciaModalOpen(true)}
+                  className="px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Registar Ocorrência</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {activeDirecao.ocorrencias.map(ocorr => (
+                  <div key={ocorr.id} className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                        ocorr.prioridade === 'Urgente' ? 'bg-rose-100 text-rose-800' :
+                        ocorr.prioridade === 'Alta' ? 'bg-amber-100 text-amber-800' :
+                        'bg-slate-100 text-slate-700'
+                      }`}>
+                        Prioridade: {ocorr.prioridade}
+                      </span>
+                      <span className="px-2 py-0.5 bg-blue-50 text-blue-800 rounded text-[10px] font-bold">
+                        {ocorr.estado}
+                      </span>
+                    </div>
+
+                    <div>
+                      <h4 className="font-bold text-slate-900 text-sm">
+                        {ocorr.titulo}
+                      </h4>
+                      <p className="text-xs text-slate-600 mt-1">
+                        {ocorr.descricao}
+                      </p>
+                    </div>
+
+                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+                      <span>Local: {ocorr.localOuInstituicao}</span>
+                      <span>Data: {ocorr.dataRegisto}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+        </div>
+      )}
+
+      {/* MODAL 1: ESCOLA DETALHE MODAL (EDUCAÇÃO) */}
+      {selectedEscola && (
+        <AdminEscolaDetalheModal
+          escola={selectedEscola}
+          isOpen={Boolean(selectedEscola)}
+          onClose={() => setSelectedEscola(null)}
+          onSave={handleSaveEscola}
+          userRole={userRole}
+          userEmail={userEmail}
+          onShowFeedback={onShowFeedback}
+        />
+      )}
+
+      {/* MODAL 2: SAÚDE DETALHE MODAL (SAÚDE) */}
+      {selectedSaude && (
+        <AdminSaudeDetalheModal
+          unidade={selectedSaude}
+          isOpen={Boolean(selectedSaude)}
+          onClose={() => setSelectedSaude(null)}
+          onSave={handleSaveSaude}
+          userRole={userRole}
+          userEmail={userEmail}
+          onShowFeedback={onShowFeedback}
+        />
+      )}
+
+      {/* MODAL 3: CADASTRAR NOVA INSTITUIÇÃO */}
+      {isNewInstModalOpen && activeDirecao && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-lg rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+            <div className="p-4 bg-slate-900 text-white flex items-center justify-between">
+              <div>
+                <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">{activeDirecao.sigla}</span>
+                <h3 className="font-bold text-sm">Cadastrar Nova Instituição / Unidade</h3>
+              </div>
+              <button 
+                onClick={() => setIsNewInstModalOpen(false)}
+                className="p-1 rounded bg-slate-800 text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCadastrarInstituicao} className="p-5 space-y-3.5 text-xs text-slate-800">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Nome Oficial da Unidade</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Ex: Escola Primária nº 4050 / Posto de Saúde Comunitário"
+                  value={newInstNome}
+                  onChange={(e) => setNewInstNome(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Tipo / Categoria</label>
+                  <input
+                    type="text"
+                    placeholder="Ex: Pública / Comparticipada / Posto"
+                    value={newInstTipo}
+                    onChange={(e) => setNewInstTipo(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Distrito Urbano</label>
+                  <select
+                    value={newInstDistrito}
+                    onChange={(e) => setNewInstDistrito(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs"
+                  >
+                    <option value="Cacuaco Sede">Cacuaco Sede</option>
+                    <option value="Kikolo">Kikolo</option>
+                    <option value="Mulenvos">Mulenvos</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Bairro</label>
+                  <input
+                    type="text"
+                    placeholder="Ex: Vidrul / Boa Esperança"
+                    value={newInstBairro}
+                    onChange={(e) => setNewInstBairro(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Responsável / Encarregado</label>
+                  <input
+                    type="text"
+                    placeholder="Nome do Diretor / Chefe"
+                    value={newInstResponsavel}
+                    onChange={(e) => setNewInstResponsavel(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Telefone de Contacto</label>
+                  <input
+                    type="text"
+                    placeholder="+244 923 000 000"
+                    value={newInstTelefone}
+                    onChange={(e) => setNewInstTelefone(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Visibilidade no Portal</label>
+                  <select
+                    value={newInstVisibilidade}
+                    onChange={(e) => setNewInstVisibilidade(e.target.value as any)}
+                    className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs font-semibold"
+                  >
+                    <option value="publico">Público (Munícipes)</option>
+                    <option value="interno">Interno (Apenas Direção)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-slate-200 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsNewInstModalOpen(false)}
+                  className="px-3 py-1.5 bg-slate-200 text-slate-700 font-bold rounded-lg text-xs"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-1.5 bg-blue-800 text-white font-bold rounded-lg text-xs"
+                >
+                  Cadastrar Unidade
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 4: REGISTAR NOVO PROJETO */}
+      {isNewProjectModalOpen && activeDirecao && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-lg rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+            <div className="p-4 bg-slate-900 text-white flex items-center justify-between">
+              <div>
+                <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">{activeDirecao.sigla}</span>
+                <h3 className="font-bold text-sm">Registar Atividade / Projeto da Direção</h3>
+              </div>
+              <button 
+                onClick={() => setIsNewProjectModalOpen(false)}
+                className="p-1 rounded bg-slate-800 text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCadastrarProjeto} className="p-5 space-y-3.5 text-xs text-slate-800">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Título do Projeto</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Ex: Programa de Expansão da Iluminação Pública"
+                  value={newProjectNome}
+                  onChange={(e) => setNewProjectNome(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Descrição / Objetivo</label>
+                <textarea
+                  rows={3}
+                  placeholder="Descreva o escopo e os resultados esperados..."
+                  value={newProjectDescricao}
+                  onChange={(e) => setNewProjectDescricao(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Orçamento Estimado</label>
+                  <input
+                    type="text"
+                    placeholder="Ex: 45.000.000 Kz"
+                    value={newProjectOrcamento}
+                    onChange={(e) => setNewProjectOrcamento(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Técnico Responsável</label>
+                  <input
+                    type="text"
+                    placeholder="Ex: Eng. Manuel"
+                    value={newProjectResponsavel}
+                    onChange={(e) => setNewProjectResponsavel(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-slate-200 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsNewProjectModalOpen(false)}
+                  className="px-3 py-1.5 bg-slate-200 text-slate-700 font-bold rounded-lg text-xs"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-1.5 bg-blue-800 text-white font-bold rounded-lg text-xs"
+                >
+                  Registar Projeto
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 5: REGISTAR NOVA OCORRÊNCIA */}
+      {isNewOcorrenciaModalOpen && activeDirecao && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-lg rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+            <div className="p-4 bg-slate-900 text-white flex items-center justify-between">
+              <div>
+                <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">{activeDirecao.sigla}</span>
+                <h3 className="font-bold text-sm">Registar Ocorrência / Necessidade</h3>
+              </div>
+              <button 
+                onClick={() => setIsNewOcorrenciaModalOpen(false)}
+                className="p-1 rounded bg-slate-800 text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCadastrarOcorrencia} className="p-5 space-y-3.5 text-xs text-slate-800">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Título da Ocorrência / Avaria</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Ex: Interrupção no PT de distribuição / Avaria de gerador"
+                  value={newOcorrenciaTitulo}
+                  onChange={(e) => setNewOcorrenciaTitulo(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Detalhes e Gravidade</label>
+                <textarea
+                  rows={3}
+                  required
+                  placeholder="Descreva a situação observada e medidas necessárias..."
+                  value={newOcorrenciaDescricao}
+                  onChange={(e) => setNewOcorrenciaDescricao(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Local / Bairro</label>
+                  <input
+                    type="text"
+                    placeholder="Ex: Kicolo, Sector 4"
+                    value={newOcorrenciaLocal}
+                    onChange={(e) => setNewOcorrenciaLocal(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Prioridade</label>
+                  <select
+                    value={newOcorrenciaPrioridade}
+                    onChange={(e) => setNewOcorrenciaPrioridade(e.target.value as any)}
+                    className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs font-semibold"
+                  >
+                    <option value="Baixa">Baixa</option>
+                    <option value="Média">Média</option>
+                    <option value="Alta">Alta</option>
+                    <option value="Urgente">Urgente</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-slate-200 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsNewOcorrenciaModalOpen(false)}
+                  className="px-3 py-1.5 bg-slate-200 text-slate-700 font-bold rounded-lg text-xs"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-1.5 bg-amber-600 text-white font-bold rounded-lg text-xs"
+                >
+                  Registar no Sistema
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL DETALHE DE ESCOLA (DIRECÇÃO -> INSTITUIÇÕES -> ESCOLA) */}
+      {selectedEscola && (
+        <AdminEscolaDetalheModal
+          escola={selectedEscola}
+          isOpen={!!selectedEscola}
+          onClose={() => setSelectedEscola(null)}
+          onSave={(updated) => {
+            const newEscolas = escolas.map(e => e.id === updated.id ? updated : e);
+            setEscolas(newEscolas);
+            saveStoredEscolasDetalhadas(newEscolas);
+            onShowFeedback('Ficha da escola atualizada com sucesso!');
+          }}
+          userRole={userRole}
+          userEmail={userEmail}
+          isReadOnly={isEffectiveReadOnly}
+          onShowFeedback={onShowFeedback}
+        />
+      )}
+
+      {/* MODAL DETALHE DE UNIDADE DE SAÚDE (DIRECÇÃO -> INSTITUIÇÕES -> UNIDADE SANITÁRIA) */}
+      {selectedSaude && (
+        <AdminSaudeDetalheModal
+          unidade={selectedSaude}
+          isOpen={!!selectedSaude}
+          onClose={() => setSelectedSaude(null)}
+          onSave={(updated) => {
+            const newSaude = unidadesSaude.map(u => u.id === updated.id ? updated : u);
+            setUnidadesSaude(newSaude);
+            saveStoredSaudeDetalhadas(newSaude);
+            onShowFeedback('Ficha da unidade de saúde atualizada com sucesso!');
+          }}
+          userRole={userRole}
+          userEmail={userEmail}
+          isReadOnly={isEffectiveReadOnly}
+          onShowFeedback={onShowFeedback}
+        />
+      )}
+
+      {/* MODAL DETALHE DE UNIDADE GENÉRICA (DIRECÇÃO -> INSTITUIÇÕES -> EQUIPAMENTO/POLO) */}
+      {selectedGenerica && (
+        <AdminUnidadeGenericaDetalheModal
+          unidade={selectedGenerica}
+          isOpen={!!selectedGenerica}
+          onClose={() => setSelectedGenerica(null)}
+          direcaoNome={activeDirecao?.nome}
+          direcaoSigla={activeDirecao?.sigla}
+          userRole={userRole}
+          isReadOnly={isEffectiveReadOnly}
+        />
+      )}
+
+    </div>
+  );
+};

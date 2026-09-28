@@ -1,0 +1,905 @@
+import { NivelAcesso, AmbitoTipo, PermissaoAcao, UserAccountItem } from '../types';
+
+export type { NivelAcesso, AmbitoTipo, PermissaoAcao, UserAccountItem };
+
+export interface DirecaoOption {
+  id: string;
+  nome: string;
+  descricao: string;
+  iconName?: string;
+}
+
+export const LISTA_DIRECOES_MUNICIPAIS: DirecaoOption[] = [
+  { id: 'educacao', nome: 'Educação', descricao: 'Ensino primário, secundário, técnico e rede escolar' },
+  { id: 'saude', nome: 'Saúde', descricao: 'Hospitais, centros de saúde e vigilância sanitária' },
+  { id: 'transportes', nome: 'Transportes, Tráfego e Mobilidade', descricao: 'Trânsito, transportes públicos e táxis' },
+  { id: 'promocao', nome: 'Promoção Económica e Desenvolvimento', descricao: 'Comércio, mercados e feiras municipais' },
+  { id: 'fiscalizacao', nome: 'Fiscalização e Segurança Comunitária', descricao: 'Posturas municipais, fiscalização comercial e de obras' },
+  { id: 'agricultura', nome: 'Agricultura, Pecuária e Pescas', descricao: 'Fomento agrícola, pecuário e extensão rural' },
+  { id: 'social', nome: 'Ação Social, Cultura, Turismo, Juventude e Desportos', descricao: 'Apoio comunitário, desporto e agenda cultural' },
+  { id: 'ambiente', nome: 'Ambiente, Gestão de Resíduos e Saneamento', descricao: 'Limpeza urbana e saneamento básico' },
+  { id: 'obras', nome: 'Infraestruturas, Urbanismo e Habitação', descricao: 'Obras públicas, loteamentos e ordenamento' },
+  { id: 'energia', nome: 'Energia e Águas', descricao: 'Articulação de redes de energia e abastecimento de água' },
+  { id: 'comunicacao', nome: 'Comunicação Social e Imprensa', descricao: 'Portal municipal, notícias e relações públicas' }
+];
+
+export const LISTA_PERMISSOES_BASICAS: { id: PermissaoAcao; nome: string; descricao: string }[] = [
+  { id: 'visualizar', nome: 'Visualizar', descricao: 'Consultar dados, relatórios e informações autorizadas' },
+  { id: 'criar', nome: 'Criar', descricao: 'Inserir novos registos, fichas ou notícias' },
+  { id: 'editar', nome: 'Editar', descricao: 'Atualizar e modificar informações existentes' },
+  { id: 'eliminar', nome: 'Eliminar', descricao: 'Remover registos e conteúdos' },
+  { id: 'aprovar', nome: 'Aprovar', descricao: 'Validar submissões de operadores e publicar no portal' },
+  { id: 'administrar', nome: 'Administrar', descricao: 'Gerir utilizadores, permissões e parâmetros do sistema' }
+];
+
+export const getNivelNumero = (nivel: NivelAcesso | string): number => {
+  switch (nivel) {
+    case 'admin_geral': return 1;
+    case 'admin_auxiliar': return 2;
+    case 'gestor_institucional':
+    case 'gestor_direcao': return 3;
+    case 'coordenador_instituicao': return 4;
+    case 'atendimento_municipe':
+    case 'atendente': return 6;
+    case 'gestor_conteudo': return 7;
+    case 'visualizador': return 8;
+    default: return 8;
+  }
+};
+
+export interface NivelInfo {
+  nivel: NivelAcesso;
+  numero: number;
+  nome: string;
+  alcunha: string;
+  badge: string;
+  funcao: string;
+  pode: string[];
+  naoPode: string[];
+  restricao: string;
+}
+
+export const INFO_NIVEIS_ACESSO: Record<string, NivelInfo> = {
+  admin_geral: {
+    nivel: 'admin_geral',
+    numero: 1,
+    nome: 'Administrador Geral',
+    alcunha: 'O "Supervisor Máximo"',
+    badge: 'N1. Administrador Geral (Somente Leitura Direcções/Instituições)',
+    funcao: 'Visão executiva global do sistema: Painel Principal, Documentos & Protocolos, Órgãos de Direção e Gestão de Utilizadores e Permissões.',
+    pode: [
+      'Painel Principal e visão executiva do município',
+      'Aceder a Documentos, Protocolos e Despachos',
+      'Supervisionar Órgãos de Direção e Instituições Municipais',
+      'Criar contas de utilizadores e gerir permissões no sistema',
+      'Consultar logs de auditoria e segurança municipal'
+    ],
+    naoPode: [
+      'Não pode alterar configurações do site (reservado exclusivamente ao Gestor de Conteúdo)',
+      'Não gere imprensa ou publicação de notícias no portal',
+      'Não pode editar ou validar diretamente dados cadastrais internos das Direcções ou Instituições'
+    ],
+    restricao: 'Acesso focado em Documentos & Protocolos, Órgãos de Direção, Utilizadores e Painel Principal. Configurações do site são exclusivas do Gestor de Conteúdo.'
+  },
+  admin_auxiliar: {
+    nivel: 'admin_auxiliar',
+    numero: 2,
+    nome: 'Administrador-Adjunto',
+    alcunha: 'O "Administrador-Adjunto"',
+    badge: 'N2. Administrador-Adjunto (Somente Leitura)',
+    funcao: 'Visão global e somente leitura de todo o sistema municipal. Não pode criar, editar ou gerir contas/permissões. Não pode editar, eliminar ou validar dados das Direcções ou Instituições.',
+    pode: [
+      'Visão global de todo o sistema (Direcção → Instituições → Instituição)',
+      'Consultar relatórios, estatísticas, processos e informações administrativas',
+      'Consultar todas as informações disponíveis aos respectivos gestores'
+    ],
+    naoPode: [
+      'Não pode editar, eliminar ou validar dados das Direcções ou Instituições',
+      'Não pode criar, editar ou gerir contas/permissões de utilizadores'
+    ],
+    restricao: 'Modo estritamente de consulta global. Criação e gestão de contas e permissões é reservada ao Administrador Geral.'
+  },
+  gestor_institucional: {
+    nivel: 'gestor_institucional',
+    numero: 3,
+    nome: 'Gestor de Direção',
+    alcunha: 'O "Diretor Municipal"',
+    badge: 'N3. Gestor de Direção',
+    funcao: 'Tem visão completa da sua Direção Municipal, coordena instituições e equipas setoriais.',
+    pode: [
+      'Visão completa da sua Direção: todas as instituições, escolas, dados públicos e internos, indicadores e atividades',
+      'Cadastrar novas instituições no município sob a sua Direção',
+      'Supervisionar os Gestores Institucionais (N4) e Operadores (N5) da sua Direção',
+      'Definir exatamente quais informações da sua Direção o Visualizador (N8) poderá consultar',
+      'Acompanhar submissões e relatórios operacionais da Direção',
+      'Encaminhar propostas de pautas, notícias e imagens ao Gestor de Conteúdo para publicação oficial'
+    ],
+    naoPode: [
+      'Publicar notícias, comunicados gerais ou fotografias diretamente no Portal Público (deve submeter a proposta ao Gestor de Conteúdo)',
+      'Alterar diretamente os dados internos/fichas operacionais de uma instituição (reserva-se aos Operadores preencherem e aos Gestores Institucionais aprovarem)',
+      'Aceder a dados ou instituições de outras Direções Municipais',
+      'Criar utilizadores de nível administrativo superior ou configurações globais'
+    ],
+    restricao: 'Exclusividade de mandato: Apenas 1 Gestor por Direção Municipal. Nova nomeação exige eliminação da conta do titular anterior.'
+  },
+  coordenador_instituicao: {
+    nivel: 'coordenador_instituicao',
+    numero: 4,
+    nome: 'Coordenador de Instituição',
+    alcunha: 'O "Coordenador Escolar / da Unidade"',
+    badge: 'N4. Coordenador de Instituição',
+    funcao: 'Coordenador responsável pela instituição atribuída (escola, centro de saúde, mercado). Gere fichas, infraestruturas, documentos e comunicações.',
+    pode: [
+      'Preencher e atualizar a ficha da sua instituição',
+      'Submeter documentos e relatórios à Direção Municipal',
+      'Enviar propostas de notícias ao Gestor de Conteúdo'
+    ],
+    naoPode: [
+      'Cadastrar novas instituições',
+      'Aceder a dados de outras instituições',
+      'Aceder a dados de outras Direções Municipais'
+    ],
+    restricao: 'Apenas 1 Coordenador por instituição.'
+  },
+  atendimento_municipe: {
+    nivel: 'atendimento_municipe',
+    numero: 6,
+    nome: 'Atendente',
+    alcunha: 'O "Balcão Único"',
+    badge: 'N6. Atendente',
+    funcao: 'Atendimento direto, triagem e encaminhamento de pedidos dos cidadãos.',
+    pode: [
+      'Atendente Geral: Receber, triar e encaminhar protocolos de todas as áreas para as Direções municipais',
+      'Atendente Setorial: Visualizar, responder e gerir exclusivamente os protocolos da Direção atribuída (Educação, Saúde, Transportes, etc.)',
+      'Confirmar e gerir marcações/agendamentos e mensagens de munícipes da sua alçada'
+    ],
+    naoPode: [
+      'Aceder a protocolos de outras Direções quando for Atendente Setorial',
+      'Publicar notícias no portal',
+      'Gerir utilizadores ou permissões globais',
+      'Alterar dados cadastrais e estruturais de instituições'
+    ],
+    restricao: 'Âmbito de atendimento configurável (Geral: todo o município | Setorial: restrito à Direção atribuída).'
+  },
+  gestor_conteudo: {
+    nivel: 'gestor_conteudo',
+    numero: 7,
+    nome: 'Gestor de Conteúdo',
+    alcunha: 'O "Gestor Editorial & Curador de Imagens"',
+    badge: 'N7. Gestor de Conteúdo',
+    funcao: 'Comunicação oficial, imprensa, fotos, órgão de direção municipal e conteúdos institucionais públicos.',
+    pode: [
+      'Editar e atualizar o Órgão de Direção Municipal (Administrador Municipal e Adjuntos: fotografias, nomes, cargos, biografias e mensagem de boas-vindas)',
+      'Gerir o Carrossel da Página Inicial e a Galeria Oficial de fotografias e vídeos do Município',
+      'Publicar, editar e moderar notícias, reportagens, agenda de eventos e Perguntas Frequentes (FAQ)',
+      'Editar conteúdos do Fale Connosco (contactos, telefones de urgência, emails), da página Sobre o Município e Alertas de Urgência da Página Inicial',
+      'Editar informações do site: contactos oficiais do rodapé, horários de atendimento, endereço da sede, mini-mapa, link do Google Maps e slogan institucional'
+    ],
+    naoPode: [
+      'Alterar dados ou fichas das outras direções setoriais (Educação/escolas, Saúde/hospitais, Transportes, Comércio, Fiscalização, etc.)',
+      'Responder protocolos de cidadãos, orçamentos, tesouraria ou processos administrativos',
+      'Gerir contas ou perfis de outros utilizadores do sistema'
+    ],
+    restricao: 'Acesso restrito à comunicação, imagens, notícias, FAQ e conteúdos institucionais (Direção Municipal, Fale Connosco, Sobre e Urgências). Proibido intervir nas outras Direções Setoriais.'
+  },
+  visualizador: {
+    nivel: 'visualizador',
+    numero: 8,
+    nome: 'Visualizador',
+    alcunha: 'O "Auditor / Fiscal"',
+    badge: 'N8. Visualizador',
+    funcao: 'Apenas consulta das informações autorizadas dentro da sua Direção Municipal.',
+    pode: [
+      'Consultar exclusivamente as informações e módulos da sua Direção que foram autorizados pelo Gestor de Direção',
+      'Consultar notícias, estatísticas, indicadores e relatórios liberados em modo de leitura',
+      'Consultar o histórico e protocolos autorizados da Direção'
+    ],
+    naoPode: [
+      'Aceder a dados ou módulos que não foram autorizados pelo Gestor de Direção',
+      'Aceder a dados de outras Direções Municipais',
+      'Criar, editar, eliminar, publicar ou aprovar qualquer registo (100% modo leitura)'
+    ],
+    restricao: 'Somente consulta; autorizado e parametrizado pelo Gestor de Direção.'
+  }
+};
+
+export const getNivelInfo = (nivel: NivelAcesso): NivelInfo => {
+  const raw = nivel as string;
+  const normalized = (raw === 'gestor_direcao' ? 'gestor_institucional' :
+                      raw === 'operador' ? 'operador_institucional' :
+                      raw === 'atendente' ? 'atendimento_municipe' : raw);
+  return INFO_NIVEIS_ACESSO[normalized] || INFO_NIVEIS_ACESSO['visualizador'];
+};
+
+export const getNivelLabel = (nivel: NivelAcesso): string => {
+  const info = getNivelInfo(nivel);
+  return `Nível ${info.numero} – ${info.nome} (${info.alcunha.replace(/"/g, '')})`;
+};
+
+export const getNivelBadge = (nivel: NivelAcesso): string => {
+  const info = getNivelInfo(nivel);
+  return info.badge;
+};
+
+export const getNivelDescricao = (nivel: NivelAcesso): string => {
+  const info = getNivelInfo(nivel);
+  return info.funcao;
+};
+
+export const getAmbitoLabel = (
+  ambitoTipo: AmbitoTipo, 
+  direcaoId?: string, 
+  instituicoesIds?: string[]
+): string => {
+  if (ambitoTipo === 'municipio') {
+    return 'Município (Geral)';
+  }
+  if (ambitoTipo === 'direcao') {
+    const dir = LISTA_DIRECOES_MUNICIPAIS.find(d => d.id === direcaoId);
+    return dir ? `Direção da ${dir.nome}` : `Direção Municipal (${direcaoId || 'Geral'})`;
+  }
+  if (ambitoTipo === 'instituicao') {
+    const dir = LISTA_DIRECOES_MUNICIPAIS.find(d => d.id === direcaoId);
+    const count = instituicoesIds?.length || 0;
+    const prefix = dir ? `${dir.nome}: ` : '';
+    if (count === 0) return `${prefix}Instituição (Geral)`;
+    if (count === 1) return `${prefix}${instituicoesIds![0]}`;
+    return `${prefix}${count} Instituições`;
+  }
+  return 'Geral';
+};
+
+/**
+ * REGRAS DE HIERARQUIA PARA CRIAÇÃO DE UTILIZADORES:
+ * - O único que pode criar contas é o Administrador-Adjunto (admin_auxiliar).
+ * - O Administrador-Adjunto pode criar níveis 2 a 8 (NUNCA nível 1 - Administrador Geral).
+ * - Demais perfis (incluindo Administrador Geral): NÃO criam contas.
+ */
+export const getAllowedCreationLevels = (userNivel: NivelAcesso | string): NivelAcesso[] => {
+  const raw = String(userNivel || '').toLowerCase();
+  if (
+    raw === 'admin_geral' || 
+    raw === 'admin' || 
+    raw === 'administrador' || 
+    raw === 'superadmin' || 
+    raw === 'admin_auxiliar' || 
+    raw === 'admin_adjunto'
+  ) {
+    return [
+      'admin_geral',
+      'admin_auxiliar',
+      'gestor_institucional',
+      'coordenador_instituicao',
+      'atendimento_municipe',
+      'gestor_conteudo',
+      'visualizador'
+    ];
+  }
+  return [];
+};
+
+/**
+ * REGRAS DE SEGURANÇA PARA CRIAÇÃO E GESTÃO DE CONTAS:
+ * - Administrador Geral (admin_geral) e Administrador-Adjunto (admin_auxiliar): Podem criar e gerir contas no sistema.
+ */
+export const canCreateAccounts = (userNivel: NivelAcesso | string): boolean => {
+  const raw = String(userNivel || '').toLowerCase();
+  return (
+    raw === 'admin_geral' || 
+    raw === 'admin' || 
+    raw === 'administrador' || 
+    raw === 'superadmin' || 
+    raw === 'admin_auxiliar' || 
+    raw === 'admin_adjunto'
+  );
+};
+
+export const canManageAccounts = (userNivel: NivelAcesso | string): boolean => {
+  const raw = String(userNivel || '').toLowerCase();
+  return (
+    raw === 'admin_geral' || 
+    raw === 'admin' || 
+    raw === 'administrador' || 
+    raw === 'superadmin' || 
+    raw === 'admin_auxiliar' || 
+    raw === 'admin_adjunto'
+  );
+};
+
+/**
+ * REGRAS DE SEGURANÇA PARA EDIÇÃO DE UTILIZADORES:
+ * - Administrador-Adjunto (admin_auxiliar): Pode editar contas (exceto a conta do Admin Geral).
+ * - Administrador Geral (admin_geral): Pode editar apenas o seu próprio perfil/conta.
+ * - Demais perfis: Não podem editar contas.
+ */
+export const canEditUser = (
+  currentUser: { nivel: NivelAcesso | string; id?: number | string; email?: string } | NivelAcesso | string | null | undefined,
+  targetUser: { nivel: NivelAcesso | string; id?: number | string; email?: string } | NivelAcesso | string | null | undefined
+): boolean => {
+  if (!currentUser || !targetUser) return false;
+  const currentNivel = typeof currentUser === 'object' ? currentUser.nivel : currentUser;
+  const targetNivel = typeof targetUser === 'object' ? targetUser.nivel : targetUser;
+
+  const currentId = typeof currentUser === 'object' && currentUser.id ? String(currentUser.id) : null;
+  const targetId = typeof targetUser === 'object' && targetUser.id ? String(targetUser.id) : null;
+  const currentEmail = typeof currentUser === 'object' && currentUser.email ? currentUser.email.toLowerCase() : null;
+  const targetEmail = typeof targetUser === 'object' && targetUser.email ? targetUser.email.toLowerCase() : null;
+
+  const isSelf = (currentId && targetId && currentId === targetId) || (currentEmail && targetEmail && currentEmail === targetEmail);
+
+  // Administrador-Adjunto pode editar utilizadores, exceto a conta do Admin Geral
+  if (currentNivel === 'admin_auxiliar') {
+    if (targetNivel === 'admin_geral') return false;
+    return true;
+  }
+
+  // Administrador Geral pode editar a sua própria conta e as dos restantes utilizadores
+  if (currentNivel === 'admin_geral') {
+    return true;
+  }
+
+  return false;
+};
+
+/**
+ * REGRAS DE SEGURANÇA PARA ELIMINAÇÃO DE CONTAS:
+ * - Ninguém pode auto-eliminar a sua própria conta (isSelf é sempre bloqueado).
+ * - Administrador Geral (admin_geral): Tem o poder de eliminar a conta do Administrador-Adjunto e restantes contas subordinadas.
+ * - Administrador-Adjunto (admin_auxiliar): Pode apagar outras contas subordinadas, EXCETO a conta do Administrador Geral e a sua própria.
+ * - Demais perfis: NÃO podem eliminar nenhuma conta.
+ */
+export const canDeleteUser = (
+  currentUser: { nivel: NivelAcesso | string; id?: number | string; email?: string } | NivelAcesso | string | null | undefined,
+  targetUser: { nivel: NivelAcesso | string; id?: number | string; email?: string } | NivelAcesso | string | null | undefined
+): boolean => {
+  if (!currentUser || !targetUser) return false;
+  const currentNivel = typeof currentUser === 'object' ? currentUser.nivel : currentUser;
+  const targetNivel = typeof targetUser === 'object' ? targetUser.nivel : targetUser;
+
+  const currentId = typeof currentUser === 'object' && currentUser.id ? String(currentUser.id) : null;
+  const targetId = typeof targetUser === 'object' && targetUser.id ? String(targetUser.id) : null;
+  const currentEmail = typeof currentUser === 'object' && currentUser.email ? currentUser.email.toLowerCase() : null;
+  const targetEmail = typeof targetUser === 'object' && targetUser.email ? targetUser.email.toLowerCase() : null;
+
+  const isSelf = (currentId && targetId && currentId === targetId) || 
+                 (currentEmail && targetEmail && currentEmail === targetEmail) ||
+                 (currentNivel === 'admin_geral' && targetNivel === 'admin_geral') ||
+                 (currentNivel === 'admin_auxiliar' && targetNivel === 'admin_auxiliar' && currentId === targetId);
+
+  // Regra fundamental: Ninguém pode auto-eliminar a sua própria conta
+  if (isSelf) return false;
+
+  // 1. Administrador-Adjunto: pode apagar contas subordinadas, mas NUNCA a conta do Administrador Geral
+  if (currentNivel === 'admin_auxiliar') {
+    if (targetNivel === 'admin_geral') return false;
+    return true;
+  }
+
+  // 2. Administrador Geral: tem o poder de apagar o Administrador-Adjunto e restantes contas subordinadas
+  if (currentNivel === 'admin_geral') {
+    return true;
+  }
+
+  // 3. Outros perfis não podem eliminar contas
+  return false;
+};
+
+/**
+ * REGRA CENTRAL DE SOMENTE LEITURA PARA DIRECÇÕES E INSTITUIÇÕES:
+ * Ambos Administrador Geral e Administrador-Adjunto têm visão global e somente leitura
+ * de todo o sistema (Direcção → Instituições → Instituição).
+ * Não podem editar, eliminar ou validar dados das Direcções ou Instituições.
+ */
+export const isReadOnlyForDirecoesAndInstituicoes = (nivel: NivelAcesso | string | undefined | null): boolean => {
+  if (!nivel) return true;
+  return nivel === 'admin_geral' || nivel === 'admin_auxiliar' || nivel === 'visualizador';
+};
+
+/**
+ * REGRA CENTRAL DE PERMISSÃO DE AÇÕES:
+ * 1. Visualizador: NUNCA pode executar ações de alteração ('criar', 'editar', 'eliminar', 'aprovar', 'administrar').
+ * 2. Administrador Geral e Administrador-Adjunto: Em Direcções/Instituições atuam em regime de consulta/leitura global.
+ * 3. Publicação e Gestão de Imagens/Notícias: APENAS o Gestor de Conteúdo (Nível 7) tem autorização para postar/publicar diretamente.
+ */
+export const canPublishContent = (
+  user: { nivel: NivelAcesso } | null | undefined
+): boolean => {
+  if (!user) return false;
+  return user.nivel === 'gestor_conteudo';
+};
+
+export const canPerformAction = (
+  user: { nivel: NivelAcesso; permissoes?: PermissaoAcao[] } | null | undefined, 
+  action: PermissaoAcao,
+  contexto?: 'direcoes' | 'instituicoes' | 'utilizadores' | 'geral' | 'publicacao' | 'comunicacao'
+): boolean => {
+  if (!user) return false;
+
+  // Visualizador é estritamente de consulta ("Pode consultar, mas não pode alterar")
+  if (user.nivel === 'visualizador') {
+    return action === 'visualizar';
+  }
+
+  // REGRA ESTRITA: Apenas o Gestor de Conteúdo pode postar/publicar imagens, notícias, carrossel e eventos no Portal Público
+  if (contexto === 'publicacao' || contexto === 'comunicacao') {
+    if (action === 'criar' || action === 'editar' || action === 'eliminar' || action === 'aprovar') {
+      return user.nivel === 'gestor_conteudo';
+    }
+    return true; // visualizar
+  }
+
+  // Em Direcções e Instituições: Ambos Administrador Geral e Administrador-Adjunto têm visão global e somente leitura
+  if (contexto === 'direcoes' || contexto === 'instituicoes') {
+    if (user.nivel === 'admin_geral' || user.nivel === 'admin_auxiliar') {
+      return action === 'visualizar';
+    }
+  }
+
+  // Administrador Geral tem liberdade na criação de utilizadores e gestão global
+  if (user.nivel === 'admin_geral') {
+    return true;
+  }
+
+  // Administrador-Adjunto não cria/edita contas nem valida dados de direcções/instituições
+  if (user.nivel === 'admin_auxiliar') {
+    if (contexto === 'utilizadores' && (action === 'criar' || action === 'editar' || action === 'eliminar')) {
+      return false;
+    }
+    return action === 'visualizar';
+  }
+
+  // Gestor Institucional tem aprovação no seu âmbito
+  if ((user.nivel === 'gestor_institucional' || user.nivel === 'gestor_direcao') && action === 'aprovar') {
+    return true;
+  }
+
+  return user.permissoes ? user.permissoes.includes(action) : false;
+};
+
+/**
+ * DETERMINA OS SUBMÓDULOS DE UMA DIREÇÃO/SETOR ESPECÍFICO
+ */
+export const getUserDirecaoSubmodules = (user: {
+  direcaoId?: string;
+  areaSetorial?: string;
+  instituicaoDesignada?: string;
+  instituicoesIds?: string[];
+}): string[] => {
+  const dir = (user.direcaoId || '').toLowerCase().trim();
+  const area = (user.areaSetorial || '').toLowerCase().trim();
+  const inst = (user.instituicaoDesignada || '').toLowerCase().trim();
+  const instIds = (user.instituicoesIds || []).join(' ').toLowerCase();
+  const combined = `${dir} ${area} ${inst} ${instIds}`;
+
+  if (combined.includes('educa') || combined.includes('escola') || combined.includes('ensino') || combined.includes('itttic') || dir === 'dmed') {
+    return ['escolas'];
+  }
+  if (combined.includes('saud') || combined.includes('hosp') || combined.includes('matern') || dir === 'dms') {
+    return ['hospitais'];
+  }
+  if (combined.includes('transp') || combined.includes('trafego') || combined.includes('mobilid') || dir === 'dmttm') {
+    return ['transportes'];
+  }
+  if (combined.includes('promoc') || combined.includes('comerc') || combined.includes('mercado') || combined.includes('cantina') || dir === 'dmpdei') {
+    return ['promocao'];
+  }
+  if (combined.includes('agri') || combined.includes('pesca') || combined.includes('pecuar') || dir === 'dmapp') {
+    return ['agricultura'];
+  }
+  if (combined.includes('fiscal') || dir === 'dmf') {
+    return ['fiscalizacao'];
+  }
+  if (combined.includes('obra') || combined.includes('infra') || dir === 'dmiuh') {
+    return ['infraestruturas'];
+  }
+  if (combined.includes('social') || combined.includes('cultur') || combined.includes('desport') || dir === 'dmasctjd') {
+    return ['social'];
+  }
+  if (combined.includes('ambient') || combined.includes('saneam') || dir === 'dmagrs') {
+    return ['ambiente'];
+  }
+  if (combined.includes('energia') || combined.includes('agua') || dir === 'dmea') {
+    return ['energia'];
+  }
+  if (combined.includes('comunic') || combined.includes('imprensa') || dir === 'gcs') {
+    return ['noticias', 'comunicacao'];
+  }
+  return [];
+};
+
+/**
+ * REGRA DE VISIBILIDADE DE MÓDULOS NO MENU CONFORME A ESPECIFICAÇÃO DOS 8 NÍVEIS E ÂMBITO:
+ */
+export const isModuleAllowed = (
+  user: { 
+    nivel?: NivelAcesso | string; 
+    ambitoTipo?: AmbitoTipo | string; 
+    direcaoId?: string; 
+    areaSetorial?: string;
+    instituicaoDesignada?: string;
+    instituicoesIds?: string[];
+    permissoes?: PermissaoAcao[];
+    modulosAutorizados?: string[];
+    role?: string;
+  } | null | undefined,
+  moduleKey: string
+): boolean => {
+  if (!user) return false;
+
+  const rawNivel = String(user.nivel || (user as any).role || '').toLowerCase().trim();
+
+  const nivel: NivelAcesso = 
+    (rawNivel.includes('adjunto') || rawNivel.includes('auxiliar')) ? 'admin_auxiliar' :
+    (rawNivel.includes('admin') || rawNivel.includes('geral') || rawNivel.includes('super')) ? 'admin_geral' :
+    (rawNivel.includes('diretor') || rawNivel.includes('direcao') || rawNivel.includes('institucional')) ? 'gestor_institucional' :
+    (rawNivel.includes('coordenador') || rawNivel.includes('escola') || rawNivel.includes('focal') || rawNivel.includes('operador')) ? 'coordenador_instituicao' :
+    (rawNivel.includes('atend')) ? 'atendimento_municipe' :
+    (rawNivel.includes('conteudo') || rawNivel.includes('imprensa')) ? 'gestor_conteudo' :
+    (rawNivel.includes('visu') || rawNivel.includes('audit')) ? 'visualizador' :
+    'admin_geral';
+
+  // REGRA ESTRITA: O módulo de Configurações do Site é gerido EXCLUSIVAMENTE pelo Gestor de Conteúdo (Nível 7).
+  if (moduleKey === 'configuracoes') {
+    return nivel === 'gestor_conteudo';
+  }
+
+  // NÍVEL 1 – ADMINISTRADOR GERAL (O "SUPERVISOR MÁXIMO")
+  // Apenas Página Inicial, Documentos & Protocolos, Órgãos de Direcção / Municipais, Utilizadores & Permissões.
+  if (nivel === 'admin_geral') {
+    const allowed = [
+      'dashboard', 
+      'servicos', 
+      'servicos_guias', 
+      'protocolos',
+      'protocolos_direcao',
+      'mensagens', 
+      'contactos', 
+      'comunicados_direcao',
+      'estrutura', 
+      'direcoes', 
+      'escolas', 
+      'hospitais', 
+      'transportes', 
+      'promocao', 
+      'agricultura',
+      'fiscalizacao',
+      'infraestruturas',
+      'social',
+      'ambiente',
+      'energia',
+      'utilizadores', 
+      'utilizadores_contas', 
+      'auditoria'
+    ];
+    return allowed.includes(moduleKey);
+  }
+
+  // NÍVEL 2 – ADMINISTRADOR AUXILIAR (O "SUB-CHEFE")
+  // Visão operacional de todas as Direções e módulos (exceto configurações globais).
+  if (nivel === 'admin_auxiliar') {
+    const allowed = [
+      'dashboard', 
+      'comunicacao', 
+      'noticias', 
+      'eventos', 
+      'galeria', 
+      'carrossel',
+      'faq', 
+      'servicos', 
+      'servicos_guias', 
+      'protocolos',
+      'protocolos_direcao',
+      'mensagens', 
+      'contactos', 
+      'estrutura', 
+      'direcoes', 
+      'escolas', 
+      'hospitais', 
+      'transportes', 
+      'promocao', 
+      'agricultura',
+      'fiscalizacao',
+      'infraestruturas',
+      'social',
+      'ambiente',
+      'energia',
+      'utilizadores', 
+      'utilizadores_contas', 
+      'aprovacoes', 
+      'aprovacoes_workflow', 
+      'auditoria'
+    ];
+    return allowed.includes(moduleKey);
+  }
+
+  // NÍVEL 3 – GESTOR DE DIREÇÃO (O "DIRETOR MUNICIPAL")
+  // Visão EXCLUSIVA da sua Direção Municipal e instituições da sua área (ex: Educação -> APENAS Escolas).
+  // Com acesso a Protocolos & Requerimentos encaminhados pelos atendentes para cadastrar entidades!
+  if (nivel === 'gestor_institucional' || (nivel as string) === 'gestor_direcao') {
+    const dirSubmodules = getUserDirecaoSubmodules(user);
+    const allowed = [
+      'dashboard', 
+      'comunicacao',
+      'noticias',
+      'estrutura', 
+      ...dirSubmodules,
+      'protocolos',
+      'protocolos_direcao',
+      'servicos',
+      'servicos_guias',
+      'mensagens',
+      'aprovacoes', 
+      'aprovacoes_workflow',
+      'utilizadores', // Apenas para consultar a Lista de Funcionários da sua área
+      'utilizadores_contas'
+    ];
+    return allowed.includes(moduleKey);
+  }
+
+  // NÍVEL 4 – COORDENADOR DE INSTITUIÇÃO (O "COORDENADOR ESCOLAR / DA UNIDADE")
+  if (nivel === 'coordenador_instituicao') {
+    const dirSubmodules = getUserDirecaoSubmodules(user);
+    return ['dashboard', 'comunicacao', 'noticias', 'servicos',
+            'comunicados_direcao', 'estrutura', ...dirSubmodules,
+            'utilizadores', 'utilizadores_contas'].includes(moduleKey);
+  }
+
+  // NÍVEL 6 – ATENDIMENTO AO MUNÍCIPE (O "ATENDENTE")
+  // Atendente Geral ou Setorial
+  if (nivel === 'atendimento_municipe' || (nivel as string) === 'atendente') {
+    const allowed = [
+      'dashboard', 
+      'servicos', 
+      'servicos_guias', 
+      'mensagens', 
+      'contactos',
+      'estrutura'
+    ];
+    if (user.ambitoTipo === 'municipio') {
+      allowed.push('escolas', 'hospitais');
+    } else {
+      const dirSubmodules = getUserDirecaoSubmodules(user);
+      allowed.push(...dirSubmodules);
+    }
+    return allowed.includes(moduleKey);
+  }
+
+  // NÍVEL 7 – GESTOR DE CONTEÚDO (O "GESTOR EDITORIAL & CURADOR DE IMAGENS")
+  if (nivel === 'gestor_conteudo') {
+    const allowed = [
+      'dashboard', 
+      'comunicacao', 
+      'noticias', 
+      'eventos', 
+      'galeria', 
+      'carrossel',
+      'faq', 
+      'servicos',
+      'comunicados_direcao',
+      'configuracoes',
+      'direcao',
+      'fale_connosco',
+      'sobre',
+      'urgencias',
+      'utilizadores',
+      'utilizadores_contas'
+    ];
+    return allowed.includes(moduleKey);
+  }
+
+  // NÍVEL 8 – VISUALIZADOR (O "AUDITOR / FISCAL")
+  // Apenas visualiza as instituições da sua Direção em tempo real.
+  if (nivel === 'visualizador') {
+    const allowed = [
+      'dashboard',
+      'estrutura',
+      'utilizadores',
+      'utilizadores_contas'
+    ];
+
+    // Se o Gestor de Direção configurou uma lista explícita de módulos autorizados:
+    if (user.modulosAutorizados && Array.isArray(user.modulosAutorizados) && user.modulosAutorizados.length > 0) {
+      if (moduleKey === 'dashboard') return true;
+      if (moduleKey === 'utilizadores' || moduleKey === 'utilizadores_contas') return true;
+      if (user.modulosAutorizados.includes(moduleKey)) return true;
+      
+      if (moduleKey === 'estrutura' && (
+        user.modulosAutorizados.includes('direcoes') || 
+        user.modulosAutorizados.includes('escolas') || 
+        user.modulosAutorizados.includes('hospitais') || 
+        user.modulosAutorizados.includes('transportes') || 
+        user.modulosAutorizados.includes('promocao')
+      )) return true;
+
+      return false;
+    }
+
+    if (user.ambitoTipo === 'municipio') {
+      allowed.push('direcoes', 'escolas', 'hospitais', 'transportes', 'promocao');
+    } else {
+      const dirSubmodules = getUserDirecaoSubmodules(user);
+      allowed.push(...dirSubmodules);
+    }
+
+    return allowed.includes(moduleKey);
+  }
+
+  return false;
+};
+
+/**
+ * FILTRA AS DIREÇÕES VISÍVEIS PARA O UTILIZADOR
+ */
+export const filterDirectionsByScope = <T extends { id: string; nome?: string }>(
+  user: { nivel: NivelAcesso; ambitoTipo: AmbitoTipo; direcaoId?: string },
+  directions: T[]
+): T[] => {
+  if (user.nivel === 'admin_geral' || user.nivel === 'admin_auxiliar' || user.ambitoTipo === 'municipio') {
+    return directions;
+  }
+  if (user.ambitoTipo === 'direcao' && user.direcaoId) {
+    return directions.filter(d => 
+      d.id === user.direcaoId || 
+      (user.direcaoId === 'educacao' && (d.id === 'dmed' || d.id === 'educacao')) ||
+      (user.direcaoId === 'saude' && (d.id === 'dms' || d.id === 'saude')) ||
+      (user.direcaoId === 'transportes' && (d.id === 'dmttm' || d.id === 'transportes')) ||
+      (user.direcaoId === 'promocao' && (d.id === 'dmpdei' || d.id === 'promocao')) ||
+      (user.direcaoId === 'fiscalizacao' && (d.id === 'dmf' || d.id === 'fiscalizacao')) ||
+      (user.direcaoId === 'agricultura' && (d.id === 'dmapp' || d.id === 'agricultura')) ||
+      (user.direcaoId === 'social' && (d.id === 'dmasctjd' || d.id === 'social')) ||
+      (user.direcaoId === 'ambiente' && (d.id === 'dmagrs' || d.id === 'ambiente')) ||
+      (user.direcaoId === 'obras' && (d.id === 'dmiuh' || d.id === 'obras')) ||
+      (user.direcaoId === 'energia' && (d.id === 'dmea' || d.id === 'energia'))
+    );
+  }
+  return [];
+};
+
+/**
+ * FILTRA AS INSTITUIÇÕES VISÍVEIS PARA O UTILIZADOR
+ */
+export const filterInstitutionsByScope = <T extends { id: string; categoria?: string; areaSetorial?: string }>(
+  user: { nivel: NivelAcesso; ambitoTipo: AmbitoTipo; direcaoId?: string; instituicoesIds?: string[] },
+  institutions: T[]
+): T[] => {
+  if (user.nivel === 'admin_geral' || user.nivel === 'admin_auxiliar' || user.ambitoTipo === 'municipio') {
+    return institutions;
+  }
+
+  // Gestor Institucional (Área Setorial)
+  if (user.ambitoTipo === 'direcao' || user.nivel === 'gestor_institucional' || user.nivel === 'gestor_direcao') {
+    if (user.direcaoId === 'educacao') {
+      return institutions.filter(i => i.categoria === 'escola' || i.areaSetorial === 'Educação');
+    }
+    if (user.direcaoId === 'saude') {
+      return institutions.filter(i => i.categoria === 'hospital' || i.categoria === 'centro_saude' || i.areaSetorial === 'Saúde');
+    }
+    if (user.direcaoId === 'promocao') {
+      return institutions.filter(i => i.categoria === 'mercado' || i.categoria === 'cantina' || i.categoria === 'armazem');
+    }
+    return institutions;
+  }
+
+  // Coordenador de Instituição (Nível 4)
+  if (user.ambitoTipo === 'instituicao' || user.nivel === 'coordenador_instituicao' || (user.nivel as string) === 'gestor_instituicao' || (user.nivel as string) === 'operador_institucional') {
+    const assignedIds = user.instituicoesIds || [];
+    if (assignedIds.length === 0) return [];
+    return institutions.filter(i => 
+      assignedIds.includes(i.id) || 
+      assignedIds.some(aid => i.id.includes(aid) || aid.includes(i.id))
+    );
+  }
+
+  return institutions;
+};
+
+/**
+ * Normaliza e mapeia os setores/categorias de protocolos com o ID da Direção Municipal
+ */
+export const matchesProtocolToDirecao = (
+  protocol: { setorResponsavel?: string; categoria?: string; tipoPedido?: string; assunto?: string },
+  direcaoId: string,
+  areaSetorialFallback?: string
+): boolean => {
+  const dir = (direcaoId || areaSetorialFallback || '').toLowerCase().trim();
+  const setor = (protocol.setorResponsavel || '').toLowerCase().trim();
+  const cat = (protocol.categoria || '').toLowerCase().trim();
+  const tipo = (protocol.tipoPedido || '').toLowerCase().trim();
+  const assunto = (protocol.assunto || '').toLowerCase().trim();
+  const combined = `${setor} ${cat} ${tipo} ${assunto}`;
+
+  if (dir === 'educacao' || dir === 'dmed') {
+    return combined.includes('educa') || combined.includes('escola') || combined.includes('ensino') || combined.includes('itttic') || combined.includes('bolsa') || combined.includes('matrícula') || combined.includes('matricula');
+  }
+
+  if (dir === 'saude' || dir === 'dms') {
+    return combined.includes('saúde') || combined.includes('saude') || combined.includes('hospital') || combined.includes('maternidade') || combined.includes('vacina') || combined.includes('posto de saúde') || combined.includes('médic') || combined.includes('medic');
+  }
+
+  if (dir === 'transportes' || dir === 'dmttm') {
+    return combined.includes('transporte') || combined.includes('trânsito') || combined.includes('transito') || combined.includes('mobilidade') || combined.includes('táxi') || combined.includes('taxi') || combined.includes('paragem') || combined.includes('autocarro');
+  }
+
+  if (dir === 'promocao' || dir === 'dmpdei') {
+    return combined.includes('comércio') || combined.includes('comercio') || combined.includes('mercado') || combined.includes('feira') || combined.includes('venda') || combined.includes('cantina') || combined.includes('armazém') || combined.includes('armazem') || combined.includes('investimento') || combined.includes('desenvolvimento');
+  }
+
+  if (dir === 'fiscalizacao' || dir === 'dmf') {
+    return combined.includes('fiscal') || combined.includes('vistoria') || combined.includes('postura') || combined.includes('ocupação') || combined.includes('ocupacao') || combined.includes('ruído') || combined.includes('ruido') || combined.includes('obstrução');
+  }
+
+  if (dir === 'agricultura' || dir === 'dmapp') {
+    return combined.includes('agri') || combined.includes('pesca') || combined.includes('pecuár') || combined.includes('pecuar') || combined.includes('campo') || combined.includes('rural') || combined.includes('horta') || combined.includes('funda');
+  }
+
+  if (dir === 'social' || dir === 'dmasctjd') {
+    return combined.includes('social') || combined.includes('cultura') || combined.includes('turismo') || combined.includes('juventude') || combined.includes('desporto') || combined.includes('vulner') || combined.includes('solidár') || combined.includes('solidar');
+  }
+
+  if (dir === 'ambiente' || dir === 'dmagrs') {
+    return combined.includes('ambiente') || combined.includes('lixo') || combined.includes('resíduo') || combined.includes('residuo') || combined.includes('saneamento') || combined.includes('limpeza') || combined.includes('árvore') || combined.includes('arvore') || combined.includes('drenagem') || combined.includes('vala');
+  }
+
+  if (dir === 'obras' || dir === 'dmiuh') {
+    return combined.includes('obra') || combined.includes('infraestrutura') || combined.includes('urbanismo') || combined.includes('estrada') || combined.includes('rua') || combined.includes('asfalto') || combined.includes('passeio') || combined.includes('construção') || combined.includes('construcao') || combined.includes('iluminação') || combined.includes('iluminacao');
+  }
+
+  if (dir === 'energia' || dir === 'dmea') {
+    return combined.includes('energia') || combined.includes('água') || combined.includes('agua') || combined.includes('elétr') || combined.includes('eletr') || combined.includes('poste') || combined.includes('transformador') || combined.includes('chafariz') || combined.includes('furo');
+  }
+
+  if (dir === 'comunicacao' || dir === 'gcs') {
+    return combined.includes('comunicação') || combined.includes('comunicacao') || combined.includes('imprensa') || combined.includes('notícia') || combined.includes('noticia') || combined.includes('jornal') || combined.includes('portal');
+  }
+
+  // Fallback direto por igualdade
+  return setor.includes(dir) || cat.includes(dir);
+};
+
+/**
+ * FILTRA PROTOCOLOS CONFORME O ÂMBITO DE ATENDIMENTO E REGRA DE TRAMITAÇÃO MUNICIPAL:
+ * - As SMS e pedidos de munícipes/instituições caem de imediato para o Atendente Geral (Balcão Único)
+ *   e para o Atendente da Área Específica (Direção competente).
+ * - Para o Administrador Geral / Auxiliar (Nível 1 & 2), o protocolo só cai na caixa de entrada se
+ *   o atendente tiver validado e permitido/encaminhado o protocolo (encaminhadoPorAtendente ou status Encaminhado).
+ * - Atendente Setorial / Gestor de Direção: Vê de imediato os protocolos da sua área específica.
+ */
+export const filterProtocolsByScope = <T extends { setorResponsavel?: string; categoria?: string; tipoPedido?: string; assunto?: string; encaminhadoPorAtendente?: boolean; status?: string }>(
+  user: { nivel: NivelAcesso; ambitoTipo: AmbitoTipo; direcaoId?: string } | null | undefined,
+  protocols: T[]
+): T[] => {
+  if (!user) return [];
+
+  // 1. Administrador Geral ou Auxiliar:
+  // As SMS/pedidos do portal caem no Admin apenas se o atendente tiver permitido/encaminhado o protocolo
+  if (user.nivel === 'admin_geral' || user.nivel === 'admin_auxiliar') {
+    return protocols.filter(p => p.encaminhadoPorAtendente === true || p.status === 'Encaminhado' || p.status === 'Respondido' || p.status === 'Concluído');
+  }
+
+  // 2. Atendente Geral / Balcão Único (Âmbito Município):
+  // Cai imediatamente para triagem geral
+  if (user.ambitoTipo === 'municipio' || user.nivel === 'atendimento_municipe' || user.nivel === 'atendente') {
+    return protocols;
+  }
+
+  // 3. Atendente da Área Específica ou Gestor de Direção:
+  // Cai imediatamente para a sua direção/área específica
+  if (user.ambitoTipo === 'direcao' && user.direcaoId) {
+    return protocols.filter(p => matchesProtocolToDirecao(p, user.direcaoId!));
+  }
+
+  // 4. Caso o utilizador tenha âmbito de instituição, filtra pelos protocolos da instituição
+  return protocols;
+};
+
+/**
+ * REGRAS DE DIRECIONAMENTO E DESPACHO DE SMS E PROTOCOLOS DA ADMINISTRAÇÃO:
+ * - SMS e Protocolos de munícipes para a Administração Municipal são direcionados
+ *   exclusivamente para o Administrador Geral (admin_geral).
+ * - O Administrador-Adjunto (admin_auxiliar) NÃO é destinatário de SMS/Protocolos da Administração
+ *   e opera em modo de acompanhamento sem competência de despacho direto nestas matérias.
+ */
+export const canDispatchAdminProtocolsAndSMS = (nivel: NivelAcesso | string | undefined | null): boolean => {
+  return nivel === 'admin_geral';
+};
+

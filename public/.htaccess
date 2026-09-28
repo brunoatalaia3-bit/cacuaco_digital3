@@ -1,0 +1,70 @@
+# =====================================================================
+# CONFIGURAÇÃO APACHE / INFINITYFREE - PORTAL CACUACO DIGITAL
+# 100% Compatível com Hospedagem InfinityFree, XAMPP e Apache Local
+# Redirecionamento SPA (React + Vite) e Suporte a API PHP e Uploads
+# =====================================================================
+
+# 1. DOCUMENTO PADRÃO DO DIRETÓRIO (Resolve o Erro 403 Proibido)
+# Garante que o Apache procure sempre o index.html gerado pelo React
+<IfModule mod_dir.c>
+  DirectoryIndex index.html index.php default.html
+  DirectorySlash On
+</IfModule>
+
+# 2. MIME Types universais para imagens WebP e módulos ES6 (JavaScript / Vite)
+<IfModule mod_mime.c>
+  AddType application/javascript .js .mjs
+  AddType text/css .css
+  AddType image/webp .webp
+  AddType image/jpeg .jpg .jpeg
+  AddType image/png .png
+  AddType image/gif .gif
+  AddType image/svg+xml .svg
+  AddType application/json .json
+  AddType font/woff2 .woff2
+</IfModule>
+
+# 3. REESCRITA SPA (React Router com suporte a HashRouter e rotas limpas)
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # Não interceptar requisições para a API PHP
+  RewriteRule ^api/ - [L]
+
+  # Não interceptar requisições para ficheiros de uploads
+  RewriteRule ^uploads/ - [L]
+
+  # Não interceptar a pasta backend (caso mantida no servidor)
+  RewriteRule ^backend/ - [L]
+
+  # Se o ficheiro físico ou diretório existir (ex: /assets/..., /favicon.svg), serve diretamente
+  RewriteCond %{REQUEST_FILENAME} -f [OR]
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^ - [L]
+
+  # Redireciona todas as demais rotas para o index.html relativo (SPA Routing)
+  RewriteRule ^ index.html [L]
+</IfModule>
+
+# 4. Bloquear acesso a ficheiros sensíveis de configuração (.env, .git, .sql)
+# Sintaxe segura compatível com Apache 2.2 e 2.4 sem causar Erro 500 no InfinityFree
+<FilesMatch "^\.">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
+
+<FilesMatch "\.(sql|log|ini|env)$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
+

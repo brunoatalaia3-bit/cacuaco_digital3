@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="pt">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- Auto-correção instantânea de barra final para subpastas (ex: localhost/cacuaco_digital/#/admin -> localhost/cacuaco_digital/#/admin) -->
+    <!-- Garante que caminhos relativos (./assets/...) sejam resolvidos na pasta correta tanto no localhost quanto no InfinityFree -->
+    <script>
+      (function() {
+        try {
+          var loc = window.location;
+          var pathname = loc.pathname;
+          if (pathname && !pathname.endsWith('/') && !pathname.includes('.')) {
+            loc.replace(loc.origin + pathname + '/' + loc.search + loc.hash);
+          }
+        } catch (err) {}
+      })();
+    </script>
+    <script>
+      (function() {
+        // Assegura que window.fetch possui tanto getter quanto setter para prevenir
+        // "Uncaught TypeError: Cannot set property fetch of #<Window> which has only a getter"
+        // quando wrappers de sandbox de iframe ou extensões tentam instrumentalizar o fetch.
+        try {
+          var currentFetch = window.fetch;
+          Object.defineProperty(window, 'fetch', {
+            get: function() {
+              return currentFetch;
+            },
+            set: function(val) {
+              currentFetch = val;
+            },
+            configurable: true,
+            enumerable: true
+          });
+        } catch (e1) {
+          try {
+            var proto = Object.getPrototypeOf(window);
+            if (proto && ('fetch' in proto)) {
+              var protoFetch = proto.fetch || window.fetch;
+              Object.defineProperty(proto, 'fetch', {
+                get: function() {
+                  return protoFetch;
+                },
+                set: function(val) {
+                  protoFetch = val;
+                },
+                configurable: true,
+                enumerable: true
+              });
+            }
+          } catch (e2) {}
+        }
+      })();
+    </script>
+    <!-- Favicons universais compatíveis com todos os navegadores, cPanel e InfinityFree -->
+    <link rel="icon" type="image/x-icon" href="./favicon.ico" />
+    <link rel="shortcut icon" type="image/x-icon" href="./favicon.ico" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./favicon-192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <title>cacuaco_digital</title>
+    <meta name="description" content="O portal oficial que aproxima os cidadãos dos serviços da Administração Municipal de Cacuaco." />
+    <meta property="og:title" content="cacuaco_digital" />
+    <meta property="og:description" content="O portal oficial que aproxima os cidadãos dos serviços da Administração Municipal de Cacuaco." />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+

@@ -1,0 +1,33 @@
+<svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Circular badge background -->
+  <circle cx="50" cy="50" r="46" fill="#12355B" />
+  
+  <!-- Sunset glow / Sun -->
+  <circle cx="50" cy="40" r="28" fill="#F5A623" />
+  <circle cx="50" cy="40" r="20" fill="#F8E71C" />
+  
+  <!-- Ocean Waves at the bottom -->
+  <path d="M15 62 Q32.5 56 50 62 T85 62 L85 85 L15 85 Z" fill="#0E2D50" opacity="0.85" />
+  <path d="M15 68 Q32.5 64 50 68 T85 68 L85 85 L15 85 Z" fill="#4A90E2" opacity="0.6" />
+  <path d="M15 74 Q32.5 71 50 74 T85 74 L85 85 L15 85 Z" fill="#12355B" />
+
+  <!-- Cacuaco Water Tower (A mítica Caixa d'Água do Cacuaco) -->
+  <!-- Main Pillars -->
+  <rect x="42" y="52" width="3" height="24" fill="#E6E6E6" />
+  <rect x="48.5" y="52" width="3" height="24" fill="#E6E6E6" />
+  <rect x="55" y="52" width="3" height="24" fill="#E6E6E6" />
+  <line x1="42" y1="58" x2="58" y2="58" stroke="#D0D0D0" strokeWidth="1" />
+  <line x1="42" y1="66" x2="58" y2="66" stroke="#D0D0D0" strokeWidth="1" />
+  <line x1="42" y1="73" x2="58" y2="73" stroke="#D0D0D0" strokeWidth="1" />
+  
+  <!-- Tank structure (funnel-like base and cylinder) -->
+  <path d="M36 44 L64 44 L58 52 L42 52 Z" fill="#F8F9FA" stroke="#D0D0D0" strokeWidth="0.5" />
+  <rect x="34" y="34" width="32" height="10" rx="2" fill="#E2E8F0" />
+  <rect x="36" y="36" width="28" height="6" rx="1" fill="#F1F5F9" />
+  
+  <!-- Text inside the water tower block -->
+  <text x="50" y="41" fill="#12355B" fontSize="3.5" fontWeight="bold" font-family="sans-serif" text-anchor="middle" letter-spacing="0.2">CACUACO</text>
+
+  <!-- Inner Circular border -->
+  <circle cx="50" cy="50" r="44" stroke="#ffffff" strokeWidth="1" stroke-dasharray="2 1" opacity="0.5" />
+</svg>

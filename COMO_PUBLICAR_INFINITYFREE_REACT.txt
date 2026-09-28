@@ -1,0 +1,126 @@
+# GUIA OFICIAL DE PUBLICAÇÃO NO INFINITYFREE (100% REACT)
+========================================================================
+Portal Cacuaco Digital — Frontend React Compilado + Vite + Tailwind
+========================================================================
+
+Este guia explica exatamente como colocar o portal compilado com React no ar
+no InfinityFree sem tela em branco e sem erro 500.
+
+------------------------------------------------------------------------
+1. POR QUE OCORRIA A TELA EM BRANCO?
+------------------------------------------------------------------------
+a) No InfinityFree, os navegadores acessam via subpasta ou domínio principal.
+   Quando a URL era digitada sem a barra final:
+   ❌ http://localhost/cacuaco_digital/#/admin
+   O navegador tentava buscar os scripts do React em `http://localhost/assets/index.js`
+   (onde não existiam!), gerando 404 e tela em branco.
+   
+   ✅ CORRIGIDO: O index.html agora possui redirecionamento automático
+   instantâneo que adiciona a barra final:
+   `http://localhost/cacuaco_digital/#/admin`
+
+b) Diretiva `Options -Indexes` no `.htaccess`:
+   O InfinityFree bloqueia o comando `Options` em servidores compartilhados.
+   A presença desse comando no `.htaccess` gerava um erro HTTP 500 silencioso.
+   ✅ CORRIGIDO: O `.htaccess` foi 100% otimizado para o padrão do InfinityFree.
+
+------------------------------------------------------------------------
+2. COMO COMPILAR E HOSPEDAR NO INFINITYFREE (PASSO A PASSO)
+------------------------------------------------------------------------
+
+PASSO 1: Compilar o React no seu computador
+No terminal da pasta do projeto, execute:
+$ npm run build
+
+Isso gerará a pasta `dist/` com todos os arquivos estáticos ultra-otimizados:
+- `dist/index.html`
+- `dist/assets/*.js` e `dist/assets/*.css`
+- `dist/.htaccess`
+- Imagens e ícones
+
+PASSO 2: Acessar o Gerenciador de Arquivos do InfinityFree
+1. Entre no painel do InfinityFree (cpanel.epizy.com ou client area).
+2. Abra o "Online File Manager" ou conecte por FTP (FileZilla).
+3. Abra a pasta:
+   📁 htdocs/
+
+   (Se houver arquivos de boas-vindas antigos do InfinityFree como `index2.html`
+   ou `default.php`, pode apagá-los).
+
+PASSO 3: Enviar os arquivos da pasta dist/
+⚠️ IMPORTANTE: NÃO envie a pasta `dist` inteira como uma pasta!
+Copie O CONTEÚDO de dentro de `dist/` diretamente para dentro de `htdocs/`.
+
+A estrutura dentro de `htdocs/` deve ficar assim:
+htdocs/
+  ├── assets/
+  │    ├── index-xxx.js
+  │    └── index-xxx.css
+  ├── .htaccess
+  ├── index.html
+  ├── favicon.svg
+  └── IMG-20260703-WA0032.jpg
+
+PASSO 4: Acessar o site
+- Site Público:
+  https://seu-site.infinityfreeapp.com/
+
+- Painel Administrativo do Portal:
+  https://seu-site.infinityfreeapp.com/#/admin
+
+------------------------------------------------------------------------
+3. SE ESTIVER USANDO XAMPP / WAMP / APACHE LOCAL (localhost)
+------------------------------------------------------------------------
+Se colocou a pasta dentro de `htdocs/cacuaco_digital/`:
+- Acesse sempre:
+  http://localhost/cacuaco_digital/#/admin
+  (Atenção à barra `/` após cacuaco_digital)
+- Limpe o cache com: Ctrl + Shift + R (ou Ctrl + F5)
+
+------------------------------------------------------------------------
+4. COMO RESOLVER AS IMAGENS NO INFINITYFREE (FOTOS DE ESCOLAS, HOSPITAIS E NOTÍCIAS)
+------------------------------------------------------------------------
+Por que as imagens paravam de funcionar no InfinityFree e como foi 100% resolvido:
+
+1) PASTA DE UPLOADS CRIADA AUTOMATICAMENTE:
+   O InfinityFree não cria pastas automaticamente. Quando o site tentava salvar
+   fotos em `uploads/instituicoes/`, a pasta não existia no servidor e o upload falhava.
+   ✅ SOLUÇÃO: A pasta `uploads/` com suas subpastas (`instituicoes/`, `noticias/`, `geral/`)
+   e o seu próprio `.htaccess` de permissões já vêm incluídos na pasta `dist/`.
+   Basta enviar a pasta `uploads/` para dentro de `htdocs/`.
+
+2) TIPO MIME WEBP NO APACHE:
+   Muitos servidores do InfinityFree não reconhecem nativamente o formato moderno `.webp`.
+   Quando um visitante tentava abrir uma foto WebP, o servidor retornava erro ou tratava como texto.
+   ✅ SOLUÇÃO: O `.htaccess` foi atualizado com:
+   `AddType image/webp .webp`
+   `AddType image/jpeg .jpg .jpeg`
+   `AddType image/png .png`
+
+3) TAMANHO DA COLUNA NO BANCO DE DADOS MYSQL:
+   No script antigo do banco de dados, `foto_url` era `VARCHAR(255)`. Se o upload PHP
+   fosse bloqueado pela proteção anti-bot do InfinityFree, o sistema usava a foto
+   otimizada WebP em base64, mas o MySQL cortava após 255 caracteres, destruindo a foto.
+   ✅ SOLUÇÃO: O banco (`banco_de_dados.sql`) foi atualizado para `MEDIUMTEXT`
+   nas colunas `foto_url` e `imagem`. Dessa forma, mesmo que o envio de arquivos
+   do InfinityFree falhe, a imagem otimizada de 30KB salva 100% íntegra no MySQL!
+
+4) CAMINHOS DE IMAGENS RELATIVOS VS ABSOLUTOS:
+   Antes, caminhos como `uploads/noticias/foto.webp` eram interpretados como relativos
+   à página atual (ex: `/direcao/uploads/...` que dava 404).
+   ✅ SOLUÇÃO: O sistema agora garante a barra inicial `/uploads/noticias/foto.webp`
+   ou endereço absoluto, funcionando em qualquer página ou rota do portal.
+
+5) ESTRUTURA FINAL COMPLETA DENTRO DE `htdocs/` NO INFINITYFREE:
+   htdocs/
+     ├── assets/              (Ficheiros compilados do React)
+     ├── api/                 (Scripts PHP de backend e base de dados)
+     ├── uploads/             (Pasta de fotos públicas das instituições)
+     │    ├── instituicoes/   (Fachadas de escolas, hospitais, mercados)
+     │    ├── noticias/       (Fotografias de notícias e artigos)
+     │    ├── geral/          (Outras imagens públicas)
+     │    └── .htaccess       (Permissões de leitura pública)
+     ├── .htaccess            (Configuração principal de SPA e WebP)
+     ├── index.html           (Entrada da aplicação React)
+     ├── favicon.svg
+     └── IMG-20260703-WA0032.webp

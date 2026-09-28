@@ -1,0 +1,8 @@
+{
+  "name": "Remix cacuaco_digital 2",
+  "description": "O portal oficial que aproxima os cidadãos dos serviços da Administração Municipal de Cacuaco.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -1,0 +1,44 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Protocolos públicos criados pelos munícipes e despachos
+    match /protocolos/{documentId} {
+      allow read, write: if true;
+    }
+    
+    // Notícias públicas da Administração Municipal
+    match /noticias/{documentId} {
+      allow read, write: if true;
+    }
+
+    // Rede de instituições municipais (escolas, hospitais, centros de saúde, mercados, armazéns, cantinas)
+    match /instituicoes/{documentId} {
+      allow read, write: if true;
+    }
+
+    // Cadastramentos comerciais e alvarás
+    match /cadastramentos_comerciais/{documentId} {
+      allow read, write: if true;
+    }
+
+    // Mensagens, SMS e Despachos entre Direções e Painel de Administração
+    match /comunicados_institucionais/{documentId} {
+      allow read, write: if true;
+    }
+
+    // Utilizadores, técnicos e contas de acesso multi-dispositivo
+    match /usuarios/{documentId} {
+      allow read, write: if true;
+    }
+
+    // Eventos e agenda municipal
+    match /eventos/{documentId} {
+      allow read, write: if true;
+    }
+
+    // Configurações do Portal
+    match /configuracoes/{documentId} {
+      allow read, write: if true;
+    }
+  }
+}
