@@ -178,6 +178,8 @@ export interface FirestoreUsuario {
   direcaoId?: string;
   direcaoNome?: string;
   areaSetorial?: string;
+  instituicoesIds?: string[];
+  instituicaoDesignada?: string;
   permissoes?: string[];
   modulosAutorizados?: string[];
   status: string;

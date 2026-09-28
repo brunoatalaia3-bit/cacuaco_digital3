@@ -291,14 +291,58 @@ export const sincronizarInstituicoesComFirestore = async (): Promise<Instituicao
         localStorage.setItem(LOCALSTORAGE_KEY_SCHOOLS, JSON.stringify(escolas));
         window.dispatchEvent(new Event('municipal_schools_changed'));
       }
+
+      // Sincronizar também rede de saúde
+      const healthInsts = list.filter((i: any) => i.categoria === 'hospital' || i.categoria === 'centro_saude' || i.categoria === 'posto_saude');
+      if (healthInsts.length > 0) {
+        const curHealth = getStoredHealthFacilities();
+        const curMap = new Map(curHealth.map(h => [h.id, h]));
+        healthInsts.forEach(inst => {
+          curMap.set(inst.id, {
+            id: inst.id,
+            name: inst.nome,
+            type: (inst.tipo_gestao as any) || 'publica',
+            category: inst.nivel_ensino_ou_especialidade || (inst.categoria === 'hospital' ? 'Hospital Geral' : 'Centro de Saúde'),
+            rating: 5.0,
+            statusText: inst.status_operacional === 'Ativa' ? 'Aberto e Operacional' : 'Em Manutenção',
+            location: {
+              district: inst.localizacao?.distrito || inst.distrito || 'Sede',
+              neighborhood: inst.localizacao?.bairro || inst.bairro || 'Vila Sede',
+              street: inst.localizacao?.rua || inst.rua || 'Avenida Principal'
+            },
+            doctors: [
+              { role: 'Direção Clínica', count: 1 },
+              { role: 'Médicos de Clínica Geral', count: Math.max(2, Math.round((inst.estatisticas?.utentes_alunos_qtd || 20) / 10)) },
+              { role: 'Enfermeiros de Turno', count: Math.max(4, Math.round((inst.estatisticas?.utentes_alunos_qtd || 20) / 4)) }
+            ],
+            services: inst.cursos_ou_servicos && inst.cursos_ou_servicos.length > 0 ? inst.cursos_ou_servicos : ['Consultas Gerais', 'Enfermagem', 'Triagem'],
+            infrastructures: inst.infraestruturas && inst.infraestruturas.length > 0 ? inst.infraestruturas : ['Gabinete de Consulta', 'Sala de Observação'],
+            statistics: {
+              bedsCount: inst.estatisticas?.salas_ou_leitos_qtd || 20,
+              dailyConsultations: Math.max(30, (inst.estatisticas?.utentes_alunos_qtd || 20) * 3),
+              doctorsCount: Math.max(3, Math.round((inst.estatisticas?.utentes_alunos_qtd || 20) / 8)),
+              nursesCount: Math.max(6, Math.round((inst.estatisticas?.utentes_alunos_qtd || 20) / 3))
+            },
+            contacts: {
+              phone: inst.contactos?.telefone || inst.telefone || '+244 923 000 000',
+              email: inst.contactos?.email || inst.email || 'saude.unidade@cacuaco.gov.ao',
+              hours: inst.contactos?.horario_atendimento || inst.horario_atendimento || 'Segunda a Sábado 08:00 - 18:00'
+            },
+            directorNome: inst.responsavel_nome || inst.coordenadores?.[0]?.nome,
+            directorCargo: inst.responsavel_cargo || inst.coordenadores?.[0]?.cargo || 'Diretor Clínico',
+            foto_url: inst.foto_url,
+            imagens: inst.imagens || (inst.foto_url ? [inst.foto_url] : [])
+          });
+        });
+        localStorage.setItem(LOCALSTORAGE_KEY_HEALTH_FACILITIES, JSON.stringify(Array.from(curMap.values())));
+        window.dispatchEvent(new Event('municipal_health_changed'));
+      }
       return list;
     } else {
-      // Se vazio no Firestore, verifica se há locais para carregar
+      // Se vazio no Firestore, envia todas as instituições padrão
       const current = getStoredInstituicoes();
-      if (current.length > 0) {
-        for (const item of current) {
-          apiCriarInstituicao(item).catch(() => {});
-        }
+      for (const item of current) {
+        apiCriarInstituicao(item).catch(() => {});
       }
     }
   } catch (err) {
@@ -310,10 +354,6 @@ export const sincronizarInstituicoesComFirestore = async (): Promise<Instituicao
 export const sincronizarInstituicoesComMySQL = sincronizarInstituicoesComFirestore;
 
 export const getStoredInstituicoes = (): InstituicaoMunicipal[] => {
-  setTimeout(() => {
-    sincronizarInstituicoesComMySQL().catch(() => {});
-  }, 100);
-
   const ensureMinPhotos = (list: InstituicaoMunicipal[]): InstituicaoMunicipal[] => {
     return list.map(inst => {
       const defaultPhotos = getDefaultCategoryPhotos(inst.categoria);
@@ -477,7 +517,225 @@ export const saveSchoolsList = (list: Escola[]): void => {
 // REDE DE SAÚDE MUNICIPAL (HOSPITAIS, POSTOS E CENTROS DE SAÚDE)
 // ============================================================================
 
-export const INITIAL_HEALTH_FACILITIES: HealthFacility[] = [];
+export const INITIAL_HEALTH_FACILITIES: HealthFacility[] = [
+  {
+    id: 'health-municipal',
+    name: 'Hospital Municipal de Cacuaco',
+    type: 'publica',
+    category: 'Hospital Geral / Municipal',
+    rating: 5.0,
+    statusText: 'Aberto 24 Horas',
+    location: {
+      district: 'Sede',
+      neighborhood: 'Vila Sede',
+      street: 'Estrada de Cacuaco'
+    },
+    doctors: [
+      { role: 'Corpo Médico Residente', count: 25 },
+      { role: 'Enfermeiros Licenciados', count: 80 },
+      { role: 'Técnicos de Diagnóstico', count: 18 }
+    ],
+    services: [
+      'Serviço de Urgências 24h',
+      'Pediatria e Nutrição Especializada',
+      'Maternidade e Partos Urgentes',
+      'Consultas de Medicina Geral',
+      'Serviço de Imagiologia (Raio-X e Ecografia)',
+      'Laboratório de Análises Clínicas Geral'
+    ],
+    infrastructures: [
+      'Banco de Urgência Adulto e Infantil',
+      'Bloco Operatório Funcional',
+      'Sala de Partos Climatizada',
+      'Farmácia Hospitalar Pública',
+      'Gerador de Emergência Industrial'
+    ],
+    statistics: {
+      bedsCount: 150,
+      dailyConsultations: 300,
+      doctorsCount: 25,
+      nursesCount: 80
+    },
+    contacts: {
+      phone: '+244 923 707 101',
+      email: 'hm.cacuaco@minsa.gov.ao',
+      hours: 'Atendimento Permanente (24 Horas / 7 Dias)'
+    }
+  },
+  {
+    id: 'health-funda',
+    name: 'Centro de Saúde de Referência dos Mulenvos',
+    type: 'publica',
+    category: 'Centro de Saúde de Referência',
+    rating: 4.8,
+    statusText: 'Urgências 24h (Seg. a Sáb.)',
+    location: {
+      district: 'Mulenvos',
+      neighborhood: 'Bairro dos Mulenvos Centro',
+      street: 'Estrada Principal dos Mulenvos, Cacuaco'
+    },
+    doctors: [
+      { role: 'Corpo de Especialistas', count: 12 },
+      { role: 'Equipa de Enfermagem Geral', count: 35 },
+      { role: 'Corpo Técnico Auxiliar', count: 15 }
+    ],
+    services: [
+      'Banco de Urgências de Proximidade',
+      'Medicina Geral e Enfermagem',
+      'Consultas de Maternidade e Planeamento Familiar',
+      'Pediatria e Vacinação Infantil',
+      'Apoio ao Diagnóstico e Malária'
+    ],
+    infrastructures: [
+      'Enfermarias Climatizadas Básicas',
+      'Sala de Partos Equipada',
+      'Laboratório Clínico de Proximidade'
+    ],
+    statistics: {
+      bedsCount: 45,
+      dailyConsultations: 120,
+      doctorsCount: 12,
+      nursesCount: 35
+    },
+    contacts: {
+      phone: '+244 932 808 202',
+      email: 'csaude.funda@minsa.gov.ao',
+      hours: 'Banco de Urgência 24h | Consultas Externas Seg. a Sáb. 08:00 - 15:00'
+    }
+  },
+  {
+    id: 'health-kifangondo',
+    name: 'Hospital Geral do Kifangondo',
+    type: 'publica',
+    category: 'Hospital de Apoio Municipal',
+    rating: 5.0,
+    statusText: 'Aberto Diariamente',
+    location: {
+      district: 'Sede',
+      neighborhood: 'Kifangondo',
+      street: 'Próximo ao Desvio de Kifangondo, Zona Norte'
+    },
+    doctors: [
+      { role: 'Médicos Clínicos Gerais', count: 12 },
+      { role: 'Enfermeiros de Turno', count: 35 },
+      { role: 'Técnicos de Medicina', count: 10 }
+    ],
+    services: [
+      'Medicina Geral e Preventiva',
+      'Programa Alargado de Vacinação (PAV)',
+      'Consultas de Pré-Natal e Saúde Materno-Infantil',
+      'Urgência Médica de Baixa Complexidade',
+      'Distribuição de Medicamentos Essenciais',
+      'Aconselhamento e Testagem de Saúde'
+    ],
+    infrastructures: [
+      'Gabinete de Consulta Médica',
+      'Sala de Vacinação Equipada',
+      'Enfermarias de Observação Temporária',
+      'Farmácia de Apoio do Posto',
+      'Depósito de Água Potável e Logística'
+    ],
+    statistics: {
+      bedsCount: 60,
+      dailyConsultations: 120,
+      doctorsCount: 12,
+      nursesCount: 35
+    },
+    contacts: {
+      phone: '+244 911 445 103',
+      email: 'h.kifangondo@minsa.gov.ao',
+      hours: 'Segunda a Domingo, das 08:00 às 18:00 (Urgências sob Escala)'
+    }
+  },
+  {
+    id: 'health-cse',
+    name: 'Centro Médico Cacuaco - CSE',
+    type: 'privada',
+    category: 'Centro de Saúde de Especialidades',
+    rating: 4.7,
+    statusText: 'Aberto 24 Horas',
+    location: {
+      district: 'Sede',
+      neighborhood: 'Vila Sede Centro',
+      street: 'Rua das Mangueiras'
+    },
+    doctors: [
+      { role: 'Médicos de Especialidades', count: 15 },
+      { role: 'Enfermeiros Assistentes', count: 25 },
+      { role: 'Analistas e Técnicos', count: 12 }
+    ],
+    services: [
+      'Cuidados Clínicos Imediatos 24h',
+      'Consultas de Especialidade Agendadas',
+      'Exames Laboratoriais de Sangue e Fluidos',
+      'Ecografias Gerais, Obstétricas e Doppler',
+      'Eletrocardiogramas (ECG)',
+      'Fisioterapia e Recuperação Básica'
+    ],
+    infrastructures: [
+      'Consultórios Médicos Modernos',
+      'Sala de Observação e Reidratação Climatizada',
+      'Laboratório de Análises Equipado com Tecnologia de Ponta',
+      'Gabinete de Ecografia e Exames',
+      'Recepção Confortável com Atendimento Digitalizado'
+    ],
+    statistics: {
+      bedsCount: 20,
+      dailyConsultations: 180,
+      doctorsCount: 15,
+      nursesCount: 25
+    },
+    contacts: {
+      phone: '+244 945 001 002',
+      email: 'contacto@csemédico.co.ao',
+      hours: 'Funcionamento Permanente (24h/24h), inclusive Feriados e Domingos'
+    }
+  },
+  {
+    id: 'health-kibando',
+    name: 'Hospital Geral de Cacuaco Heróis de Kibando',
+    type: 'publica',
+    category: 'Hospital Geral de Referência Provincial',
+    rating: 5.0,
+    statusText: 'Aberto 24 Horas',
+    location: {
+      district: 'Sede',
+      neighborhood: 'Kibando',
+      street: 'Avenida Heróis de Kibando, Zona Hospitalar'
+    },
+    doctors: [
+      { role: 'Médicos Cirurgiões e Especialistas', count: 40 },
+      { role: 'Enfermeiros de Bloco e UCI', count: 120 },
+      { role: 'Técnicos de Imagiologia e Laboratório', count: 35 }
+    ],
+    services: [
+      'Urgências Médicas e Cirúrgicas 24 Horas',
+      'Bloco Operatório Central e Ortopedia',
+      'Maternidade de Alta Complexidade',
+      'Unidade de Cuidados Intensivos (UCI)',
+      'Tomografia Computorizada e Imagiologia Avançada',
+      'Centro de Hemoterapia e Banco de Sangue'
+    ],
+    infrastructures: [
+      'Bloco Operatório com 4 Salas Cirúrgicas',
+      'Unidade de Cuidados Intensivos Climatizada',
+      'Laboratório Central Automatizado',
+      'Farmácia Hospitalar Central 24h',
+      'Heliporto de Emergência Médica'
+    ],
+    statistics: {
+      bedsCount: 300,
+      dailyConsultations: 600,
+      doctorsCount: 40,
+      nursesCount: 120
+    },
+    contacts: {
+      phone: '+244 923 888 100',
+      email: 'hosp.kibando@minsa.gov.ao',
+      hours: 'Atendimento Permanente 24h / 7 Dias'
+    }
+  }
+];
 
 const LOCALSTORAGE_KEY_HEALTH_FACILITIES = 'cacuaco_health_facilities_prod_v1';
 
@@ -518,6 +776,47 @@ export const saveHealthFacilities = (list: HealthFacility[]): void => {
     localStorage.setItem(LOCALSTORAGE_KEY_HEALTH_FACILITIES, JSON.stringify(list));
     window.dispatchEvent(new Event('municipal_health_changed'));
     window.dispatchEvent(new Event('municipal_statistics_changed'));
+
+    // Sincronizar também com o catálogo unificado do Firestore
+    const healthInstituicoes: InstituicaoMunicipal[] = list.map(h => ({
+      id: h.id,
+      categoria: h.category?.toLowerCase().includes('posto') ? 'posto_saude' : (h.category?.toLowerCase().includes('centro') ? 'centro_saude' : 'hospital'),
+      nome: h.name,
+      tipo_gestao: h.type as any,
+      nivel_ensino_ou_especialidade: h.category,
+      area_setorial: 'Saúde',
+      localizacao: {
+        distrito: h.location?.district || 'Sede',
+        bairro: h.location?.neighborhood || 'Vila Sede',
+        rua: h.location?.street || 'Avenida Principal'
+      },
+      coordenadores: [
+        {
+          cargo: h.directorCargo || 'Diretor Clínico',
+          nome: h.directorNome || 'Diretor Clínico',
+          estado: 'Em Exercício de Funções'
+        }
+      ],
+      cursos_ou_servicos: h.services || [],
+      infraestruturas: h.infrastructures || [],
+      estatisticas: {
+        utentes_alunos_qtd: h.statistics?.dailyConsultations || 0,
+        funcionarios_qtd: (h.statistics?.doctorsCount || 0) + (h.statistics?.nursesCount || 0),
+        salas_ou_leitos_qtd: h.statistics?.bedsCount || 0
+      },
+      contactos: {
+        telefone: h.contacts?.phone || '',
+        email: h.contacts?.email || '',
+        horario_atendimento: h.contacts?.hours || ''
+      },
+      foto_url: h.foto_url,
+      imagens: h.imagens || [],
+      status_operacional: 'Ativa',
+      approval_status: 'Publicado'
+    }));
+
+    const nonHealth = getStoredInstituicoes().filter(i => i.categoria !== 'hospital' && i.categoria !== 'centro_saude' && i.categoria !== 'posto_saude');
+    saveInstituicoesList([...healthInstituicoes, ...nonHealth]);
   } catch (err) {
     console.error('Erro ao guardar instalações de saúde:', err);
   }
@@ -1954,11 +2253,6 @@ export const sincronizarProtocolosComFirestore = async (): Promise<CitizenProtoc
 export const sincronizarProtocolosComMySQL = sincronizarProtocolosComFirestore;
 
 export const getStoredProtocols = (): CitizenProtocol[] => {
-  // Sincroniza em segundo plano com MySQL
-  setTimeout(() => {
-    sincronizarProtocolosComMySQL().catch(() => {});
-  }, 100);
-
   try {
     const stored = localStorage.getItem(LOCALSTORAGE_KEY_PROTOCOLS);
     if (stored) {
@@ -3011,39 +3305,53 @@ const INITIAL_USERS: UserAccountItem[] = [
 export const sincronizarUtilizadoresComFirestore = async (): Promise<UserAccountItem[]> => {
   try {
     const list = await apiListarUtilizadores();
+    const current = getStoredUsers();
+    const map = new Map<string, UserAccountItem>();
+
+    // 1. Contas padrão do sistema
+    INITIAL_USERS.forEach(u => map.set(u.email.toLowerCase().trim(), u));
+
+    // 2. Contas locais
+    current.forEach(u => map.set(u.email.toLowerCase().trim(), u));
+
+    // 3. Contas do Firestore
     if (Array.isArray(list) && list.length > 0) {
-      const current = getStoredUsers();
-      const localMap = new Map(current.map(u => [u.email.toLowerCase(), u]));
-
-      const novosFormatados: UserAccountItem[] = list.map((u: any, idx: number) => {
-        const local = localMap.get(String(u.email || '').toLowerCase());
-        return {
-          id: u.id || local?.id || (idx + 100),
-          nome: u.nome || local?.nome || 'Utilizador',
-          email: u.email || local?.email || '',
-          senha: u.senha || local?.senha || 'admin',
-          cargo: u.cargo || local?.cargo || 'Técnico Administrativo',
-          nivel: u.nivel || local?.nivel || 'atendimento',
-          ambitoTipo: local?.ambitoTipo || 'municipio',
-          direcaoId: local?.direcaoId,
-          areaSetorial: local?.areaSetorial,
-          direcaoNome: local?.direcaoNome,
-          permissoes: local?.permissoes || ['visualizar'],
-          modulosAutorizados: local?.modulosAutorizados || ['todas'],
-          status: (u.status === 'Ativa' || u.ativo === 1 || u.ativo === '1') ? 'Ativa' : 'Desativada',
-          ultimoAcesso: u.ultimoAcesso || u.ultimo_login || local?.ultimoAcesso || 'Ativo agora'
-        };
+      list.forEach((u: any, idx: number) => {
+        const emailKey = String(u.email || '').toLowerCase().trim();
+        const existing = map.get(emailKey);
+        map.set(emailKey, {
+          id: u.id || existing?.id || (idx + 100),
+          nome: u.nome || existing?.nome || 'Utilizador',
+          email: u.email || existing?.email || '',
+          senha: u.senha || existing?.senha || 'admin',
+          cargo: u.cargo || existing?.cargo || 'Técnico Administrativo',
+          nivel: (u.nivel || existing?.nivel || 'atendimento') as any,
+          ambitoTipo: (u.ambitoTipo || existing?.ambitoTipo || 'municipio') as any,
+          direcaoId: u.direcaoId || existing?.direcaoId,
+          areaSetorial: u.areaSetorial || existing?.areaSetorial,
+          direcaoNome: u.direcaoNome || existing?.direcaoNome,
+          instituicoesIds: u.instituicoesIds || existing?.instituicoesIds,
+          instituicaoDesignada: u.instituicaoDesignada || existing?.instituicaoDesignada,
+          permissoes: (u.permissoes || existing?.permissoes || ['visualizar']) as any,
+          modulosAutorizados: (u.modulosAutorizados || existing?.modulosAutorizados || ['todas']) as any,
+          status: (u.status === 'Ativa' || u.ativo === 1 || u.ativo === '1' || u.status === undefined) ? 'Ativa' : u.status,
+          ultimoAcesso: u.ultimoAcesso || u.ultimo_login || existing?.ultimoAcesso || 'Ativo agora'
+        });
       });
+    }
 
-      localStorage.setItem(LOCALSTORAGE_KEY_USERS, JSON.stringify(novosFormatados));
-      window.dispatchEvent(new Event('municipal_users_changed'));
-      return novosFormatados;
-    } else {
-      // Se vazio no Firestore, sincroniza todas as contas padrão
-      for (const u of INITIAL_USERS) {
+    // 4. Garantir que todas as contas padrão existem no Firestore
+    const remoteEmailSet = new Set((list || []).map((u: any) => String(u.email || '').toLowerCase().trim()));
+    for (const u of INITIAL_USERS) {
+      if (!remoteEmailSet.has(u.email.toLowerCase().trim())) {
         apiCriarUtilizador(u).catch(() => {});
       }
     }
+
+    const merged = Array.from(map.values());
+    localStorage.setItem(LOCALSTORAGE_KEY_USERS, JSON.stringify(merged));
+    window.dispatchEvent(new Event('municipal_users_changed'));
+    return merged;
   } catch (err) {
     console.warn('Incapaz de sincronizar utilizadores com Firestore:', err);
   }
@@ -3053,9 +3361,6 @@ export const sincronizarUtilizadoresComFirestore = async (): Promise<UserAccount
 export const sincronizarUtilizadoresComMySQL = sincronizarUtilizadoresComFirestore;
 
 export const getStoredUsers = (): UserAccountItem[] => {
-  setTimeout(() => {
-    sincronizarUtilizadoresComMySQL().catch(() => {});
-  }, 100);
 
   try {
     const stored = localStorage.getItem(LOCALSTORAGE_KEY_USERS);
@@ -4322,10 +4627,6 @@ export const getStoredComunicadosInstitucionais = (
   direcaoId?: string, 
   instituicaoNome?: string
 ): ComunicadoInstitucional[] => {
-  setTimeout(() => {
-    sincronizarComunicadosComFirestore().catch(() => {});
-  }, 100);
-
   try {
     const raw = localStorage.getItem(LOCALSTORAGE_KEY_COMUNICADOS);
     let list: ComunicadoInstitucional[] = raw ? JSON.parse(raw) : [];
@@ -4514,10 +4815,6 @@ export const markAllSmsAsRead = (): void => {
 const LOCALSTORAGE_KEY_CADASTRAMENTOS = 'cacuaco_cadastramentos_comerciais_prod_v1';
 
 export const getStoredCadastramentosComerciais = (): any[] => {
-  setTimeout(() => {
-    sincronizarCadastramentosComFirestore().catch(() => {});
-  }, 100);
-
   try {
     const raw = localStorage.getItem(LOCALSTORAGE_KEY_CADASTRAMENTOS);
     if (raw) return JSON.parse(raw);
@@ -4614,10 +4911,57 @@ export const inicializarSincronizacaoEmTempoReal = () => {
         localStorage.setItem(LOCALSTORAGE_KEY_INSTITUICOES, JSON.stringify(remoteInsts));
         window.dispatchEvent(new Event('municipal_instituicoes_changed'));
 
+        // Atualizar catálogo de escolas
         const escolas = remoteInsts.filter((i: any) => i.categoria === 'escola');
         if (escolas.length > 0) {
           localStorage.setItem(LOCALSTORAGE_KEY_SCHOOLS, JSON.stringify(escolas));
           window.dispatchEvent(new Event('municipal_schools_changed'));
+        }
+
+        // Atualizar catálogo de unidades de saúde / hospitais
+        const healthInsts = remoteInsts.filter((i: any) => i.categoria === 'hospital' || i.categoria === 'centro_saude' || i.categoria === 'posto_saude');
+        if (healthInsts.length > 0) {
+          const curHealth = getStoredHealthFacilities();
+          const curMap = new Map(curHealth.map(h => [h.id, h]));
+          healthInsts.forEach(inst => {
+            curMap.set(inst.id, {
+              id: inst.id,
+              name: inst.nome,
+              type: (inst.tipo_gestao as any) || 'publica',
+              category: inst.nivel_ensino_ou_especialidade || (inst.categoria === 'hospital' ? 'Hospital Geral' : 'Centro de Saúde'),
+              rating: 5.0,
+              statusText: inst.status_operacional === 'Ativa' ? 'Aberto e Operacional' : 'Em Manutenção',
+              location: {
+                district: inst.localizacao?.distrito || inst.distrito || 'Sede',
+                neighborhood: inst.localizacao?.bairro || inst.bairro || 'Vila Sede',
+                street: inst.localizacao?.rua || inst.rua || 'Avenida Principal'
+              },
+              doctors: [
+                { role: 'Direção Clínica', count: 1 },
+                { role: 'Médicos de Clínica Geral', count: Math.max(2, Math.round((inst.estatisticas?.utentes_alunos_qtd || 20) / 10)) },
+                { role: 'Enfermeiros de Turno', count: Math.max(4, Math.round((inst.estatisticas?.utentes_alunos_qtd || 20) / 4)) }
+              ],
+              services: inst.cursos_ou_servicos && inst.cursos_ou_servicos.length > 0 ? inst.cursos_ou_servicos : ['Consultas Gerais', 'Enfermagem', 'Triagem'],
+              infrastructures: inst.infraestruturas && inst.infraestruturas.length > 0 ? inst.infraestruturas : ['Gabinete de Consulta', 'Sala de Observação'],
+              statistics: {
+                bedsCount: inst.estatisticas?.salas_ou_leitos_qtd || 20,
+                dailyConsultations: Math.max(30, (inst.estatisticas?.utentes_alunos_qtd || 20) * 3),
+                doctorsCount: Math.max(3, Math.round((inst.estatisticas?.utentes_alunos_qtd || 20) / 8)),
+                nursesCount: Math.max(6, Math.round((inst.estatisticas?.utentes_alunos_qtd || 20) / 3))
+              },
+              contacts: {
+                phone: inst.contactos?.telefone || inst.telefone || '+244 923 000 000',
+                email: inst.contactos?.email || inst.email || 'saude.unidade@cacuaco.gov.ao',
+                hours: inst.contactos?.horario_atendimento || inst.horario_atendimento || 'Segunda a Sábado 08:00 - 18:00'
+              },
+              directorNome: inst.responsavel_nome || inst.coordenadores?.[0]?.nome,
+              directorCargo: inst.responsavel_cargo || inst.coordenadores?.[0]?.cargo || 'Diretor Clínico',
+              foto_url: inst.foto_url,
+              imagens: inst.imagens || (inst.foto_url ? [inst.foto_url] : [])
+            });
+          });
+          localStorage.setItem(LOCALSTORAGE_KEY_HEALTH_FACILITIES, JSON.stringify(Array.from(curMap.values())));
+          window.dispatchEvent(new Event('municipal_health_changed'));
         }
       }
     });
@@ -4645,25 +4989,38 @@ export const inicializarSincronizacaoEmTempoReal = () => {
       }
     });
 
-    // 5. Utilizadores e Contas Administrativas
+    // 5. Utilizadores e Contas Administrativas (Mesclar com padrão para que nenhuma conta se perca)
     fsSubscreverUtilizadores((remoteUsers) => {
       if (Array.isArray(remoteUsers) && remoteUsers.length > 0) {
-        const formatted: UserAccountItem[] = remoteUsers.map((u, idx) => ({
-          id: typeof u.id === 'number' ? u.id : (parseInt(String(u.id)) || (idx + 1)),
-          nome: u.nome,
-          email: u.email,
-          senha: u.senha || 'admin',
-          cargo: u.cargo,
-          nivel: u.nivel as any,
-          ambitoTipo: (u.ambitoTipo || 'municipio') as any,
-          direcaoId: u.direcaoId,
-          direcaoNome: u.direcaoNome,
-          areaSetorial: u.areaSetorial,
-          permissoes: (u.permissoes || ['visualizar']) as any,
-          modulosAutorizados: (u.modulosAutorizados || ['todas']) as any,
-          status: (u.status || 'Ativa') as any,
-          ultimoAcesso: u.ultimoAcesso || 'Ativo'
-        }));
+        const curUsers = getStoredUsers();
+        const userMap = new Map<string, UserAccountItem>();
+        INITIAL_USERS.forEach(u => userMap.set(u.email.toLowerCase().trim(), u));
+        curUsers.forEach(u => userMap.set(u.email.toLowerCase().trim(), u));
+
+        remoteUsers.forEach((u, idx) => {
+          const emailKey = (u.email || '').toLowerCase().trim();
+          const existing = userMap.get(emailKey);
+          userMap.set(emailKey, {
+            id: typeof u.id === 'number' ? u.id : (parseInt(String(u.id)) || existing?.id || (idx + 100)),
+            nome: u.nome || existing?.nome || 'Utilizador',
+            email: u.email || existing?.email || '',
+            senha: u.senha || existing?.senha || 'admin',
+            cargo: u.cargo || existing?.cargo || 'Funcionário Municipal',
+            nivel: (u.nivel || existing?.nivel || 'atendimento') as any,
+            ambitoTipo: (u.ambitoTipo || existing?.ambitoTipo || 'municipio') as any,
+            direcaoId: u.direcaoId || existing?.direcaoId,
+            direcaoNome: u.direcaoNome || existing?.direcaoNome,
+            areaSetorial: u.areaSetorial || existing?.areaSetorial,
+            instituicoesIds: u.instituicoesIds || existing?.instituicoesIds,
+            instituicaoDesignada: u.instituicaoDesignada || existing?.instituicaoDesignada,
+            permissoes: (u.permissoes || existing?.permissoes || ['visualizar']) as any,
+            modulosAutorizados: (u.modulosAutorizados || existing?.modulosAutorizados || ['todas']) as any,
+            status: (u.status || existing?.status || 'Ativa') as any,
+            ultimoAcesso: u.ultimoAcesso || existing?.ultimoAcesso || 'Ativo agora'
+          });
+        });
+
+        const formatted = Array.from(userMap.values());
         localStorage.setItem(LOCALSTORAGE_KEY_USERS, JSON.stringify(formatted));
         window.dispatchEvent(new Event('municipal_users_changed'));
       }
@@ -4676,6 +5033,12 @@ export const inicializarSincronizacaoEmTempoReal = () => {
         window.dispatchEvent(new Event('municipal_cadastramentos_changed'));
       }
     });
+
+    // Executar sincronização inicial leve em background
+    sincronizarInstituicoesComFirestore().catch(() => {});
+    sincronizarUtilizadoresComFirestore().catch(() => {});
+    sincronizarProtocolosComFirestore().catch(() => {});
+    sincronizarComunicadosComFirestore().catch(() => {});
   } catch (err) {
     console.warn('Aviso na inicialização dos listeners do Firestore:', err);
   }
