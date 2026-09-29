@@ -211,8 +211,12 @@ export async function fsListarProtocolos(): Promise<FirestoreProtocolo[]> {
     const snap = await getDocs(q);
     return snap.docs.map(d => ({ id: d.id, ...d.data() } as FirestoreProtocolo));
   } catch {
-    const snap = await getDocs(collection(db, 'protocolos'));
-    return snap.docs.map(d => ({ id: d.id, ...d.data() } as FirestoreProtocolo));
+    try {
+      const snap = await getDocs(collection(db, 'protocolos'));
+      return snap.docs.map(d => ({ id: d.id, ...d.data() } as FirestoreProtocolo));
+    } catch {
+      return [];
+    }
   }
 }
 
@@ -225,27 +229,76 @@ export function fsSubscreverProtocolos(callback: (protocolos: FirestoreProtocolo
   });
 }
 
-export async function fsCriarProtocolo(data: Omit<FirestoreProtocolo, 'id'>): Promise<FirestoreProtocolo> {
-  const col = collection(db, 'protocolos');
+export async function fsBuscarProtocoloPorNumeroOuBi(queryStr: string): Promise<FirestoreProtocolo | null> {
+  const clean = queryStr.trim().toLowerCase();
+  const cleanNoDash = clean.replace(/[^a-z0-9]/g, '');
+
+  try {
+    // 1. Verificação direta por Doc ID
+    const directDoc = await getDoc(doc(db, 'protocolos', queryStr.trim()));
+    if (directDoc.exists()) {
+      return { id: directDoc.id, ...directDoc.data() } as FirestoreProtocolo;
+    }
+  } catch {}
+
+  try {
+    // 2. Busca na coleção
+    const all = await fsListarProtocolos();
+    const found = all.find(p => {
+      const pNum = (p.protocolo || '').toLowerCase();
+      const pNumNoDash = pNum.replace(/[^a-z0-9]/g, '');
+      const pBi = (p.bi || '').toLowerCase();
+      const pBiNoDash = pBi.replace(/[^a-z0-9]/g, '');
+      const pTel = (p.cidadaoTelefone || '').toLowerCase().replace(/[^0-9]/g, '');
+      const qTel = clean.replace(/[^0-9]/g, '');
+
+      return (
+        pNum === clean ||
+        (cleanNoDash.length >= 4 && pNumNoDash.includes(cleanNoDash)) ||
+        pBi === clean ||
+        (cleanNoDash.length >= 6 && pBiNoDash.includes(cleanNoDash)) ||
+        (qTel.length >= 7 && pTel.includes(qTel))
+      );
+    });
+    return found || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fsCriarProtocolo(data: Omit<FirestoreProtocolo, 'id'> & { id?: string }): Promise<FirestoreProtocolo> {
+  const docId = data.protocolo || data.id || `prot_${Date.now()}`;
   const payload = {
     ...data,
+    id: docId,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp()
   };
-  const docRef = await addDoc(col, payload);
-  return { id: docRef.id, ...data };
+  try {
+    const dRef = doc(db, 'protocolos', docId);
+    await setDoc(dRef, payload, { merge: true });
+    return { id: docId, ...data };
+  } catch {
+    const col = collection(db, 'protocolos');
+    const docRef = await addDoc(col, payload);
+    return { id: docRef.id, ...data };
+  }
 }
 
 export async function fsAtualizarProtocolo(id: string, updates: Partial<FirestoreProtocolo>): Promise<void> {
   const dRef = doc(db, 'protocolos', id);
-  await updateDoc(dRef, {
+  await setDoc(dRef, {
     ...updates,
     updatedAt: serverTimestamp()
-  });
+  }, { merge: true });
 }
 
 export async function fsEliminarProtocolo(id: string): Promise<void> {
-  await deleteDoc(doc(db, 'protocolos', id));
+  try {
+    await deleteDoc(doc(db, 'protocolos', id));
+  } catch (e) {
+    console.warn('Aviso ao eliminar protocolo:', e);
+  }
 }
 
 // ==========================================
@@ -535,3 +588,50 @@ export async function fsSalvarConfiguracoes(dados: any): Promise<void> {
     updatedAt: serverTimestamp()
   }, { merge: true });
 }
+
+// ==========================================
+// 9. CARROSSEL & BANNERS DO INÍCIO (SINCRONIZAÇÃO EM TEMPO REAL)
+// ==========================================
+
+export interface FirestoreHeroSlide {
+  id: string;
+  image: string;
+  tag: string;
+  title: string;
+  subtitle: string;
+  ordem: number;
+  ativo: boolean;
+  dataAtualizacao?: string;
+  updatedAt?: any;
+}
+
+export async function fsListarHeroSlides(): Promise<FirestoreHeroSlide[]> {
+  try {
+    const snap = await getDoc(doc(db, 'configuracoes', 'carrossel'));
+    if (snap.exists() && Array.isArray(snap.data()?.slides)) {
+      return snap.data().slides;
+    }
+  } catch (e) {
+    console.warn('Erro ao obter carrossel do Firestore:', e);
+  }
+  return [];
+}
+
+export async function fsSalvarHeroSlides(slides: FirestoreHeroSlide[]): Promise<void> {
+  const dRef = doc(db, 'configuracoes', 'carrossel');
+  await setDoc(dRef, {
+    slides,
+    updatedAt: serverTimestamp()
+  }, { merge: true });
+}
+
+export function fsSubscreverHeroSlides(callback: (slides: FirestoreHeroSlide[]) => void): Unsubscribe {
+  return onSnapshot(doc(db, 'configuracoes', 'carrossel'), (snapshot) => {
+    if (snapshot.exists() && Array.isArray(snapshot.data()?.slides)) {
+      callback(snapshot.data().slides);
+    }
+  }, (error) => {
+    console.warn('Erro ao escutar carrossel do Firestore:', error);
+  });
+}
+

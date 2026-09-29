@@ -1,77 +1,54 @@
 import React, { useState, useRef } from 'react';
-import { Camera, Upload, X, Check, Image as ImageIcon, Link as LinkIcon, RefreshCw, AlertCircle } from 'lucide-react';
-import { API_BASE_URL } from '../../services/apiConfig';
+import { 
+  Camera, 
+  Upload, 
+  X, 
+  Check, 
+  Image as ImageIcon, 
+  Link as LinkIcon, 
+  RefreshCw, 
+  AlertCircle, 
+  User, 
+  Building2,
+  Sparkles
+} from 'lucide-react';
+import { comprimirArquivoParaDataUrl } from '../../utils/imageOptimizer';
 
-interface FotoUploadFieldProps {
+export interface FotoUploadFieldProps {
   label?: string;
   sublabel?: string;
   fotoUrl: string;
   onChange: (url: string) => void;
   required?: boolean;
   id?: string;
+  preset?: 'perfil' | 'fachada' | 'infraestrutura' | 'instituicao' | 'geral';
+  variant?: 'card' | 'avatar' | 'compact';
+  placeholderPhoto?: string;
+  previewShape?: 'circle' | 'square' | 'video' | 'banner';
 }
 
-/**
- * Utilitário para comprimir e converter imagem no cliente para WebP
- */
-const otimizarImagemWebP = (file: File, maxLargura = 1280, maxAltura = 800, qualidade = 0.84): Promise<string> => {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const img = new Image();
-      img.onload = () => {
-        let largura = img.width;
-        let altura = img.height;
-
-        if (largura > maxLargura || altura > maxAltura) {
-          const ratio = Math.min(maxLargura / largura, maxAltura / altura);
-          largura = Math.round(largura * ratio);
-          altura = Math.round(altura * ratio);
-        }
-
-        const canvas = document.createElement('canvas');
-        canvas.width = largura;
-        canvas.height = altura;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          resolve(e.target?.result as string);
-          return;
-        }
-
-        // Desenhar com interpolação suave
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(img, 0, 0, largura, altura);
-
-        // Tentar exportar em WebP
-        let webpDataUrl = canvas.toDataURL('image/webp', qualidade);
-        if (!webpDataUrl.startsWith('data:image/webp')) {
-          // Fallback para JPEG caso navegador antigo não suporte export WebP
-          webpDataUrl = canvas.toDataURL('image/jpeg', qualidade);
-        }
-        resolve(webpDataUrl);
-      };
-      img.onerror = () => reject(new Error('Erro ao processar ficheiro de imagem.'));
-      img.src = e.target?.result as string;
-    };
-    reader.onerror = () => reject(new Error('Erro ao ler o ficheiro.'));
-    reader.readAsDataURL(file);
-  });
-};
-
 export const FotoUploadField: React.FC<FotoUploadFieldProps> = ({
-  label = 'Fotografia da Fachada / Instalações',
-  sublabel = 'Fotografia real do edifício ou estabelecimento para verificação cadastral',
+  label = 'Fotografia Oficial',
+  sublabel,
   fotoUrl,
   onChange,
   required = false,
-  id = 'campo-foto-upload'
+  id = 'campo-foto-upload',
+  preset = 'geral',
+  variant = 'card',
+  placeholderPhoto,
+  previewShape
 }) => {
   const [modo, setModo] = useState<'upload' | 'url'>('upload');
   const [isProcessando, setIsProcessando] = useState(false);
   const [dragAtivo, setDragAtivo] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const [inputUrlVal, setInputUrlVal] = useState(fotoUrl || '');
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Determinar dimensões e proporções baseado no preset
+  const isPerfil = preset === 'perfil' || variant === 'avatar';
+  const shape = previewShape || (isPerfil ? 'circle' : variant === 'compact' ? 'square' : 'video');
 
   const processarFicheiro = async (file: File) => {
     setErro(null);
@@ -80,40 +57,20 @@ export const FotoUploadField: React.FC<FotoUploadFieldProps> = ({
       return;
     }
 
-    if (file.size > 12 * 1024 * 1024) {
-      setErro('A imagem excede o tamanho limite permitido de 12 MB.');
+    if (file.size > 15 * 1024 * 1024) {
+      setErro('A imagem excede o tamanho limite permitido de 15 MB.');
       return;
     }
 
     setIsProcessando(true);
     try {
-      // 1. Otimizar e comprimir imediatamente para WebP no cliente
-      const webpDataUrl = await otimizarImagemWebP(file);
-      onChange(webpDataUrl);
-
-      // 2. Opcional: Tentar persistir no backend PHP caso esteja acessível
-      try {
-        const formData = new FormData();
-        formData.append('imagem', file);
-        formData.append('preset', 'instituicoes');
-        const uploadUrl = API_BASE_URL.endsWith('/api') ? `${API_BASE_URL}/upload.php` : '/api/upload.php';
-        const res = await fetch(uploadUrl, {
-          method: 'POST',
-          body: formData
-        });
-        if (res.ok) {
-          const json = await res.json();
-          if (json.sucesso && json.caminho) {
-            const caminhoFinal = json.caminho.startsWith('/') ? json.caminho : `/${json.caminho}`;
-            onChange(caminhoFinal);
-          }
-        }
-      } catch (errBackend) {
-        // Se a API PHP não estiver rodando ou em modo preview SPA, mantemos o WebP DataURL otimizado
-        console.log('Upload de foto mantido em memória local otimizada (WebP).');
-      }
+      const maxW = isPerfil ? 600 : 1200;
+      const maxH = isPerfil ? 600 : 800;
+      const { dataUrl } = await comprimirArquivoParaDataUrl(file, maxW, maxH, 0.82);
+      onChange(dataUrl);
+      setInputUrlVal(dataUrl);
     } catch (err: any) {
-      setErro(err.message || 'Erro ao processar imagem.');
+      setErro(err?.message || 'Erro ao processar e comprimir imagem.');
     } finally {
       setIsProcessando(false);
     }
@@ -136,32 +93,43 @@ export const FotoUploadField: React.FC<FotoUploadFieldProps> = ({
     }
   };
 
+  const handleUrlSubmit = () => {
+    if (inputUrlVal.trim()) {
+      onChange(inputUrlVal.trim());
+    }
+  };
+
+  const displayImage = fotoUrl || placeholderPhoto || '';
+
   return (
     <div className="space-y-2 text-left" id={id}>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+      {/* Header com Label e Alternador de Modo */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
         <div>
-          <label className="block text-[11px] font-bold text-[#1054A3] uppercase tracking-wide">
-            {label} {required && <span className="text-red-500">*</span>}
+          <label className="block text-[11px] font-extrabold text-[#1054A3] uppercase tracking-wide flex items-center gap-1.5">
+            {isPerfil ? <User className="w-3.5 h-3.5 text-[#1054A3]" /> : <Building2 className="w-3.5 h-3.5 text-[#1054A3]" />}
+            <span>{label}</span>
+            {required && <span className="text-red-500">*</span>}
           </label>
           {sublabel && (
-            <p className="text-[10px] text-slate-500 font-medium">{sublabel}</p>
+            <p className="text-[10px] text-slate-500 font-medium mt-0.5">{sublabel}</p>
           )}
         </div>
-        <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg text-[10px] self-start sm:self-auto">
+        <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg text-[10px] self-start sm:self-auto border border-slate-200">
           <button
             type="button"
             onClick={() => setModo('upload')}
-            className={`px-2 py-1 rounded-md font-bold transition-all ${
+            className={`px-2 py-0.5 rounded-md font-bold transition-all cursor-pointer ${
               modo === 'upload' ? 'bg-white text-[#1054A3] shadow-xs' : 'text-slate-500 hover:text-slate-800'
             }`}
           >
             <Upload className="w-3 h-3 inline mr-1" />
-            Ficheiro / Foto
+            Upload Ficheiro
           </button>
           <button
             type="button"
             onClick={() => setModo('url')}
-            className={`px-2 py-1 rounded-md font-bold transition-all ${
+            className={`px-2 py-0.5 rounded-md font-bold transition-all cursor-pointer ${
               modo === 'url' ? 'bg-white text-[#1054A3] shadow-xs' : 'text-slate-500 hover:text-slate-800'
             }`}
           >
@@ -178,107 +146,132 @@ export const FotoUploadField: React.FC<FotoUploadFieldProps> = ({
         </div>
       )}
 
-      {/* Se já tiver foto definida: Mostra Preview com Ações */}
+      {/* Input de Arquivo Oculto */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/gif"
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files && e.target.files[0]) {
+            processarFicheiro(e.target.files[0]);
+          }
+        }}
+      />
+
+      {/* SEÇÃO PRINCIPAL DE PRÉ-VISUALIZAÇÃO / UPLOAD */}
       {fotoUrl ? (
-        <div className="relative rounded-xl border border-blue-200 bg-blue-50/40 p-3 flex flex-col sm:flex-row items-center gap-4 animate-in fade-in">
-          <div className="w-full sm:w-36 h-28 rounded-lg overflow-hidden border border-slate-200 bg-slate-100 shrink-0 relative group shadow-xs">
+        /* Estado com Imagem Preenchida */
+        <div className="relative rounded-xl border border-blue-200 bg-blue-50/40 p-3 flex flex-col sm:flex-row items-center gap-3.5 animate-in fade-in">
+          {/* Avatar ou Card de Imagem */}
+          <div className={`overflow-hidden bg-slate-100 border border-slate-300 shrink-0 relative group shadow-xs ${
+            shape === 'circle' 
+              ? 'w-16 h-16 sm:w-20 sm:h-20 rounded-full' 
+              : shape === 'square'
+              ? 'w-20 h-20 rounded-xl'
+              : 'w-full sm:w-36 h-24 rounded-lg'
+          }`}>
             <img
-              src={fotoUrl}
-              alt="Fachada da Instituição"
+              src={displayImage}
+              alt={label}
               className="w-full h-full object-cover"
               onError={(e) => {
-                (e.target as HTMLElement).style.display = 'none';
+                if (placeholderPhoto) {
+                  (e.target as HTMLImageElement).src = placeholderPhoto;
+                }
               }}
             />
-            <span className="absolute bottom-1 right-1 bg-black/70 text-white text-[9px] font-bold px-1.5 py-0.5 rounded">
-              WebP / JPG
+            <span className="absolute bottom-0.5 right-0.5 bg-black/75 text-white text-[8px] font-bold px-1 py-0.2 rounded">
+              WebP
             </span>
           </div>
 
-          <div className="flex-1 space-y-1.5 w-full">
+          <div className="flex-1 space-y-1 w-full min-w-0">
             <div className="flex items-center gap-1.5 text-emerald-700 font-bold text-xs">
-              <Check className="w-4 h-4 text-emerald-600" />
-              <span>Fotografia da fachada carregada com sucesso</span>
+              <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <span className="truncate">Fotografia carregada com sucesso</span>
             </div>
-            <p className="text-[11px] text-slate-600 line-clamp-2 break-all">
-              {fotoUrl.startsWith('data:') ? 'Imagem otimizada em WebP incorporada no requerimento.' : fotoUrl}
+            <p className="text-[10px] text-slate-500 font-mono truncate">
+              {fotoUrl.startsWith('data:') ? 'Imagem otimizada em WebP persistente' : fotoUrl}
             </p>
-            <div className="flex items-center gap-2 pt-1">
+            <div className="flex items-center gap-2 pt-1 flex-wrap">
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="text-[11px] font-bold text-[#1054A3] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                className="text-[11px] font-bold text-[#1054A3] hover:underline inline-flex items-center gap-1 cursor-pointer bg-white px-2 py-0.5 rounded border border-blue-200"
               >
-                <RefreshCw className="w-3 h-3" /> Substituir foto
+                <RefreshCw className="w-3 h-3" /> Substituir Imagem
               </button>
-              <span className="text-slate-300">|</span>
               <button
                 type="button"
-                onClick={() => onChange('')}
-                className="text-[11px] font-bold text-red-600 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                onClick={() => {
+                  onChange('');
+                  setInputUrlVal('');
+                }}
+                className="text-[11px] font-bold text-red-600 hover:underline inline-flex items-center gap-1 cursor-pointer bg-white px-2 py-0.5 rounded border border-red-200"
               >
-                <X className="w-3 h-3" /> Remover foto
+                <X className="w-3 h-3" /> Remover
               </button>
             </div>
           </div>
         </div>
       ) : modo === 'upload' ? (
-        /* Modo Upload por Drag-and-Drop ou Clique */
+        /* Modo Upload de Ficheiro Local (Drag & Drop ou Clique) */
         <div
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
           onClick={() => fileInputRef.current?.click()}
-          className={`border-2 border-dashed rounded-xl p-5 text-center cursor-pointer transition-all ${
+          className={`border-2 border-dashed rounded-xl p-4 text-center cursor-pointer transition-all ${
             dragAtivo
-              ? 'border-[#1054A3] bg-blue-50/60'
+              ? 'border-[#1054A3] bg-blue-50/60 ring-2 ring-blue-400/20'
               : 'border-slate-300 hover:border-[#1054A3] bg-slate-50 hover:bg-white'
           }`}
         >
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={(e) => {
-              if (e.target.files && e.target.files[0]) {
-                processarFicheiro(e.target.files[0]);
-              }
-            }}
-          />
-
           {isProcessando ? (
             <div className="flex flex-col items-center justify-center space-y-2 py-2">
               <RefreshCw className="w-6 h-6 text-[#1054A3] animate-spin" />
-              <p className="text-xs font-bold text-[#1054A3]">Otimizando imagem para formato WebP...</p>
+              <p className="text-xs font-bold text-[#1054A3]">Otimizando imagem para formato WebP leve...</p>
             </div>
           ) : (
-            <div className="flex flex-col items-center justify-center space-y-2">
-              <div className="w-10 h-10 rounded-full bg-blue-100 text-[#1054A3] flex items-center justify-center">
-                <Camera className="w-5 h-5" />
+            <div className="flex flex-col items-center justify-center space-y-1.5">
+              <div className="w-9 h-9 rounded-full bg-blue-100 text-[#1054A3] flex items-center justify-center shadow-xs">
+                {isPerfil ? <User className="w-4 h-4" /> : <Camera className="w-4 h-4" />}
               </div>
               <div>
                 <p className="text-xs font-bold text-slate-800">
-                  Clique para selecionar ou arraste a fotografia da fachada
+                  <span className="text-[#1054A3] underline">Clique para selecionar</span> ou arraste a imagem
                 </p>
                 <p className="text-[10px] text-slate-500 mt-0.5">
-                  Formatos aceites: JPG, PNG, WEBP (Conversão automática para WebP leve)
+                  Formatos suportados: JPG, PNG, WebP (Compressão automática inteligente)
                 </p>
               </div>
             </div>
           )}
         </div>
       ) : (
-        /* Modo Inserir Link URL Direto */
-        <div className="space-y-1">
-          <input
-            type="url"
-            placeholder="https://exemplo.com/fotos/fachada-instituicao.webp"
-            value={fotoUrl}
-            onChange={(e) => onChange(e.target.value)}
-            className="w-full bg-slate-50 border border-[#DEE2E6] focus:border-[#1054A3] focus:bg-white text-xs font-semibold p-2.5 rounded-lg focus:outline-none transition-colors text-slate-800"
-          />
-          <p className="text-[10px] text-slate-500">Insira a URL pública da imagem da fachada.</p>
+        /* Modo Link URL Direto */
+        <div className="space-y-1.5 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+          <div className="flex gap-1.5">
+            <input
+              type="url"
+              placeholder={isPerfil ? "https://exemplo.gov.ao/fotos/director.webp" : "https://exemplo.gov.ao/fotos/fachada.webp"}
+              value={inputUrlVal}
+              onChange={(e) => setInputUrlVal(e.target.value)}
+              className="flex-1 bg-white border border-slate-300 focus:border-[#1054A3] text-xs font-medium p-2 rounded-lg focus:outline-none transition-colors text-slate-800"
+            />
+            <button
+              type="button"
+              onClick={handleUrlSubmit}
+              disabled={!inputUrlVal.trim()}
+              className="px-3 py-1.5 bg-[#1054A3] hover:bg-[#0A3261] disabled:opacity-40 text-white text-xs font-bold rounded-lg cursor-pointer transition-colors"
+            >
+              Aplicar
+            </button>
+          </div>
+          <p className="text-[10px] text-slate-500">
+            Cole uma URL pública ou caminho relativo de imagem.
+          </p>
         </div>
       )}
     </div>

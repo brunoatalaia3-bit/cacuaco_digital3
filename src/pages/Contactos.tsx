@@ -139,32 +139,9 @@ export const Contactos: React.FC = () => {
       return;
     }
 
-    const prefix = selectedChannel === 'cmpc' ? 'CMPC' : selectedChannel === 'conselhos' ? 'CONS' : 'PROT';
     const nomeEnvio = isAnonimo ? 'Munícipe Anónimo / Confidencial' : formNome;
     const biEnvio = isAnonimo ? 'CONFIDENCIAL' : formBI;
     const catEnvio = selectedChannel === 'conselhos' ? `Conselho ${formConselhoAlvo}` : formCategoria;
-
-    // Submissão direta ao endpoint PHP / MySQL
-    apiCriarProtocolo({
-      cidadao_nome: nomeEnvio,
-      cidadao_email: formEmail,
-      cidadao_telefone: formTelefone,
-      bi: biEnvio,
-      distrito: formDistrito,
-      bairro: formBairro || 'Não especificado',
-      tipo_pedido: formTipo,
-      categoria: catEnvio,
-      prioridade: formPrioridade,
-      assunto: formAssunto,
-      descricao: formDescricao
-    }).then(res => {
-      if (res && (res.numeroProtocolo || res.id)) {
-        const num = res.numeroProtocolo || `${prefix}-2026-${String(res.id).padStart(6, '0')}`;
-        setGeneratedProtocol(prev => prev ? { ...prev, protocolo: num } : null);
-      }
-    }).catch(err => {
-      console.warn('Erro ao registar na API PHP:', err);
-    });
 
     const created = createNewProtocol({
       cidadaoNome: nomeEnvio,
@@ -190,20 +167,6 @@ export const Contactos: React.FC = () => {
     const nomeEnvio = formNome || 'Estabelecimento Comercial';
     const biEnvio = formBI || 'NIF-N/A';
     const catEnvio = 'Direção de Promoção do Desenvolvimento Económico Integrado';
-
-    apiCriarProtocolo({
-      cidadao_nome: nomeEnvio,
-      cidadao_email: formEmail,
-      cidadao_telefone: formTelefone,
-      bi: biEnvio,
-      distrito: formDistrito,
-      bairro: formBairro || 'Não especificado',
-      tipo_pedido: 'Pedido de Serviço',
-      categoria: catEnvio,
-      prioridade: 'Média',
-      assunto: `Cadastramento Comercial: ${formAssunto}`,
-      descricao: formDescricao
-    }).catch(err => console.warn('Erro ao registar cadastramento na API PHP:', err));
 
     const created = createNewProtocol({
       cidadaoNome: nomeEnvio,
@@ -250,13 +213,16 @@ export const Contactos: React.FC = () => {
           dataSubmissao: p.data_submissao || p.dataSubmissao || new Date().toISOString().split('T')[0],
           setorResponsavel: p.setor_responsavel || p.setorResponsavel || 'Atendimento Geral',
           status: (p.status || p.estado || 'Recebido') as any,
+          respostaOficial: p.respostaOficial || p.resposta_admin || p.resposta,
+          respondidoPor: p.respondidoPor || p.respondido_por,
+          dataResposta: p.dataResposta || p.data_resposta,
           historicoTramitacao: Array.isArray(p.historicoTramitacao) ? p.historicoTramitacao : [
             {
-              data: p.data_submissao || new Date().toISOString().split('T')[0],
+              data: p.data_submissao || p.dataSubmissao || new Date().toISOString().split('T')[0],
               acao: 'Registo Oficial',
-              responsavel: p.cidadao_nome || 'Munícipe',
+              responsavel: p.cidadao_nome || p.cidadaoNome || 'Munícipe',
               setor: 'Atendimento',
-              observacao: 'Protocolo registado na base de dados MySQL.'
+              observacao: 'Protocolo registado na base de dados oficial.'
             }
           ]
         });
@@ -269,7 +235,19 @@ export const Contactos: React.FC = () => {
 
     const list = getStoredProtocols();
     const qLower = query.toLowerCase();
-    const match = list.find(p => p.protocolo.toLowerCase().trim() === qLower || p.cidadaoTelefone.includes(qLower));
+    const qNoSpecial = qLower.replace(/[^a-z0-9]/g, '');
+    const match = list.find(p => {
+      const pNum = (p.protocolo || '').toLowerCase();
+      const pBi = (p.bi || '').toLowerCase();
+      const pTel = (p.cidadaoTelefone || '').toLowerCase().replace(/[^0-9]/g, '');
+      return (
+        pNum === qLower ||
+        pNum.replace(/[^a-z0-9]/g, '').includes(qNoSpecial) ||
+        pBi === qLower ||
+        (qNoSpecial.length >= 6 && pBi.replace(/[^a-z0-9]/g, '').includes(qNoSpecial)) ||
+        pTel.includes(qLower.replace(/[^0-9]/g, ''))
+      );
+    });
     setFoundProtocol(match || null);
     setProtocolSearchAttempted(true);
   };

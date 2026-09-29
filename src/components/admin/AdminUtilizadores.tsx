@@ -12,6 +12,7 @@ import {
   createStoredUser, 
   updateStoredUser, 
   deleteStoredUser,
+  getStoredInstituicoes,
   INITIAL_USERS 
 } from '../../data/municipalStore';
 import { apiCriarUtilizador, apiListarUtilizadores, apiEliminarUtilizador } from '../../services/apiConfig';
@@ -117,6 +118,35 @@ export const INSTITUICOES_BASE: InstituicaoOption[] = [
   { id: 'estudio-multimedia-cacuaco', nome: 'Estúdio de Comunicação Multimédia e Transmissões Oficiais', categoria: 'Multimédia Oficial', direcaoId: 'comunicacao' }
 ];
 
+export const getTodasInstituicoesOptions = (): InstituicaoOption[] => {
+  const dynamicInsts = getStoredInstituicoes();
+  const optionsMap = new Map<string, InstituicaoOption>();
+
+  // 1. Inserir instituições base estruturadas
+  INSTITUICOES_BASE.forEach(i => optionsMap.set(i.id, i));
+
+  // 2. Inserir instituições dinâmicas cadastradas no sistema
+  if (Array.isArray(dynamicInsts)) {
+    dynamicInsts.forEach((inst: any) => {
+      let dir = inst.area_setorial || 'educacao';
+      if (inst.categoria === 'escola') dir = 'educacao';
+      else if (inst.categoria === 'hospital' || inst.categoria === 'centro_saude' || inst.categoria === 'posto_saude') dir = 'saude';
+      else if (inst.categoria === 'mercado' || inst.categoria === 'armazem' || inst.categoria === 'cantina' || inst.categoria === 'feira') dir = 'promocao';
+      else if (inst.categoria === 'terminal' || inst.categoria === 'paragem') dir = 'transportes';
+
+      const opt: InstituicaoOption = {
+        id: inst.id,
+        nome: inst.nome,
+        categoria: inst.categoria || 'Unidade Municipal',
+        direcaoId: dir
+      };
+      optionsMap.set(inst.id, opt);
+    });
+  }
+
+  return Array.from(optionsMap.values());
+};
+
 interface AdminUtilizadoresProps {
   onShowFeedback: (msg: string) => void;
   currentUserRole?: string;
@@ -147,28 +177,43 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
   const [utilizadores, setUtilizadores] = useState<UserAccountItem[]>(() => getStoredUsers());
 
   const loadUtilizadores = async () => {
+    const localUsers = getStoredUsers();
     try {
       const res = await apiListarUtilizadores();
       if (Array.isArray(res) && res.length > 0) {
-        const mapped: UserAccountItem[] = res.map((u: any, idx: number) => ({
-          id: u.id || (idx + 1),
-          nome: u.nome || u.name || 'Utilizador',
-          email: u.email,
-          cargo: u.cargo || 'Funcionário Municipal',
-          nivel: (u.nivel_acesso || u.nivel || 'operador') as any,
-          ambitoTipo: (u.ambito_tipo || u.ambitoTipo || 'municipio') as any,
-          direcaoId: u.direcao_id || u.direcaoId,
-          direcaoNome: u.direcaoNome,
-          areaSetorial: u.areaSetorial,
-          instituicoesIds: u.instituicoes_ids || u.instituicoesIds,
-          instituicaoDesignada: u.instituicaoDesignada,
-          permissoes: Array.isArray(u.permissoes) ? u.permissoes : ['visualizar'],
-          modulosAutorizados: u.modulosAutorizados || ['todas'],
-          status: (u.status || 'Ativa') as any,
-          ultimoAcesso: u.ultimo_acesso || u.ultimoAcesso || 'Ativo agora'
-        }));
+        const localMap = new Map(localUsers.map(u => [(u.email || '').toLowerCase().trim(), u]));
+        const mapped: UserAccountItem[] = res.map((u: any, idx: number) => {
+          const cleanEmail = (u.email || '').toLowerCase().trim();
+          const localItem = localMap.get(cleanEmail);
+          return {
+            id: u.id || localItem?.id || (idx + 1),
+            nome: u.nome || u.name || localItem?.nome || 'Utilizador',
+            email: cleanEmail,
+            senha: u.senha || localItem?.senha || 'admin',
+            cargo: u.cargo || localItem?.cargo || 'Funcionário Municipal',
+            nivel: (u.nivel_acesso || u.nivel || localItem?.nivel || 'operador') as any,
+            ambitoTipo: (u.ambito_tipo || u.ambitoTipo || localItem?.ambitoTipo || 'municipio') as any,
+            direcaoId: u.direcao_id || u.direcaoId || localItem?.direcaoId,
+            direcaoNome: u.direcaoNome || localItem?.direcaoNome,
+            areaSetorial: u.areaSetorial || localItem?.areaSetorial,
+            instituicoesIds: u.instituicoes_ids || u.instituicoesIds || localItem?.instituicoesIds,
+            instituicaoDesignada: u.instituicaoDesignada || localItem?.instituicaoDesignada,
+            permissoes: Array.isArray(u.permissoes) ? u.permissoes : (localItem?.permissoes || ['visualizar']),
+            modulosAutorizados: u.modulosAutorizados || localItem?.modulosAutorizados || ['todas'],
+            status: (u.status || localItem?.status || 'Ativa') as any,
+            ultimoAcesso: u.ultimo_acesso || u.ultimoAcesso || localItem?.ultimoAcesso || 'Ativo agora'
+          };
+        });
 
-        // Garantir que as contas de liderança executiva (Administrador Geral e Adjunto) apareçam sempre
+        // Adicionar utilizadores locais que ainda não estejam na lista remota
+        localUsers.forEach(lu => {
+          const luEmail = (lu.email || '').toLowerCase().trim();
+          if (!mapped.some(m => (m.email || '').toLowerCase().trim() === luEmail)) {
+            mapped.push(lu);
+          }
+        });
+
+        // Garantir que as contas de liderança executiva apareçam sempre
         const hasAdminGeral = mapped.some(u => u.nivel === 'admin_geral' || (u.email && u.email.toLowerCase().includes('admin.geral')));
         const hasAdminAdjunto = mapped.some(u => u.nivel === 'admin_auxiliar' || (u.email && u.email.toLowerCase().includes('admin.adjunto')));
 
@@ -181,7 +226,7 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
     } catch (err) {
       console.warn('Falha ao listar utilizadores na base remota:', err);
     }
-    setUtilizadores(getStoredUsers());
+    setUtilizadores(localUsers);
   };
 
   useEffect(() => {
@@ -304,11 +349,19 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
       if (titularAtual) {
         newDirecaoId = getPrimeiraDirecaoLivre(editingUser?.id);
       }
-    } else if ((novoNivel as string) === 'ROLE_DIRECTOR' || (novoNivel as string) === 'director' || (novoNivel as string) === 'ponto_focal_instituicao' || (novoNivel as string) === 'ROLE_INSTITUTION_FOCAL_POINT' || (novoNivel as string) === 'gestor_instituicao') {
+    } else if (
+      novoNivel === 'coordenador_instituicao' ||
+      (novoNivel as string) === 'ROLE_DIRECTOR' || 
+      (novoNivel as string) === 'director' || 
+      (novoNivel as string) === 'ponto_focal_instituicao' || 
+      (novoNivel as string) === 'ROLE_INSTITUTION_FOCAL_POINT' || 
+      (novoNivel as string) === 'gestor_instituicao'
+    ) {
       newAmbito = 'instituicao';
       newPerms = ['visualizar', 'editar'];
-      // Atribuição de 1 unidade para o Ponto Focal da Instituição
-      const instsDessaDir = INSTITUICOES_BASE.filter(i => i.direcaoId === newDirecaoId);
+      // Atribuição de 1 unidade para o Coordenador / Ponto Focal da Instituição
+      const allOpts = getTodasInstituicoesOptions();
+      const instsDessaDir = allOpts.filter(i => i.direcaoId === newDirecaoId || (newDirecaoId === 'promocao' && i.direcaoId === 'comercio'));
       const instLivre = instsDessaDir.find(i => !getGestorInstituicaoTitular(i.id, editingUser?.id));
       newInsts = instLivre ? [instLivre.id] : (instsDessaDir.length > 0 ? [instsDessaDir[0].id] : []);
     } else if ((novoNivel as string) === 'operador_institucional' || (novoNivel as string) === 'operador') {
@@ -1032,7 +1085,8 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
                         value={formData.direcaoId}
                         onChange={(e) => {
                           const novaDir = e.target.value;
-                          const instsDessaDir = INSTITUICOES_BASE.filter(i => i.direcaoId === novaDir);
+                          const allOpts = getTodasInstituicoesOptions();
+                          const instsDessaDir = allOpts.filter(i => i.direcaoId === novaDir || (novaDir === 'promocao' && i.direcaoId === 'comercio'));
                           setFormData(prev => ({
                             ...prev,
                             direcaoId: novaDir,
@@ -1066,16 +1120,33 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
                     </div>
                   )}
 
-                  {/* CASO C: SELEÇÃO DE INSTITUIÇÕES / UNIDADES */}
-                  {((formData.nivel as string) === 'ROLE_DIRECTOR' || (formData.nivel as string) === 'director' || (formData.nivel as string) === 'ponto_focal_instituicao' || (formData.nivel as string) === 'ROLE_INSTITUTION_FOCAL_POINT' || (formData.nivel as string) === 'gestor_instituicao' || (formData.nivel as string) === 'operador_institucional' || (formData.nivel as string) === 'operador' || formData.ambitoTipo === 'instituicao') && (
+                  {/* CASO C: SELEÇÃO DE INSTITUIÇÕES / UNIDADES DE ACORDO COM A DIREÇÃO */}
+                  {(
+                    formData.nivel === 'coordenador_instituicao' ||
+                    (formData.nivel as string) === 'ROLE_DIRECTOR' || 
+                    (formData.nivel as string) === 'director' || 
+                    (formData.nivel as string) === 'ponto_focal_instituicao' || 
+                    (formData.nivel as string) === 'ROLE_INSTITUTION_FOCAL_POINT' || 
+                    (formData.nivel as string) === 'gestor_instituicao' || 
+                    (formData.nivel as string) === 'operador_institucional' || 
+                    (formData.nivel as string) === 'operador' || 
+                    formData.ambitoTipo === 'instituicao'
+                  ) && (
                     <div className="p-3 bg-white border border-slate-200 rounded-xl space-y-2.5">
                       <div className="flex items-center justify-between">
                         <div>
                           <label className="block text-[11px] font-bold text-slate-900 uppercase">
-                            Instituição / Unidade de Atuação *
+                            {formData.direcaoId === 'educacao' ? 'Escola / Unidade Escolar a Coordenar *' :
+                             formData.direcaoId === 'saude' ? 'Hospital / Centro de Saúde a Coordenar *' :
+                             formData.direcaoId === 'promocao' ? 'Mercado / Estabelecimento Comercial a Coordenar *' :
+                             formData.direcaoId === 'transportes' ? 'Terminal / Paragem de Transportes a Coordenar *' :
+                             formData.direcaoId === 'fiscalizacao' ? 'Brigada / Posto Fiscal a Coordenar *' :
+                             formData.direcaoId === 'agricultura' ? 'Cooperativa / Polo Agrícola a Coordenar *' :
+                             formData.direcaoId === 'social' ? 'Centro / Complexo Cultural a Coordenar *' :
+                             'Instituição / Unidade de Atuação *'}
                           </label>
                           <p className="text-[10px] text-slate-500">
-                            Unidades subordinadas à Direção selecionada acima. Selecione uma ou mais.
+                            Unidades subordinadas à Direção selecionada. Escolha a instituição designada.
                           </p>
                         </div>
                         <span className="text-[10px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200">
@@ -1085,12 +1156,17 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
 
                       {/* Lista de Instituições da Direção selecionada */}
                       {(() => {
-                        const instituicoesFiltradas = INSTITUICOES_BASE.filter(i => i.direcaoId === formData.direcaoId);
+                        const allOpts = getTodasInstituicoesOptions();
+                        const instituicoesFiltradas = allOpts.filter(i => 
+                          i.direcaoId === formData.direcaoId || 
+                          (formData.direcaoId === 'promocao' && (i.direcaoId === 'comercio' || i.direcaoId === 'mercados')) ||
+                          (formData.direcaoId === 'educacao' && (i.direcaoId === 'escolas' || i.categoria.toLowerCase().includes('ensino') || i.categoria.toLowerCase().includes('escola')))
+                        );
                         return (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-44 overflow-y-auto p-1.5 border border-slate-200 rounded-xl bg-slate-50/50">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto p-1.5 border border-slate-200 rounded-xl bg-slate-50/50">
                             {instituicoesFiltradas.length === 0 ? (
                               <div className="col-span-2 p-3 text-center text-xs text-slate-500">
-                                <p className="font-semibold">Nenhuma unidade padrão cadastrada para esta direção.</p>
+                                <p className="font-semibold">Nenhuma unidade padrão encontrada para esta direção.</p>
                                 <p className="text-[10px] text-slate-400 mt-0.5">Use o campo abaixo para adicionar o nome da unidade.</p>
                               </div>
                             ) : (
@@ -1129,8 +1205,9 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
 
                       {/* Unidades personalizadas adicionadas */}
                       {(() => {
-                        const instituicoesFiltradas = INSTITUICOES_BASE.filter(i => i.direcaoId === formData.direcaoId);
-                        const customIds = formData.instituicoesIds.filter(id => !instituicoesFiltradas.some(i => i.id === id));
+                        const allOpts = getTodasInstituicoesOptions();
+                        const instituicoesFiltradas = allOpts.filter(i => i.direcaoId === formData.direcaoId);
+                        const customIds = formData.instituicoesIds.filter(id => !instituicoesFiltradas.some(i => i.id === id || i.nome === id));
                         if (customIds.length === 0) return null;
                         return (
                           <div className="flex flex-wrap items-center gap-1.5 pt-1">

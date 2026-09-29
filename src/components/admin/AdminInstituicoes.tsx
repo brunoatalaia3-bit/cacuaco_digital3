@@ -11,6 +11,7 @@ import { apiListarInstituicoes, apiCriarInstituicao } from '../../services/apiCo
 import { ModalEnviarComunicado } from './ModalEnviarComunicado';
 import { comprimirArquivoParaDataUrl } from '../../utils/imageOptimizer';
 import { getDefaultDirectorPhoto } from '../../data/direcoesEntidadesData';
+import { FotoUploadField } from '../common/FotoUploadField';
 
 /*
  =========================================================================
@@ -41,6 +42,8 @@ interface AdminInstituicoesProps {
   userEmail?: string;
   userDirecaoId?: string;
   userAreaSetorial?: string;
+  userInstituicoesIds?: string[];
+  userInstituicaoDesignada?: string;
 }
 
 export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({ 
@@ -48,10 +51,13 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
   userRole = 'admin_geral',
   userEmail = 'admin.geral@cacuaco.gov.ao',
   userDirecaoId,
-  userAreaSetorial
+  userAreaSetorial,
+  userInstituicoesIds,
+  userInstituicaoDesignada
 }) => {
+  const isCoordinator = userRole === 'coordenador_instituicao' || userRole === 'gestor_instituicao' || userRole === 'operador_institucional' || userRole === 'operador';
   // Administrador Geral e Administrador-Adjunto têm visão global e somente leitura de Direcções e Instituições
-  const isEffectiveReadOnly = userRole === 'admin_geral' || userRole === 'admin_auxiliar' || userRole === 'visualizador';
+  const isEffectiveReadOnly = (userRole === 'admin_geral' || userRole === 'admin_auxiliar' || userRole === 'visualizador') && !isCoordinator;
   const canRegisterInstituicao = !isEffectiveReadOnly && (userRole === 'gestor_direcao' || userRole === 'gestor_institucional');
   const isGestorDirecao = !isEffectiveReadOnly && (userRole === 'gestor_direcao' || userRole === 'gestor_institucional');
 
@@ -456,6 +462,23 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
 
   // Filtros
   const filteredList = instituicoes.filter(item => {
+    // Se for Coordenador de Instituição, filtra exclusivamente as suas instituições atribuídas
+    if (userInstituicoesIds && userInstituicoesIds.length > 0) {
+      const isAssigned = userInstituicoesIds.some(assignedId => {
+        const aClean = assignedId.toLowerCase().trim();
+        const itemId = (item.id || '').toLowerCase().trim();
+        const itemNome = (item.nome || '').toLowerCase().trim();
+        return itemId === aClean || itemNome === aClean || itemNome.includes(aClean) || aClean.includes(itemId);
+      });
+      if (!isAssigned) return false;
+    } else if (userInstituicaoDesignada) {
+      const aClean = userInstituicaoDesignada.toLowerCase().trim();
+      const itemId = (item.id || '').toLowerCase().trim();
+      const itemNome = (item.nome || '').toLowerCase().trim();
+      const isAssigned = itemId === aClean || itemNome === aClean || itemNome.includes(aClean) || aClean.includes(itemId);
+      if (!isAssigned) return false;
+    }
+
     // Se for Gestor de Direção com direção atribuída e estiver na aba "Todas as Categorias", filtra as instituições da sua direção
     if (isGestorDirecao && userDirecaoId && categoriaAtiva === 'todas') {
       const dir = userDirecaoId.toLowerCase().trim();
@@ -777,7 +800,7 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 border-t border-slate-100 pt-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 border-t border-slate-100 pt-3">
             <div>
               <label className="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Director da Instituição (Nome)</label>
               <input 
@@ -799,26 +822,18 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
                 className="w-full text-xs p-2.5 bg-slate-50 border border-slate-300 rounded-xl"
               />
             </div>
+          </div>
 
-            <div>
-              <label className="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Fotografia Oficial do Director</label>
-              <div className="flex items-center gap-2">
-                <div className="w-9 h-9 rounded-lg overflow-hidden bg-slate-200 border border-slate-300 shrink-0">
-                  <img 
-                    src={directorFoto || getDefaultDirectorPhoto(0)} 
-                    alt="Director" 
-                    className="w-full h-full object-cover" 
-                  />
-                </div>
-                <input 
-                  type="text" 
-                  value={directorFoto}
-                  onChange={(e) => setDirectorFoto(e.target.value)}
-                  placeholder="URL da foto oficial do Director"
-                  className="w-full text-xs p-2 bg-slate-50 border border-slate-300 rounded-xl"
-                />
-              </div>
-            </div>
+          <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+            <FotoUploadField
+              label="Fotografia Oficial do Director / Gestor de Direcção"
+              sublabel="Faça upload da fotografia a partir do seu dispositivo (WebP automático) ou insira link URL"
+              fotoUrl={directorFoto}
+              onChange={(url) => setDirectorFoto(url)}
+              preset="perfil"
+              variant="avatar"
+              placeholderPhoto={getDefaultDirectorPhoto(0)}
+            />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

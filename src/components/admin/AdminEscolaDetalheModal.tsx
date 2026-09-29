@@ -7,6 +7,7 @@ import {
 import { EscolaDetalhada, VisibilidadeTipo } from '../../data/direcoesData';
 import { getDefaultCategoryPhotos } from '../../data/municipalStore';
 import { getDefaultDirectorPhoto } from '../../data/direcoesEntidadesData';
+import { FotoUploadField } from '../common/FotoUploadField';
 
 interface AdminEscolaDetalheModalProps {
   escola: EscolaDetalhada;
@@ -44,6 +45,7 @@ export const AdminEscolaDetalheModal: React.FC<AdminEscolaDetalheModalProps> = (
   const [email, setEmail] = useState(escola.contactos.email);
   const [horario, setHorario] = useState(escola.contactos.horario);
   const [diretorNome, setDiretorNome] = useState(escola.diretor.nome);
+  const [diretorFoto, setDiretorFoto] = useState((escola as any).director?.fotoUrl || (escola as any).diretor?.foto || (escola as any).fotoUrl || '');
   const [estado, setEstado] = useState(escola.estado);
   const [visibilidade, setVisibilidade] = useState<VisibilidadeTipo>(escola.visibilidade);
 
@@ -87,7 +89,7 @@ export const AdminEscolaDetalheModal: React.FC<AdminEscolaDetalheModalProps> = (
       tipo,
       localizacao: { distrito, bairro, rua },
       contactos: { telefone, email, horario },
-      diretor: { ...currentEscola.diretor, nome: diretorNome },
+      diretor: { ...currentEscola.diretor, nome: diretorNome, foto: diretorFoto },
       estado,
       visibilidade,
       infraestrutura: {
@@ -405,6 +407,17 @@ export const AdminEscolaDetalheModal: React.FC<AdminEscolaDetalheModalProps> = (
                       value={diretorNome}
                       onChange={(e) => setDiretorNome(e.target.value)}
                       className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div className="sm:col-span-2 pt-2 border-t border-slate-200">
+                    <FotoUploadField
+                      label="Fotografia Oficial do Director da Escola"
+                      sublabel="Upload a partir do seu dispositivo (WebP automático) ou link URL"
+                      fotoUrl={diretorFoto}
+                      onChange={(url) => setDiretorFoto(url)}
+                      preset="perfil"
+                      variant="avatar"
+                      placeholderPhoto={getDefaultDirectorPhoto(0)}
                     />
                   </div>
                   <div>

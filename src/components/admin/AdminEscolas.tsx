@@ -13,6 +13,7 @@ import {
 } from '../../data/municipalStore';
 import { getDefaultDirectorPhoto } from '../../data/direcoesEntidadesData';
 import { apiCriarInstituicao, apiEditarInstituicao, apiEliminarInstituicao } from '../../services/apiConfig';
+import { FotoUploadField } from '../common/FotoUploadField';
 
 interface AdminEscolasProps {
   onShowFeedback: (msg: string) => void;
@@ -883,72 +884,70 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
                     <Users className="w-3.5 h-3.5 text-[#1054A3]" />
                     <span>Director da Instituição (Foto & Dados)</span>
                   </h5>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">Nome do Director</label>
                       <input 
-                        type="text"
+                        type="text" 
                         value={directorNome}
                         onChange={(e) => setDirectorNome(e.target.value)}
                         placeholder="Nome do Director"
-                        className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg"
+                        className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs"
                       />
                     </div>
                     <div>
                       <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">Cargo Oficial</label>
                       <input 
-                        type="text"
+                        type="text" 
                         value={directorCargo}
                         onChange={(e) => setDirectorCargo(e.target.value)}
                         placeholder="Director Geral"
-                        className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg"
+                        className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs"
                       />
                     </div>
-                    <div>
-                      <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">Foto do Director (fotoUrl)</label>
-                      <input 
-                        type="text"
-                        value={directorFoto}
-                        onChange={(e) => setDirectorFoto(e.target.value)}
-                        placeholder="URL da foto"
-                        className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg"
-                      />
-                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-200">
+                    <FotoUploadField
+                      label="Fotografia Oficial do Director da Escola"
+                      sublabel="Upload a partir do seu dispositivo (WebP automático) ou link URL"
+                      fotoUrl={directorFoto}
+                      onChange={(url) => setDirectorFoto(url)}
+                      preset="perfil"
+                      variant="avatar"
+                      placeholderPhoto={getDefaultDirectorPhoto(0)}
+                    />
                   </div>
                 </div>
 
                 {/* Fotografias da Infraestrutura (Opcional - Mínimo 2 Fotos) */}
-                <div className="space-y-2.5 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                <div className="space-y-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-slate-800 text-xs flex items-center gap-1.5">
                       <ImageIcon className="w-3.5 h-3.5 text-[#1054A3]" />
-                      <span>Fotografias da Infraestrutura (Opcional — Mínimo 2 Fotos)</span>
+                      <span>Fotografias da Infraestrutura Escolar (Opcional)</span>
                     </span>
                     <span className="text-[10px] font-bold text-slate-500 bg-white px-2 py-0.5 rounded border border-slate-200">
                       Opcional
                     </span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">Foto 1 (Fachada Principal)</label>
-                      <input 
-                        type="text"
-                        value={foto1}
-                        onChange={(e) => setFoto1(e.target.value)}
-                        placeholder="URL da foto 1"
-                        className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">Foto 2 (Instalações/Salas)</label>
-                      <input 
-                        type="text"
-                        value={foto2}
-                        onChange={(e) => setFoto2(e.target.value)}
-                        placeholder="URL da foto 2"
-                        className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg"
-                      />
-                    </div>
+                    <FotoUploadField
+                      label="Foto 1: Fachada Principal / Exterior"
+                      fotoUrl={foto1}
+                      onChange={(url) => setFoto1(url)}
+                      preset="instituicao"
+                      variant="card"
+                      previewShape="video"
+                    />
+                    <FotoUploadField
+                      label="Foto 2: Instalações / Salas de Aula"
+                      fotoUrl={foto2}
+                      onChange={(url) => setFoto2(url)}
+                      preset="instituicao"
+                      variant="card"
+                      previewShape="video"
+                    />
                   </div>
                 </div>
 
@@ -1178,25 +1177,16 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
                 />
               </div>
 
-              <div>
-                <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">Foto Oficial do Director (fotoUrl)</label>
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-full overflow-hidden bg-slate-200 border border-slate-300 shrink-0">
-                    <img 
-                      src={directorFoto || getDefaultDirectorPhoto(0)} 
-                      alt="Director" 
-                      className="w-full h-full object-cover" 
-                      onError={(e) => { (e.target as HTMLImageElement).src = getDefaultDirectorPhoto(0); }}
-                    />
-                  </div>
-                  <input 
-                    type="text"
-                    value={directorFoto}
-                    onChange={(e) => setDirectorFoto(e.target.value)}
-                    placeholder="URL da foto do Director"
-                    className="w-full text-xs p-2 bg-white border border-slate-300 rounded-lg focus:border-blue-600 focus:outline-none font-medium"
-                  />
-                </div>
+              <div className="sm:col-span-2 pt-2 border-t border-slate-200">
+                <FotoUploadField
+                  label="Foto Oficial do Director"
+                  sublabel="Upload local do ficheiro ou URL"
+                  fotoUrl={directorFoto}
+                  onChange={(url) => setDirectorFoto(url)}
+                  preset="perfil"
+                  variant="avatar"
+                  placeholderPhoto={getDefaultDirectorPhoto(0)}
+                />
               </div>
             </div>
           </div>

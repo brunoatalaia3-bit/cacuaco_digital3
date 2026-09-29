@@ -29,6 +29,8 @@ import {
 import { AdminEscolaDetalheModal } from './AdminEscolaDetalheModal';
 import { AdminSaudeDetalheModal } from './AdminSaudeDetalheModal';
 import { AdminUnidadeGenericaDetalheModal } from './AdminUnidadeGenericaDetalheModal';
+import { FotoUploadField } from '../common/FotoUploadField';
+import { getDefaultDirectorPhoto } from '../../data/direcoesEntidadesData';
 
 interface AdminDirecoesProps {
   onShowFeedback: (msg: string) => void;
@@ -73,6 +75,8 @@ export const AdminDirecoes: React.FC<AdminDirecoesProps> = ({
   const [newInstResponsavel, setNewInstResponsavel] = useState('');
   const [newInstTelefone, setNewInstTelefone] = useState('');
   const [newInstVisibilidade, setNewInstVisibilidade] = useState<VisibilidadeTipo>('publico');
+  const [newInstDirectorFoto, setNewInstDirectorFoto] = useState('');
+  const [newInstEdificioFoto, setNewInstEdificioFoto] = useState('');
 
   // Modal for registering new project
   const [isNewProjectModalOpen, setIsNewProjectModalOpen] = useState(false);
@@ -180,11 +184,12 @@ export const AdminDirecoes: React.FC<AdminDirecoesProps> = ({
         },
         diretor: {
           nome: newInstResponsavel || 'A Designar',
-          cargo: 'Director(a) da Escola'
+          cargo: 'Director(a) da Escola',
+          foto: newInstDirectorFoto
         },
         estado: 'Ativa',
         visibilidade: newInstVisibilidade,
-        fotos: [],
+        fotos: newInstEdificioFoto ? [newInstEdificioFoto] : [],
         infraestrutura: {
           salas: 12,
           laboratorios: 1,
@@ -1323,6 +1328,27 @@ export const AdminDirecoes: React.FC<AdminDirecoesProps> = ({
                     <option value="interno">Interno (Apenas Direção)</option>
                   </select>
                 </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-200">
+                <FotoUploadField
+                  label="Fotografia do Director / Responsável"
+                  sublabel="Upload de imagem local (WebP) ou link URL"
+                  fotoUrl={newInstDirectorFoto}
+                  onChange={(url) => setNewInstDirectorFoto(url)}
+                  preset="perfil"
+                  variant="avatar"
+                  placeholderPhoto={getDefaultDirectorPhoto(0)}
+                />
+                <FotoUploadField
+                  label="Fotografia do Edifício / Fachada"
+                  sublabel="Upload de foto da instituição ou link URL"
+                  fotoUrl={newInstEdificioFoto}
+                  onChange={(url) => setNewInstEdificioFoto(url)}
+                  preset="instituicao"
+                  variant="card"
+                  previewShape="video"
+                />
               </div>
 
               <div className="pt-3 border-t border-slate-200 flex items-center justify-end gap-2">

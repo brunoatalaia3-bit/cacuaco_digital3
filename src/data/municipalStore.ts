@@ -61,6 +61,8 @@ import {
   fsSubscreverNoticias,
   fsSubscreverUtilizadores,
   fsSubscreverCadastramentos,
+  fsSubscreverHeroSlides,
+  fsSalvarHeroSlides,
   apiGetEstatisticas,
   apiLimparLocalStorageLegado,
   USE_PHP_BACKEND, 
@@ -1738,6 +1740,8 @@ export const saveStoredHeroSlides = (slides: AdminHeroSlide[]): void => {
     }));
     localStorage.setItem(LOCALSTORAGE_KEY_HERO_SLIDES, JSON.stringify(limpos));
     window.dispatchEvent(new Event('cacuaco_hero_slides_changed'));
+    // Sincronizar em tempo real com o Cloud Firestore
+    fsSalvarHeroSlides(limpos).catch(e => console.warn('Aviso ao sincronizar carrossel com Firestore:', e));
   } catch (err) {
     console.error('Erro ao guardar slides do carrossel:', err);
   }
@@ -2327,6 +2331,8 @@ export const createNewProtocol = (data: {
 
   // Submissão imediata ao MySQL via API PHP
   apiCriarProtocolo({
+    protocolo: numProtocolo,
+    numeroProtocolo: numProtocolo,
     cidadao_nome: data.cidadaoNome.trim(),
     cidadao_email: data.cidadaoEmail ? data.cidadaoEmail.trim() : '',
     cidadao_telefone: data.cidadaoTelefone.trim(),
@@ -2482,6 +2488,8 @@ export const addProtocolo = (params: AddProtocoloParams): CitizenProtocol => {
   saveStoredProtocols(updatedList);
 
   apiCriarProtocolo({
+    protocolo: numProtocolo,
+    numeroProtocolo: numProtocolo,
     cidadao_nome: params.cidadaoNome.trim(),
     cidadao_email: params.cidadaoEmail ? params.cidadaoEmail.trim() : '',
     cidadao_telefone: params.cidadaoTelefone.trim(),
@@ -2492,7 +2500,8 @@ export const addProtocolo = (params: AddProtocoloParams): CitizenProtocol => {
     categoria: params.categoria || params.servicoNome || 'Requerimento Municipal',
     prioridade: params.prioridade || 'Alta',
     assunto: assuntoFinal,
-    descricao: mensagemFinal
+    descricao: mensagemFinal,
+    dadosCriacaoEntidade: params.dadosCriacaoEntidade
   }).then(res => {
     if (res && (res.numeroProtocolo || res.id)) {
       if (res.numeroProtocolo) newProtocol.protocolo = res.numeroProtocolo;
@@ -5127,6 +5136,18 @@ export const inicializarSincronizacaoEmTempoReal = () => {
       if (Array.isArray(remoteCads)) {
         localStorage.setItem(LOCALSTORAGE_KEY_CADASTRAMENTOS, JSON.stringify(remoteCads));
         window.dispatchEvent(new Event('municipal_cadastramentos_changed'));
+      }
+    });
+
+    // 7. Carrossel & Banners da Página Inicial (Sincronização em tempo real)
+    fsSubscreverHeroSlides((remoteSlides) => {
+      if (Array.isArray(remoteSlides) && remoteSlides.length > 0) {
+        const formatted = remoteSlides.map(s => ({
+          ...s,
+          image: sanitizarUrlImagem(s.image, '/IMG-20260703-WA0032.jpg')
+        })).sort((a, b) => (a.ordem || 0) - (b.ordem || 0));
+        localStorage.setItem(LOCALSTORAGE_KEY_HERO_SLIDES, JSON.stringify(formatted));
+        window.dispatchEvent(new Event('cacuaco_hero_slides_changed'));
       }
     });
   } catch (err) {

@@ -9,6 +9,7 @@ import {
   fsCriarProtocolo,
   fsAtualizarProtocolo,
   fsEliminarProtocolo,
+  fsBuscarProtocoloPorNumeroOuBi,
   fsSubscreverProtocolos,
   fsListarNoticias,
   fsSalvarNoticia,
@@ -37,6 +38,10 @@ import {
   fsSubscreverEventos,
   fsObterConfiguracoes,
   fsSalvarConfiguracoes,
+  fsListarHeroSlides,
+  fsSalvarHeroSlides,
+  fsSubscreverHeroSlides,
+  FirestoreHeroSlide,
   FirestoreProtocolo,
   FirestoreNoticia,
   FirestoreInstituicao,
@@ -53,7 +58,10 @@ export {
   fsSubscreverCadastramentos,
   fsSubscreverComunicados,
   fsSubscreverUtilizadores,
-  fsSubscreverEventos
+  fsSubscreverEventos,
+  fsSubscreverHeroSlides,
+  fsListarHeroSlides,
+  fsSalvarHeroSlides
 };
 
 export function apiLimparLocalStorageLegado(): void {
@@ -155,10 +163,12 @@ export async function apiCriarUtilizador(dados: any): Promise<{ sucesso: boolean
       direcaoId: dados.direcaoId,
       direcaoNome: dados.direcaoNome,
       areaSetorial: dados.areaSetorial,
+      instituicoesIds: dados.instituicoesIds || (dados.instituicaoId ? [dados.instituicaoId] : (dados.instituicaoDesignada ? [dados.instituicaoDesignada] : undefined)),
+      instituicaoDesignada: dados.instituicaoDesignada || (Array.isArray(dados.instituicoesIds) ? dados.instituicoesIds[0] : undefined),
       permissoes: dados.permissoes || ['visualizar'],
       modulosAutorizados: dados.modulosAutorizados || ['todas'],
       status: dados.status || 'Ativa',
-      ultimoAcesso: 'Recentemente criado'
+      ultimoAcesso: dados.ultimoAcesso || 'Recentemente criado'
     });
     return { sucesso: true, id, message: 'Utilizador sincronizado no Cloud Firestore' };
   } catch (err: any) {
@@ -180,9 +190,12 @@ export async function apiEditarUtilizador(dados: any): Promise<{ success: boolea
         direcaoId: dados.direcaoId,
         direcaoNome: dados.direcaoNome,
         areaSetorial: dados.areaSetorial,
+        instituicoesIds: dados.instituicoesIds || (dados.instituicaoDesignada ? [dados.instituicaoDesignada] : undefined),
+        instituicaoDesignada: dados.instituicaoDesignada || (Array.isArray(dados.instituicoesIds) ? dados.instituicoesIds[0] : undefined),
         permissoes: dados.permissoes,
         modulosAutorizados: dados.modulosAutorizados,
-        status: dados.status || 'Ativa'
+        status: dados.status || 'Ativa',
+        ultimoAcesso: dados.ultimoAcesso
       });
       return { success: true };
     }
@@ -295,6 +308,8 @@ export async function apiUploadImagem(file: File, _preset = 'noticia'): Promise<
  * 3. Protocolos dos Munícipes
  */
 export async function apiCriarProtocolo(dados: {
+  numeroProtocolo?: string;
+  protocolo?: string;
   cidadao_nome: string;
   cidadao_email?: string;
   cidadao_telefone?: string;
@@ -309,8 +324,9 @@ export async function apiCriarProtocolo(dados: {
   dadosCriacaoEntidade?: any;
 }): Promise<{ sucesso: boolean; id?: any; numeroProtocolo?: string; message?: string }> {
   try {
-    const num = `PROT-2026-${Math.floor(100000 + Math.random() * 900000)}`;
+    const num = dados.protocolo || dados.numeroProtocolo || `PROT-2026-${Math.floor(100000 + Math.random() * 900000)}`;
     const created = await fsCriarProtocolo({
+      id: num,
       protocolo: num,
       cidadaoNome: dados.cidadao_nome,
       cidadaoEmail: dados.cidadao_email || '',
@@ -338,7 +354,7 @@ export async function apiCriarProtocolo(dados: {
     });
     return {
       sucesso: true,
-      id: created.id,
+      id: created.id || num,
       numeroProtocolo: num,
       message: 'Protocolo registado com sucesso no Cloud Firestore!'
     };
@@ -368,13 +384,30 @@ export async function apiListarProtocolos(filtros: { estado?: string; search?: s
   }
 }
 
-export async function apiConsultarProtocolo(numeroOuBi: string): Promise<any> {
+export async function apiConsultarProtocolo(numeroOuBiOuTel: string): Promise<any> {
+  const direct = await fsBuscarProtocoloPorNumeroOuBi(numeroOuBiOuTel);
+  if (direct) {
+    return direct;
+  }
   const list = await fsListarProtocolos();
-  const q = numeroOuBi.trim().toLowerCase();
-  const found = list.find(p => 
-    p.protocolo?.toLowerCase() === q ||
-    p.bi?.toLowerCase() === q
-  );
+  const q = numeroOuBiOuTel.trim().toLowerCase();
+  const qNoSpecial = q.replace(/[^a-z0-9]/g, '');
+
+  const found = list.find(p => {
+    const pNum = (p.protocolo || '').toLowerCase();
+    const pBi = (p.bi || '').toLowerCase();
+    const pTel = (p.cidadaoTelefone || '').toLowerCase().replace(/[^0-9]/g, '');
+    const qTel = q.replace(/[^0-9]/g, '');
+
+    return (
+      pNum === q ||
+      pNum.replace(/[^a-z0-9]/g, '').includes(qNoSpecial) ||
+      pBi === q ||
+      (qNoSpecial.length >= 6 && pBi.replace(/[^a-z0-9]/g, '').includes(qNoSpecial)) ||
+      (qTel.length >= 6 && pTel.includes(qTel))
+    );
+  });
+
   if (!found) {
     throw new Error('Protocolo não encontrado no Firestore.');
   }

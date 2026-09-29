@@ -7,6 +7,7 @@ import {
 import { UnidadeSaudeDetalhada, VisibilidadeTipo } from '../../data/direcoesData';
 import { getDefaultCategoryPhotos } from '../../data/municipalStore';
 import { getDefaultDirectorPhoto } from '../../data/direcoesEntidadesData';
+import { FotoUploadField } from '../common/FotoUploadField';
 
 interface AdminSaudeDetalheModalProps {
   unidade: UnidadeSaudeDetalhada;
@@ -445,25 +446,16 @@ export const AdminSaudeDetalheModal: React.FC<AdminSaudeDetalheModalProps> = ({
                       className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs"
                     />
                   </div>
-                  <div className="sm:col-span-2">
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">Foto Oficial do Director (fotoUrl)</label>
-                    <div className="flex items-center gap-2">
-                      <div className="w-8 h-8 rounded-full overflow-hidden bg-slate-200 border border-slate-300 shrink-0">
-                        <img 
-                          src={responsavelFoto || getDefaultDirectorPhoto(0)} 
-                          alt="Director" 
-                          className="w-full h-full object-cover" 
-                          onError={(e) => { (e.target as HTMLImageElement).src = getDefaultDirectorPhoto(0); }}
-                        />
-                      </div>
-                      <input 
-                        type="text"
-                        value={responsavelFoto}
-                        onChange={(e) => setResponsavelFoto(e.target.value)}
-                        placeholder="URL da foto do Director"
-                        className="w-full text-xs p-2 bg-white border border-slate-300 rounded-lg focus:border-teal-600 focus:outline-none font-medium"
-                      />
-                    </div>
+                  <div className="sm:col-span-2 pt-2 border-t border-slate-200">
+                    <FotoUploadField
+                      label="Fotografia Oficial do Director Clínico / Responsável"
+                      sublabel="Upload a partir do seu dispositivo (WebP) ou link URL"
+                      fotoUrl={responsavelFoto}
+                      onChange={(url) => setResponsavelFoto(url)}
+                      preset="perfil"
+                      variant="avatar"
+                      placeholderPhoto={getDefaultDirectorPhoto(0)}
+                    />
                   </div>
                   <div>
                     <label className="block text-[11px] font-bold text-slate-700 mb-1">Telefone de Contacto</label>
