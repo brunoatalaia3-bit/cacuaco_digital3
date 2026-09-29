@@ -421,17 +421,61 @@ export function fsSubscreverUtilizadores(callback: (users: FirestoreUsuario[]) =
   });
 }
 
-export async function fsSalvarUtilizador(u: FirestoreUsuario): Promise<void> {
-  const id = String(u.id);
+export async function fsObterUtilizadorPorEmail(email: string): Promise<FirestoreUsuario | null> {
+  try {
+    const cleanEmail = email.toLowerCase().trim();
+    const cleanId = `user_${cleanEmail.replace(/[^a-z0-9_-]/g, '_')}`;
+    const snap = await getDoc(doc(db, 'usuarios', cleanId));
+    if (snap.exists()) {
+      return { id: snap.id, ...snap.data() } as FirestoreUsuario;
+    }
+    const all = await fsListarUtilizadores();
+    const found = all.find(u => (u.email || '').toLowerCase().trim() === cleanEmail);
+    return found || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fsSalvarUtilizador(u: FirestoreUsuario): Promise<string> {
+  const cleanEmail = (u.email || '').toLowerCase().trim();
+  const id = cleanEmail ? `user_${cleanEmail.replace(/[^a-z0-9_-]/g, '_')}` : String(u.id);
   const dRef = doc(db, 'usuarios', id);
   await setDoc(dRef, {
     ...u,
+    id: u.id || id,
+    email: cleanEmail || u.email,
     updatedAt: serverTimestamp()
   }, { merge: true });
+  return id;
 }
 
-export async function fsEliminarUtilizador(id: string | number): Promise<void> {
-  await deleteDoc(doc(db, 'usuarios', String(id)));
+export async function fsEliminarUtilizador(idOrEmail: string | number): Promise<void> {
+  const raw = String(idOrEmail).toLowerCase().trim();
+  const cleanId = raw.includes('@') ? `user_${raw.replace(/[^a-z0-9_-]/g, '_')}` : raw;
+  try {
+    await deleteDoc(doc(db, 'usuarios', cleanId));
+  } catch {}
+  if (cleanId !== raw) {
+    try {
+      await deleteDoc(doc(db, 'usuarios', raw));
+    } catch {}
+  }
+
+  // Garantir que qualquer documento com o mesmo email ou ID seja eliminado do Firestore
+  try {
+    const snap = await getDocs(collection(db, 'usuarios'));
+    for (const d of snap.docs) {
+      const data = d.data();
+      const docEmail = (data.email || '').toLowerCase().trim();
+      const docId = String(data.id || d.id).toLowerCase().trim();
+      if ((raw.includes('@') && docEmail === raw) || docId === raw || d.id === cleanId) {
+        await deleteDoc(doc(db, 'usuarios', d.id));
+      }
+    }
+  } catch (err) {
+    console.warn('Aviso ao eliminar documento de utilizador no Firestore:', err);
+  }
 }
 
 // ==========================================

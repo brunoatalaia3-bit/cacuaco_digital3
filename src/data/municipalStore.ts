@@ -431,10 +431,6 @@ export const saveInstituicoesList = (list: InstituicaoMunicipal[]): void => {
 };
 
 export const getStoredSchools = (): Escola[] => {
-  setTimeout(() => {
-    sincronizarInstituicoesComMySQL().catch(() => {});
-  }, 100);
-
   const ensureMinPhotos = (list: Escola[]): Escola[] => {
     return list.map(school => {
       const defaultPhotos = [
@@ -1175,10 +1171,6 @@ export const saveContactosData = (data: ContactosData): void => {
 // ==========================================
 
 export const getStoredNews = (includeExpiredForAdmin = false): ExtendedNewsItem[] => {
-  setTimeout(() => {
-    syncNewsFromDatabase().catch(() => {});
-  }, 100);
-
   try {
     // Limpeza de quaisquer caches antigas de demonstração do browser
     if (typeof window !== 'undefined') {
@@ -1514,10 +1506,6 @@ export const sincronizarEventosComMySQL = async (): Promise<StoredEventItem[]> =
 };
 
 export const getStoredEvents = (): StoredEventItem[] => {
-  setTimeout(() => {
-    sincronizarEventosComMySQL().catch(() => {});
-  }, 100);
-
   try {
     const stored = localStorage.getItem(LOCALSTORAGE_KEY_EVENTS);
     if (stored) {
@@ -1668,7 +1656,7 @@ const LOCALSTORAGE_KEY_HERO_SLIDES = 'cacuaco_admin_hero_slides_v2';
 export const INITIAL_HERO_SLIDES: AdminHeroSlide[] = [
   {
     id: 'sede-adm',
-    image: '/IMG-20260703-WA0032.jpg',
+    image: '/IMG-20260703-WA0032.webp',
     tag: 'Sede Governamental',
     title: 'ADMINISTRAÇÃO MUNICIPAL DE CACUACO',
     subtitle: 'Trabalho contínuo, modernização dos serviços públicos e proximidade com todos os munícipes.',
@@ -1677,7 +1665,7 @@ export const INITIAL_HERO_SLIDES: AdminHeroSlide[] = [
   },
   {
     id: 'lideranca-adm',
-    image: '/fernando_francisco_joao.jpg',
+    image: '/fernando_francisco_joao.webp',
     tag: 'Gabinete do Administrador',
     title: 'GOVERNAÇÃO DE PROXIMIDADE E TRANSPARÊNCIA',
     subtitle: 'Administrador Municipal Fernando Francisco João e equipa executiva ao serviço da população.',
@@ -1686,7 +1674,7 @@ export const INITIAL_HERO_SLIDES: AdminHeroSlide[] = [
   },
   {
     id: 'visitas-obras',
-    image: '/src/assets/images/escola_visita_1783077261303.jpg',
+    image: '/src/assets/images/escola_visita_1783077261303.webp',
     tag: 'Acompanhamento & Fiscalização',
     title: 'VISTORIAS TÉCNICAS E PROJETOS NO TERRENO',
     subtitle: 'Acompanhamento rigoroso das obras públicas nos distritos municipais.',
@@ -1695,7 +1683,7 @@ export const INITIAL_HERO_SLIDES: AdminHeroSlide[] = [
   },
   {
     id: 'hospital-cacuaco',
-    image: '/src/assets/images/hospital_geral_cacuaco_1783077288761.jpg',
+    image: '/src/assets/images/hospital_geral_cacuaco_1783077288761.webp',
     tag: 'Saúde Comunitária',
     title: 'MODERNIZAÇÃO DA REDE SANITÁRIA MUNICIPAL',
     subtitle: 'Hospital Geral de Cacuaco e unidades de cuidados primários com atendimento digno e humanizado.',
@@ -1704,7 +1692,7 @@ export const INITIAL_HERO_SLIDES: AdminHeroSlide[] = [
   },
   {
     id: 'educacao-infra',
-    image: '/src/assets/images/escola_moderna_1783077275597.jpg',
+    image: '/src/assets/images/escola_moderna_1783077275597.webp',
     tag: 'Educação & Juventude',
     title: 'EXPANSÃO DA REDE ESCOLAR E ENSINO DE QUALIDADE',
     subtitle: 'Construção de novos complexos escolares para assegurar o futuro das nossas crianças e jovens.',
@@ -1713,7 +1701,7 @@ export const INITIAL_HERO_SLIDES: AdminHeroSlide[] = [
   },
   {
     id: 'ndala-muleba',
-    image: '/src/assets/images/escola_ndala_muleba_1783077246437.jpg',
+    image: '/src/assets/images/escola_ndala_muleba_1783077246437.webp',
     tag: 'Desenvolvimento Comunitário',
     title: 'REQUALIFICAÇÃO DAS INFRAESTRUTURAS LOCAIS',
     subtitle: 'Intervenções ativas nos bairros para melhoria das vias, saneamento básico e iluminação pública.',
@@ -2358,6 +2346,29 @@ export const createNewProtocol = (data: {
     }
   }).catch(e => console.warn('Aviso na gravação remota do protocolo:', e));
 
+  // Envia SMS oficial de alerta para o Painel Administrativo e Direções
+  try {
+    addComunicadoInstitucional({
+      protocolo: numProtocolo,
+      fluxo: 'atendente_para_admin',
+      canal: 'sms',
+      urgencia: data.prioridade === 'Urgente' || data.prioridade === 'Alta' ? 'Prioritária' : 'Normal',
+      remetenteNome: data.cidadaoNome.trim(),
+      remetenteCargo: 'Munícipe / Solicitante',
+      remetenteTelefone: data.cidadaoTelefone.trim(),
+      destinatarioTipo: 'admin_geral',
+      destinatarioNome: 'Gabinete do Administrador Geral & Direções',
+      direcaoDestinoId: 'administracao',
+      direcaoDestinoNome: 'Administração Municipal de Cacuaco',
+      tipoComunicado: 'SMS de Notificação de Protocolo',
+      assunto: `REQUERIMENTO: ${numProtocolo} - ${data.assunto}`,
+      mensagem: `Recebido novo protocolo ${numProtocolo} de ${data.cidadaoNome} (${data.cidadaoTelefone}). Tipo: ${data.tipoPedido || 'Requerimento'}. Assunto: "${data.assunto}". Distrito: ${data.distrito}, Bairro: ${data.bairro}.`,
+      smsEntregue: true,
+      smsOperadora: 'Unitel',
+      smsNumeroDestino: '+244 923 000 000'
+    });
+  } catch {}
+
   // Gera notificação operacional automática para o painel
   addNotification({
     titulo: 'Novo Requerimento de Munícipe',
@@ -2489,6 +2500,29 @@ export const addProtocolo = (params: AddProtocoloParams): CitizenProtocol => {
       sincronizarProtocolosComMySQL().catch(() => {});
     }
   }).catch(e => console.warn('Aviso ao registar protocolo no MySQL:', e));
+
+  // Envia SMS oficial de alerta para o Painel Administrativo e Direção
+  try {
+    addComunicadoInstitucional({
+      protocolo: numProtocolo,
+      fluxo: 'instituicao_para_direcao',
+      canal: 'sms',
+      urgencia: params.prioridade === 'Urgente' || params.prioridade === 'Alta' ? 'Prioritária' : 'Normal',
+      remetenteNome: params.cidadaoNome.trim(),
+      remetenteCargo: 'Munícipe / Solicitante',
+      remetenteTelefone: params.cidadaoTelefone.trim(),
+      destinatarioTipo: 'admin_geral',
+      destinatarioNome: 'Gabinete do Administrador Geral & Direções',
+      direcaoDestinoId: params.direcaoDestino || 'administracao',
+      direcaoDestinoNome: params.servicoNome || 'Administração Municipal de Cacuaco',
+      tipoComunicado: 'SMS de Notificação de Protocolo',
+      assunto: `REQUERIMENTO: ${numProtocolo} - ${assuntoFinal}`,
+      mensagem: `Requerimento ${numProtocolo} registado para ${params.cidadaoNome} (${params.cidadaoTelefone}). Assunto: "${assuntoFinal}". Distrito: ${params.distrito}, Bairro: ${params.bairro}.`,
+      smsEntregue: true,
+      smsOperadora: 'Unitel',
+      smsNumeroDestino: '+244 923 000 000'
+    });
+  } catch {}
 
   addNotification({
     titulo: 'Novo Requerimento Oficial',
@@ -3084,7 +3118,7 @@ export type { UserAccountItem };
 
 const LOCALSTORAGE_KEY_USERS = 'cacuaco_municipal_users_prod_v1';
 
-const INITIAL_USERS: UserAccountItem[] = [
+export const INITIAL_USERS: UserAccountItem[] = [
   {
     id: 1,
     nome: 'Francisco João',
@@ -3361,7 +3395,6 @@ export const sincronizarUtilizadoresComFirestore = async (): Promise<UserAccount
 export const sincronizarUtilizadoresComMySQL = sincronizarUtilizadoresComFirestore;
 
 export const getStoredUsers = (): UserAccountItem[] => {
-
   try {
     const stored = localStorage.getItem(LOCALSTORAGE_KEY_USERS);
     if (stored) {
@@ -3397,15 +3430,6 @@ export const getStoredUsers = (): UserAccountItem[] => {
           updated = true;
         }
 
-        // Assegurar que todas as contas padrão de Gestores de Direção existem no LocalStorage
-        for (const defaultUser of INITIAL_USERS) {
-          const exists = parsed.some(u => u.email.trim().toLowerCase() === defaultUser.email.trim().toLowerCase());
-          if (!exists) {
-            parsed.push(defaultUser);
-            updated = true;
-          }
-        }
-
         if (updated) {
           localStorage.setItem(LOCALSTORAGE_KEY_USERS, JSON.stringify(parsed));
         }
@@ -3427,58 +3451,85 @@ export const saveStoredUsers = (list: UserAccountItem[]): void => {
   }
 };
 
-export const createStoredUser = (user: Omit<UserAccountItem, 'id'>): UserAccountItem => {
+export const createStoredUser = (user: Omit<UserAccountItem, 'id'> & { id?: number | string }): UserAccountItem => {
+  const cleanEmail = user.email.toLowerCase().trim();
+  const userId = user.id || `user_${cleanEmail.replace(/[^a-z0-9_-]/g, '_')}`;
+  const newUser: UserAccountItem = {
+    ...user,
+    id: userId,
+    email: cleanEmail,
+    status: user.status === 'Pendente' ? 'Ativa' : (user.status || 'Ativa'),
+    ultimoAcesso: user.ultimoAcesso || 'Conta ativa e operacional'
+  };
+
+  const users = getStoredUsers().filter(u => u.email.toLowerCase().trim() !== cleanEmail && String(u.id) !== String(userId));
+  const updated = [newUser, ...users];
+  saveStoredUsers(updated);
+
   apiCriarUtilizador({
+    id: userId,
     nome: user.nome,
-    email: user.email,
-    senha: user.senha,
+    email: cleanEmail,
+    senha: user.senha || 'admin',
     cargo: user.cargo,
     nivel: user.nivel,
     ambito: user.ambitoTipo,
     direcaoId: user.direcaoId,
+    direcaoNome: user.direcaoNome,
+    areaSetorial: user.areaSetorial,
+    instituicoesIds: user.instituicoesIds,
     instituicaoId: user.instituicoesIds?.[0],
-    permissoes: user.permissoes
-  }).catch(e => console.warn('Erro ao registar utilizador no MySQL (/auth/criar.php):', e));
+    permissoes: user.permissoes,
+    modulosAutorizados: user.modulosAutorizados,
+    status: newUser.status
+  }).catch(e => console.warn('Erro ao registar utilizador no Firestore:', e));
 
-  const users = getStoredUsers();
-  const newUser: UserAccountItem = {
-    ...user,
-    status: user.status === 'Pendente' ? 'Ativa' : (user.status || 'Ativa'),
-    ultimoAcesso: user.ultimoAcesso || 'Conta ativa e operacional',
-    id: Date.now()
-  };
-  const updated = [newUser, ...users];
-  saveStoredUsers(updated);
   return newUser;
 };
 
-export const updateStoredUser = (id: number, updates: Partial<UserAccountItem>): void => {
+export const updateStoredUser = (id: number | string, updates: Partial<UserAccountItem>): void => {
+  const strId = String(id);
   const users = getStoredUsers();
-  const found = users.find(u => u.id === id);
-  const updated = users.map(u => u.id === id ? { ...u, ...updates } : u);
+  const found = users.find(u => String(u.id) === strId || (updates.email && u.email.toLowerCase().trim() === updates.email.toLowerCase().trim()));
+  const updated = users.map(u => (String(u.id) === strId || (found && u.email.toLowerCase().trim() === found.email.toLowerCase().trim())) ? { ...u, ...updates } : u);
   saveStoredUsers(updated);
 
-  if (found) {
+  const target = updated.find(u => String(u.id) === strId || (found && u.email.toLowerCase().trim() === found.email.toLowerCase().trim())) || updates;
+  if (target) {
     apiEditarUtilizador({
-      id: found.id,
-      email: found.email,
-      nome: updates.nome,
-      cargo: updates.cargo,
-      nivel: updates.nivel,
-      senha: updates.senha,
-      status: updates.status
-    }).catch(e => console.warn('Erro ao editar utilizador no MySQL:', e));
+      id: target.id || id,
+      email: target.email,
+      nome: target.nome,
+      cargo: target.cargo,
+      nivel: target.nivel,
+      senha: target.senha,
+      status: target.status,
+      ambitoTipo: target.ambitoTipo,
+      direcaoId: target.direcaoId,
+      direcaoNome: target.direcaoNome,
+      areaSetorial: target.areaSetorial,
+      instituicoesIds: target.instituicoesIds,
+      permissoes: target.permissoes,
+      modulosAutorizados: target.modulosAutorizados
+    }).catch(e => console.warn('Erro ao editar utilizador no Firestore:', e));
   }
 };
 
-export const deleteStoredUser = (id: number): void => {
+export const deleteStoredUser = (id: number | string, email?: string): void => {
+  const strId = String(id);
+  const cleanEmail = (email || '').toLowerCase().trim();
   const users = getStoredUsers();
-  const found = users.find(u => u.id === id);
-  const updated = users.filter(u => u.id !== id);
+  const found = users.find(u => String(u.id) === strId || (cleanEmail && u.email.toLowerCase().trim() === cleanEmail));
+  const targetEmail = cleanEmail || found?.email || '';
+
+  const updated = users.filter(u => String(u.id) !== strId && (!targetEmail || u.email.toLowerCase().trim() !== targetEmail.toLowerCase().trim()));
   saveStoredUsers(updated);
 
-  if (found) {
-    apiEliminarUtilizador(found.id || found.email).catch(e => console.warn('Erro ao eliminar utilizador no MySQL:', e));
+  if (targetEmail) {
+    apiEliminarUtilizador(targetEmail).catch(e => console.warn('Erro ao eliminar utilizador no Firestore por email:', e));
+  }
+  if (id) {
+    apiEliminarUtilizador(id).catch(e => console.warn('Erro ao eliminar utilizador no Firestore por id:', e));
   }
 };
 
@@ -4907,60 +4958,94 @@ export const inicializarSincronizacaoEmTempoReal = () => {
 
     // 3. Rede de Instituições Municipais (Escolas, Hospitais, Mercados, Cantinas)
     fsSubscreverInstituicoes((remoteInsts) => {
-      if (Array.isArray(remoteInsts) && remoteInsts.length > 0) {
+      if (Array.isArray(remoteInsts)) {
+        if (remoteInsts.length === 0) {
+          // Se a base remota estiver vazia pela primeira vez, inicializa com as instituições base
+          INSTITUICOES_INICIAIS.forEach(inst => {
+            apiCriarInstituicao(inst).catch(() => {});
+          });
+          return;
+        }
+
         localStorage.setItem(LOCALSTORAGE_KEY_INSTITUICOES, JSON.stringify(remoteInsts));
         window.dispatchEvent(new Event('municipal_instituicoes_changed'));
 
-        // Atualizar catálogo de escolas
-        const escolas = remoteInsts.filter((i: any) => i.categoria === 'escola');
-        if (escolas.length > 0) {
-          localStorage.setItem(LOCALSTORAGE_KEY_SCHOOLS, JSON.stringify(escolas));
+        // Atualizar catálogo de escolas com mapeamento fiel de tipos
+        const escolasRaw = remoteInsts.filter((i: any) => i.categoria === 'escola');
+        if (escolasRaw.length > 0) {
+          const escolasMapped: Escola[] = escolasRaw.map((inst: any) => ({
+            id: inst.id,
+            nome: inst.nome,
+            tipo_gestao: (inst.tipo_gestao as any) || 'publica',
+            nivel_ensino: inst.nivel_ensino_ou_especialidade || inst.nivel_ensino || 'Ensino Geral',
+            distrito: inst.localizacao?.distrito || inst.distrito || 'Sede',
+            bairro: inst.localizacao?.bairro || inst.bairro || 'Vila Sede',
+            rua: inst.localizacao?.rua || inst.rua || '',
+            localizacao: inst.localizacao || {
+              distrito: inst.distrito || 'Sede',
+              bairro: inst.bairro || 'Vila Sede',
+              rua: inst.rua || ''
+            },
+            coordenadores: inst.coordenadores || [],
+            contactos: inst.contactos || {
+              telefone: inst.telefone || '+244 923 000 000',
+              email: inst.email || `${inst.nome.toLowerCase().replace(/[^a-z0-9]/g, '')}@edu.cacuaco.gov.ao`,
+              horario_atendimento: inst.horario_atendimento || '07:30 - 17:30 (Segunda a Sexta)'
+            },
+            cursos: inst.cursos_ou_servicos || inst.cursos || [],
+            infraestruturas: inst.infraestruturas || [],
+            estatisticas: {
+              alunos_qtd: inst.estatisticas?.utentes_alunos_qtd ?? inst.estatisticas?.alunos_qtd ?? 0,
+              funcionarios_qtd: inst.estatisticas?.funcionarios_qtd ?? inst.estatisticas?.professores_qtd ?? 0,
+              salas_qtd: inst.estatisticas?.salas_ou_leitos_qtd ?? inst.estatisticas?.salas_qtd ?? 0
+            },
+            foto_url: inst.foto_url || '',
+            imagens: (inst.imagens && inst.imagens.length > 0) ? inst.imagens : (inst.foto_url ? [inst.foto_url] : []),
+            status: inst.status_operacional || inst.status || 'Ativa'
+          }));
+          localStorage.setItem(LOCALSTORAGE_KEY_SCHOOLS, JSON.stringify(escolasMapped));
           window.dispatchEvent(new Event('municipal_schools_changed'));
         }
 
         // Atualizar catálogo de unidades de saúde / hospitais
         const healthInsts = remoteInsts.filter((i: any) => i.categoria === 'hospital' || i.categoria === 'centro_saude' || i.categoria === 'posto_saude');
         if (healthInsts.length > 0) {
-          const curHealth = getStoredHealthFacilities();
-          const curMap = new Map(curHealth.map(h => [h.id, h]));
-          healthInsts.forEach(inst => {
-            curMap.set(inst.id, {
-              id: inst.id,
-              name: inst.nome,
-              type: (inst.tipo_gestao as any) || 'publica',
-              category: inst.nivel_ensino_ou_especialidade || (inst.categoria === 'hospital' ? 'Hospital Geral' : 'Centro de Saúde'),
-              rating: 5.0,
-              statusText: inst.status_operacional === 'Ativa' ? 'Aberto e Operacional' : 'Em Manutenção',
-              location: {
-                district: inst.localizacao?.distrito || inst.distrito || 'Sede',
-                neighborhood: inst.localizacao?.bairro || inst.bairro || 'Vila Sede',
-                street: inst.localizacao?.rua || inst.rua || 'Avenida Principal'
-              },
-              doctors: [
-                { role: 'Direção Clínica', count: 1 },
-                { role: 'Médicos de Clínica Geral', count: Math.max(2, Math.round((inst.estatisticas?.utentes_alunos_qtd || 20) / 10)) },
-                { role: 'Enfermeiros de Turno', count: Math.max(4, Math.round((inst.estatisticas?.utentes_alunos_qtd || 20) / 4)) }
-              ],
-              services: inst.cursos_ou_servicos && inst.cursos_ou_servicos.length > 0 ? inst.cursos_ou_servicos : ['Consultas Gerais', 'Enfermagem', 'Triagem'],
-              infrastructures: inst.infraestruturas && inst.infraestruturas.length > 0 ? inst.infraestruturas : ['Gabinete de Consulta', 'Sala de Observação'],
-              statistics: {
-                bedsCount: inst.estatisticas?.salas_ou_leitos_qtd || 20,
-                dailyConsultations: Math.max(30, (inst.estatisticas?.utentes_alunos_qtd || 20) * 3),
-                doctorsCount: Math.max(3, Math.round((inst.estatisticas?.utentes_alunos_qtd || 20) / 8)),
-                nursesCount: Math.max(6, Math.round((inst.estatisticas?.utentes_alunos_qtd || 20) / 3))
-              },
-              contacts: {
-                phone: inst.contactos?.telefone || inst.telefone || '+244 923 000 000',
-                email: inst.contactos?.email || inst.email || 'saude.unidade@cacuaco.gov.ao',
-                hours: inst.contactos?.horario_atendimento || inst.horario_atendimento || 'Segunda a Sábado 08:00 - 18:00'
-              },
-              directorNome: inst.responsavel_nome || inst.coordenadores?.[0]?.nome,
-              directorCargo: inst.responsavel_cargo || inst.coordenadores?.[0]?.cargo || 'Diretor Clínico',
-              foto_url: inst.foto_url,
-              imagens: inst.imagens || (inst.foto_url ? [inst.foto_url] : [])
-            });
-          });
-          localStorage.setItem(LOCALSTORAGE_KEY_HEALTH_FACILITIES, JSON.stringify(Array.from(curMap.values())));
+          const healthMapped: HealthFacility[] = healthInsts.map((inst: any) => ({
+            id: inst.id,
+            name: inst.nome,
+            type: (inst.tipo_gestao as any) || 'publica',
+            category: inst.nivel_ensino_ou_especialidade || (inst.categoria === 'hospital' ? 'Hospital Geral' : 'Centro de Saúde'),
+            rating: 5.0,
+            statusText: inst.status_operacional === 'Ativa' ? 'Aberto e Operacional' : 'Em Manutenção',
+            location: {
+              district: inst.localizacao?.distrito || inst.distrito || 'Sede',
+              neighborhood: inst.localizacao?.bairro || inst.bairro || 'Vila Sede',
+              street: inst.localizacao?.rua || inst.rua || 'Avenida Principal'
+            },
+            doctors: [
+              { role: 'Direção Clínica', count: 1 },
+              { role: 'Médicos de Clínica Geral', count: Math.max(2, Math.round((inst.estatisticas?.utentes_alunos_qtd || 20) / 10)) },
+              { role: 'Enfermeiros de Turno', count: Math.max(4, Math.round((inst.estatisticas?.utentes_alunos_qtd || 20) / 4)) }
+            ],
+            services: inst.cursos_ou_servicos && inst.cursos_ou_servicos.length > 0 ? inst.cursos_ou_servicos : ['Consultas Gerais', 'Enfermagem', 'Triagem'],
+            infrastructures: inst.infraestruturas && inst.infraestruturas.length > 0 ? inst.infraestruturas : ['Gabinete de Consulta', 'Sala de Observação'],
+            statistics: {
+              bedsCount: inst.estatisticas?.salas_ou_leitos_qtd || 20,
+              dailyConsultations: Math.max(30, (inst.estatisticas?.utentes_alunos_qtd || 20) * 3),
+              doctorsCount: Math.max(3, Math.round((inst.estatisticas?.utentes_alunos_qtd || 20) / 8)),
+              nursesCount: Math.max(6, Math.round((inst.estatisticas?.utentes_alunos_qtd || 20) / 3))
+            },
+            contacts: {
+              phone: inst.contactos?.telefone || inst.telefone || '+244 923 000 000',
+              email: inst.contactos?.email || inst.email || 'saude.unidade@cacuaco.gov.ao',
+              hours: inst.contactos?.horario_atendimento || inst.horario_atendimento || 'Segunda a Sábado 08:00 - 18:00'
+            },
+            directorNome: inst.responsavel_nome || inst.coordenadores?.[0]?.nome,
+            directorCargo: inst.responsavel_cargo || inst.coordenadores?.[0]?.cargo || 'Diretor Clínico',
+            foto_url: inst.foto_url,
+            imagens: inst.imagens || (inst.foto_url ? [inst.foto_url] : [])
+          }));
+          localStorage.setItem(LOCALSTORAGE_KEY_HEALTH_FACILITIES, JSON.stringify(healthMapped));
           window.dispatchEvent(new Event('municipal_health_changed'));
         }
       }
@@ -4989,38 +5074,49 @@ export const inicializarSincronizacaoEmTempoReal = () => {
       }
     });
 
-    // 5. Utilizadores e Contas Administrativas (Mesclar com padrão para que nenhuma conta se perca)
+    // 5. Utilizadores e Contas Administrativas (O Firestore é a fonte de autoridade estrita)
     fsSubscreverUtilizadores((remoteUsers) => {
-      if (Array.isArray(remoteUsers) && remoteUsers.length > 0) {
-        const curUsers = getStoredUsers();
-        const userMap = new Map<string, UserAccountItem>();
-        INITIAL_USERS.forEach(u => userMap.set(u.email.toLowerCase().trim(), u));
-        curUsers.forEach(u => userMap.set(u.email.toLowerCase().trim(), u));
-
-        remoteUsers.forEach((u, idx) => {
-          const emailKey = (u.email || '').toLowerCase().trim();
-          const existing = userMap.get(emailKey);
-          userMap.set(emailKey, {
-            id: typeof u.id === 'number' ? u.id : (parseInt(String(u.id)) || existing?.id || (idx + 100)),
-            nome: u.nome || existing?.nome || 'Utilizador',
-            email: u.email || existing?.email || '',
-            senha: u.senha || existing?.senha || 'admin',
-            cargo: u.cargo || existing?.cargo || 'Funcionário Municipal',
-            nivel: (u.nivel || existing?.nivel || 'atendimento') as any,
-            ambitoTipo: (u.ambitoTipo || existing?.ambitoTipo || 'municipio') as any,
-            direcaoId: u.direcaoId || existing?.direcaoId,
-            direcaoNome: u.direcaoNome || existing?.direcaoNome,
-            areaSetorial: u.areaSetorial || existing?.areaSetorial,
-            instituicoesIds: u.instituicoesIds || existing?.instituicoesIds,
-            instituicaoDesignada: u.instituicaoDesignada || existing?.instituicaoDesignada,
-            permissoes: (u.permissoes || existing?.permissoes || ['visualizar']) as any,
-            modulosAutorizados: (u.modulosAutorizados || existing?.modulosAutorizados || ['todas']) as any,
-            status: (u.status || existing?.status || 'Ativa') as any,
-            ultimoAcesso: u.ultimoAcesso || existing?.ultimoAcesso || 'Ativo agora'
+      if (Array.isArray(remoteUsers)) {
+        if (remoteUsers.length === 0) {
+          // Inicializar contas padrão no Firestore se o catálogo remoto estiver vazio
+          INITIAL_USERS.forEach(u => {
+            apiCriarUtilizador(u).catch(() => {});
           });
-        });
+          return;
+        }
 
-        const formatted = Array.from(userMap.values());
+        const formatted: UserAccountItem[] = remoteUsers.map((u, idx) => ({
+          id: u.id || (idx + 1),
+          nome: u.nome || 'Utilizador',
+          email: (u.email || '').toLowerCase().trim(),
+          senha: u.senha || 'admin',
+          cargo: u.cargo || 'Funcionário Municipal',
+          nivel: (u.nivel || 'atendimento') as any,
+          ambitoTipo: (u.ambitoTipo || 'municipio') as any,
+          direcaoId: u.direcaoId,
+          direcaoNome: u.direcaoNome,
+          areaSetorial: u.areaSetorial,
+          instituicoesIds: u.instituicoesIds,
+          instituicaoDesignada: u.instituicaoDesignada,
+          permissoes: (u.permissoes || ['visualizar']) as any,
+          modulosAutorizados: (u.modulosAutorizados || ['todas']) as any,
+          status: (u.status || 'Ativa') as any,
+          ultimoAcesso: u.ultimoAcesso || 'Ativo agora'
+        }));
+
+        // Garantir a presença do Administrador Geral e Adjunto se ainda não persistidos
+        const hasAdminGeral = formatted.some(u => u.nivel === 'admin_geral' || u.email === 'admin.geral@cacuaco.gov.ao');
+        const hasAdminAdjunto = formatted.some(u => u.nivel === 'admin_auxiliar' || u.email === 'admin.adjunto@cacuaco.gov.ao');
+
+        if (!hasAdminGeral) {
+          apiCriarUtilizador(INITIAL_USERS[0]).catch(() => {});
+          formatted.unshift(INITIAL_USERS[0]);
+        }
+        if (!hasAdminAdjunto) {
+          apiCriarUtilizador(INITIAL_USERS[1]).catch(() => {});
+          formatted.push(INITIAL_USERS[1]);
+        }
+
         localStorage.setItem(LOCALSTORAGE_KEY_USERS, JSON.stringify(formatted));
         window.dispatchEvent(new Event('municipal_users_changed'));
       }
@@ -5033,12 +5129,6 @@ export const inicializarSincronizacaoEmTempoReal = () => {
         window.dispatchEvent(new Event('municipal_cadastramentos_changed'));
       }
     });
-
-    // Executar sincronização inicial leve em background
-    sincronizarInstituicoesComFirestore().catch(() => {});
-    sincronizarUtilizadoresComFirestore().catch(() => {});
-    sincronizarProtocolosComFirestore().catch(() => {});
-    sincronizarComunicadosComFirestore().catch(() => {});
   } catch (err) {
     console.warn('Aviso na inicialização dos listeners do Firestore:', err);
   }

@@ -4,19 +4,26 @@
  */
 
 import { HashRouter as Router, Routes, Route, useNavigate, useLocation, Navigate } from 'react-router-dom';
-import { Component, ErrorInfo, ReactNode, useState, useEffect } from 'react';
+import { Component, ErrorInfo, ReactNode, useState, useEffect, lazy, Suspense } from 'react';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { SearchBar } from './components/SearchBar';
 import { Home } from './pages/Home';
-import { Administration } from './pages/Administration';
-import { Contactos } from './pages/Contactos';
-import { Sobre } from './pages/Sobre';
-import { CmpcPage } from './pages/CmpcPage';
-import { AdminPage } from './pages/admin/AdminPage';
-import { Diagnostico } from './pages/Diagnostico';
 import { limparBase64LegadoLocalStorage } from './utils/imageOptimizer';
 import { apiLimparLocalStorageLegado } from './services/apiConfig';
+
+const Administration = lazy(() => import('./pages/Administration').then(m => ({ default: m.Administration })));
+const Contactos = lazy(() => import('./pages/Contactos').then(m => ({ default: m.Contactos })));
+const Sobre = lazy(() => import('./pages/Sobre').then(m => ({ default: m.Sobre })));
+const AdminPage = lazy(() => import('./pages/admin/AdminPage').then(m => ({ default: m.AdminPage })));
+const Diagnostico = lazy(() => import('./pages/Diagnostico').then(m => ({ default: m.Diagnostico })));
+
+const PageLoader = () => (
+  <div className="min-h-[40vh] flex flex-col items-center justify-center p-8 space-y-3">
+    <div className="w-8 h-8 border-3 border-[#1054A3] border-t-transparent rounded-full animate-spin"></div>
+    <span className="text-xs text-slate-500 font-medium tracking-wide">A carregar dados municipais...</span>
+  </div>
+);
 
 interface ErrorBoundaryProps {
   children?: ReactNode;
@@ -101,13 +108,17 @@ function AppContent() {
   // Se a rota for /admin ou /admin/*, renderiza diretamente o painel administrativo sem Navbar/Footer do site público.
   const isAdminRoute = location.pathname === '/admin' || location.pathname.startsWith('/admin/');
   if (isAdminRoute) {
-    return <AdminPage />;
+    return (
+      <Suspense fallback={<PageLoader />}>
+        <AdminPage />
+      </Suspense>
+    );
   }
 
   return (
     <div 
-      className="min-h-screen text-[#212529] flex flex-col justify-between font-sans selection:bg-[#1054A3]/10 selection:text-[#1054A3] relative bg-cover bg-center bg-no-repeat bg-fixed"
-      style={{ backgroundImage: "url('./IMG-20260703-WA0032.jpg')" }}
+      className="min-h-screen text-[#212529] flex flex-col justify-between font-sans selection:bg-[#1054A3]/10 selection:text-[#1054A3] relative bg-cover bg-center bg-no-repeat"
+      style={{ backgroundImage: "url('/IMG-20260703-WA0032.webp')" }}
     >
       {/* Semi-transparent overlay for maximum contrast and readability */}
       <div className="absolute inset-0 bg-[#F8FAFC]/94 pointer-events-none z-0"></div>
@@ -118,17 +129,19 @@ function AppContent() {
 
         {/* Main content body frame */}
         <main className="flex-grow">
-          <Routes>
-            <Route path="/" element={<Home />} />
-            <Route path="/sobre" element={<Sobre />} />
-            <Route path="/administracao" element={<Administration />} />
-            <Route path="/contactos" element={<Contactos />} />
-            <Route path="/diagnostico" element={<Diagnostico />} />
-            <Route path="/cmpc" element={<Navigate to="/contactos?tab=cmpc" replace />} />
-            <Route path="/servicos/*" element={<Navigate to="/" replace />} />
-            {/* Catch-all route to redirect back to home */}
-            <Route path="*" element={<Home />} />
-          </Routes>
+          <Suspense fallback={<PageLoader />}>
+            <Routes>
+              <Route path="/" element={<Home />} />
+              <Route path="/sobre" element={<Sobre />} />
+              <Route path="/administracao" element={<Administration />} />
+              <Route path="/contactos" element={<Contactos />} />
+              <Route path="/diagnostico" element={<Diagnostico />} />
+              <Route path="/cmpc" element={<Navigate to="/contactos?tab=cmpc" replace />} />
+              <Route path="/servicos/*" element={<Navigate to="/" replace />} />
+              {/* Catch-all route to redirect back to home */}
+              <Route path="*" element={<Home />} />
+            </Routes>
+          </Suspense>
         </main>
 
         {/* Global institutional footer */}

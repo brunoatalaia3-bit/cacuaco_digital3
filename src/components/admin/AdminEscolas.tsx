@@ -12,6 +12,7 @@ import {
   getDefaultCategoryPhotos
 } from '../../data/municipalStore';
 import { getDefaultDirectorPhoto } from '../../data/direcoesEntidadesData';
+import { apiCriarInstituicao, apiEditarInstituicao, apiEliminarInstituicao } from '../../services/apiConfig';
 
 interface AdminEscolasProps {
   onShowFeedback: (msg: string) => void;
@@ -249,6 +250,40 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
     }
 
     saveSchoolsList(updatedList);
+
+    // Persistência direta e imediata no Firestore para sincronização multi-dispositivo
+    const schoolInst = {
+      id: schoolObject.id,
+      categoria: 'escola',
+      nome: schoolObject.nome,
+      tipo_gestao: schoolObject.tipo_gestao || 'publica',
+      nivel_ensino_ou_especialidade: schoolObject.nivel_ensino || 'Ensino Geral',
+      area_setorial: 'Educação',
+      localizacao: schoolObject.localizacao,
+      distrito: schoolObject.localizacao.distrito,
+      bairro: schoolObject.localizacao.bairro,
+      rua: schoolObject.localizacao.rua,
+      foto_url: schoolObject.foto_url,
+      imagens: schoolObject.imagens,
+      status_operacional: schoolObject.status || 'Ativa',
+      approval_status: 'Publicado',
+      coordenadores: schoolObject.coordenadores,
+      contactos: schoolObject.contactos,
+      cursos_ou_servicos: schoolObject.cursos,
+      infraestruturas: schoolObject.infraestruturas,
+      estatisticas: {
+        utentes_alunos_qtd: schoolObject.estatisticas?.alunos_qtd || 0,
+        funcionarios_qtd: schoolObject.estatisticas?.funcionarios_qtd || 0,
+        salas_ou_leitos_qtd: schoolObject.estatisticas?.salas_qtd || 0
+      }
+    };
+
+    if (editingSchoolId) {
+      apiEditarInstituicao(schoolInst).catch(err => console.warn('Erro ao atualizar escola no Firestore:', err));
+    } else {
+      apiCriarInstituicao(schoolInst).catch(err => console.warn('Erro ao criar escola no Firestore:', err));
+    }
+
     setShowModal(false);
   };
 
@@ -262,6 +297,7 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
     if (window.confirm(`Tem a certeza que deseja eliminar a ficha da escola "${nomeEscola}"?`)) {
       const updated = escolas.filter(s => s.id !== id);
       saveSchoolsList(updated);
+      apiEliminarInstituicao(id).catch(err => console.warn('Erro ao eliminar escola no Firestore:', err));
       onShowFeedback(`Escola "${nomeEscola}" removida da rede escolar.`);
     }
   };

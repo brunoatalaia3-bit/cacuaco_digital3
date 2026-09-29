@@ -30,6 +30,7 @@ import {
   fsSalvarUtilizador,
   fsEliminarUtilizador,
   fsSubscreverUtilizadores,
+  fsObterUtilizadorPorEmail,
   fsListarEventos,
   fsSalvarEvento,
   fsEliminarEvento,
@@ -89,18 +90,25 @@ export async function fetchPhpApi<T>(_endpoint: string, _options: RequestInit = 
  */
 export async function apiLoginAdmin(email: string, senha: string): Promise<{ token?: string; user?: any; sucesso: boolean }> {
   try {
-    const users = await fsListarUtilizadores();
     const cleanEmail = email.trim().toLowerCase();
     const cleanSenha = senha.trim();
 
-    const user = users.find(u => u.email.toLowerCase() === cleanEmail);
+    // 1. Consulta direta O(1) pelo documento canónico do utilizador
+    let user: any = await fsObterUtilizadorPorEmail(cleanEmail);
+
+    // 2. Fallback: procurar em todos os utilizadores remotos
+    if (!user) {
+      const users = await fsListarUtilizadores();
+      user = users.find(u => (u.email || '').toLowerCase().trim() === cleanEmail);
+    }
+
     if (user) {
       if ((user.senha || 'admin').trim() === cleanSenha) {
         return {
           sucesso: true,
-          token: 'token_firestore_' + user.id,
+          token: 'token_firestore_' + (user.id || cleanEmail),
           user: {
-            id: user.id,
+            id: user.id || cleanEmail,
             nome: user.nome,
             email: user.email,
             cargo: user.cargo,
@@ -110,6 +118,8 @@ export async function apiLoginAdmin(email: string, senha: string): Promise<{ tok
             direcaoId: user.direcaoId,
             direcaoNome: user.direcaoNome,
             areaSetorial: user.areaSetorial,
+            instituicoesIds: user.instituicoesIds,
+            instituicaoDesignada: user.instituicaoDesignada,
             permissoes: user.permissoes || ['visualizar'],
             modulosAutorizados: user.modulosAutorizados || ['todas'],
             status: user.status

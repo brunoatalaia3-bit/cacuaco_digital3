@@ -66,7 +66,7 @@ export const Home: React.FC = () => {
 
   const loadData = () => {
     setAlerts(getStoredAlerts(false));
-    loadNoticiasDiretoDaApi();
+    setNews(getStoredNews(false));
     setStatistics(getDynamicStatistics());
   };
 
@@ -76,8 +76,9 @@ export const Home: React.FC = () => {
 
   useEffect(() => {
     loadData();
+    loadNoticiasDiretoDaApi();
     syncStatisticsFromApi();
-    window.addEventListener('municipal_news_changed', loadNoticiasDiretoDaApi);
+    window.addEventListener('municipal_news_changed', loadData);
     window.addEventListener('municipal_alerts_changed', loadData);
     window.addEventListener('municipal_data_changed', loadData);
     window.addEventListener('municipal_statistics_changed', refreshStatistics);
@@ -86,7 +87,7 @@ export const Home: React.FC = () => {
     window.addEventListener('municipal_direcoes_entidades_changed', refreshStatistics);
     window.addEventListener('municipal_protocolos_changed', refreshStatistics);
     return () => {
-      window.removeEventListener('municipal_news_changed', loadNoticiasDiretoDaApi);
+      window.removeEventListener('municipal_news_changed', loadData);
       window.removeEventListener('municipal_alerts_changed', loadData);
       window.removeEventListener('municipal_data_changed', loadData);
       window.removeEventListener('municipal_statistics_changed', refreshStatistics);

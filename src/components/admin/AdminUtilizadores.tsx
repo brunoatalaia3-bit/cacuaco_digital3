@@ -11,9 +11,10 @@ import {
   saveStoredUsers,
   createStoredUser, 
   updateStoredUser, 
-  deleteStoredUser 
+  deleteStoredUser,
+  INITIAL_USERS 
 } from '../../data/municipalStore';
-import { apiCriarUtilizador, apiListarUtilizadores } from '../../services/apiConfig';
+import { apiCriarUtilizador, apiListarUtilizadores, apiEliminarUtilizador } from '../../services/apiConfig';
 import { 
   LISTA_DIRECOES_MUNICIPAIS, 
   LISTA_PERMISSOES_BASICAS, 
@@ -149,24 +150,36 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
     try {
       const res = await apiListarUtilizadores();
       if (Array.isArray(res) && res.length > 0) {
-        const mapped: UserAccountItem[] = res.map((u: any) => ({
-          id: Number(u.id) || Date.now(),
-          nome: u.nome || u.name,
+        const mapped: UserAccountItem[] = res.map((u: any, idx: number) => ({
+          id: u.id || (idx + 1),
+          nome: u.nome || u.name || 'Utilizador',
           email: u.email,
           cargo: u.cargo || 'Funcionário Municipal',
           nivel: (u.nivel_acesso || u.nivel || 'operador') as any,
           ambitoTipo: (u.ambito_tipo || u.ambitoTipo || 'municipio') as any,
           direcaoId: u.direcao_id || u.direcaoId,
+          direcaoNome: u.direcaoNome,
+          areaSetorial: u.areaSetorial,
           instituicoesIds: u.instituicoes_ids || u.instituicoesIds,
+          instituicaoDesignada: u.instituicaoDesignada,
           permissoes: Array.isArray(u.permissoes) ? u.permissoes : ['visualizar'],
+          modulosAutorizados: u.modulosAutorizados || ['todas'],
           status: (u.status || 'Ativa') as any,
-          ultimoAcesso: u.ultimo_acesso || u.ultimoAcesso || 'Ativo no MySQL'
+          ultimoAcesso: u.ultimo_acesso || u.ultimoAcesso || 'Ativo agora'
         }));
+
+        // Garantir que as contas de liderança executiva (Administrador Geral e Adjunto) apareçam sempre
+        const hasAdminGeral = mapped.some(u => u.nivel === 'admin_geral' || (u.email && u.email.toLowerCase().includes('admin.geral')));
+        const hasAdminAdjunto = mapped.some(u => u.nivel === 'admin_auxiliar' || (u.email && u.email.toLowerCase().includes('admin.adjunto')));
+
+        if (!hasAdminGeral) mapped.unshift(INITIAL_USERS[0]);
+        if (!hasAdminAdjunto) mapped.push(INITIAL_USERS[1]);
+
         setUtilizadores(mapped);
         return;
       }
     } catch (err) {
-      console.warn('Falha ao listar utilizadores na API PHP:', err);
+      console.warn('Falha ao listar utilizadores na base remota:', err);
     }
     setUtilizadores(getStoredUsers());
   };
@@ -190,13 +203,13 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
   // Modais
   const [showNovoModal, setShowNovoModal] = useState(false);
   const [editingUser, setEditingUser] = useState<UserAccountItem | null>(null);
-  const [showSenhaModal, setShowSenhaModal] = useState<number | null>(null);
+  const [showSenhaModal, setShowSenhaModal] = useState<number | string | null>(null);
   const [novaSenhaInput, setNovaSenhaInput] = useState('');
   const [customInstInput, setCustomInstInput] = useState('');
 
   // Modal de Confirmação Segura de Eliminação de Conta
   const [userToDelete, setUserToDelete] = useState<{
-    id: number;
+    id: number | string;
     nome: string;
     email: string;
     cargo: string;
@@ -240,11 +253,11 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
   // =========================================================================
 
   // Obter titular atual de uma Direção Municipal (Gestor de Direção / Nível 3)
-  const getGestorDirecaoTitular = (dirId: string, excludeUserId?: number): UserAccountItem | undefined => {
+  const getGestorDirecaoTitular = (dirId: string, excludeUserId?: number | string): UserAccountItem | undefined => {
     if (!dirId) return undefined;
     const cleanDir = dirId.trim().toLowerCase();
     return utilizadores.find(u => {
-      if (excludeUserId !== undefined && u.id === excludeUserId) return false;
+      if (excludeUserId !== undefined && String(u.id) === String(excludeUserId)) return false;
       const isGestorDir = u.nivel === 'gestor_direcao' || u.nivel === 'gestor_institucional';
       if (!isGestorDir) return false;
       const uDir = (u.direcaoId || u.areaSetorial || '').trim().toLowerCase();
@@ -253,11 +266,11 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
   };
 
   // Obter titular atual de uma Instituição / Escola (Gestor de Instituição / Nível 4)
-  const getGestorInstituicaoTitular = (instIdOrName: string, excludeUserId?: number): UserAccountItem | undefined => {
+  const getGestorInstituicaoTitular = (instIdOrName: string, excludeUserId?: number | string): UserAccountItem | undefined => {
     if (!instIdOrName) return undefined;
     const cleanTarget = instIdOrName.trim().toLowerCase();
     return utilizadores.find(u => {
-      if (excludeUserId !== undefined && u.id === excludeUserId) return false;
+      if (excludeUserId !== undefined && String(u.id) === String(excludeUserId)) return false;
       if ((u.nivel as string) === 'gestor_instituicao') return false;
       const ids = u.instituicoesIds || (u.instituicaoDesignada ? [u.instituicaoDesignada] : []);
       return ids.some(id => id.trim().toLowerCase() === cleanTarget);
@@ -265,7 +278,7 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
   };
 
   // Obter primeira Direção que esteja vaga (sem Gestor de Direção)
-  const getPrimeiraDirecaoLivre = (excludeUserId?: number): string => {
+  const getPrimeiraDirecaoLivre = (excludeUserId?: number | string): string => {
     const livre = LISTA_DIRECOES_MUNICIPAIS.find(d => !getGestorDirecaoTitular(d.id, excludeUserId));
     return livre ? livre.id : LISTA_DIRECOES_MUNICIPAIS[0].id;
   };
@@ -396,23 +409,6 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
       return;
     }
 
-    // Criação no MySQL via API PHP
-    apiCriarUtilizador({
-      nome: formData.nome.trim(),
-      email: formData.email.trim().toLowerCase(),
-      senha: formData.senha,
-      cargo: formData.cargo.trim(),
-      nivel: formData.nivel,
-      ambito: formData.ambitoTipo,
-      direcaoId: (formData.ambitoTipo === 'direcao' || formData.ambitoTipo === 'instituicao') ? formData.direcaoId : undefined,
-      instituicaoId: formData.ambitoTipo === 'instituicao' && formData.instituicoesIds?.length > 0 ? formData.instituicoesIds[0] : undefined,
-      permissoes: formData.nivel === 'visualizador' ? ['visualizar'] : formData.permissoes
-    }).then(() => {
-      loadUtilizadores();
-    }).catch(err => {
-      console.warn('Erro ao sincronizar com /auth/criar.php:', err);
-    });
-
     createStoredUser({
       nome: formData.nome.trim(),
       email: formData.email.trim().toLowerCase(),
@@ -427,6 +423,7 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
       ultimoAcesso: 'Conta ativa e operacional'
     });
 
+    loadUtilizadores();
     setShowNovoModal(false);
     onShowFeedback(`Utilizador "${formData.nome}" registado na base de dados com sucesso!`);
   };
@@ -487,14 +484,14 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
   };
 
   // Aprovar Conta Pendente
-  const handleAprovarConta = (id: number, nome: string) => {
+  const handleAprovarConta = (id: number | string, nome: string) => {
     updateStoredUser(id, { status: 'Ativa', ultimoAcesso: 'Aprovada hoje' });
     onShowFeedback(`Conta de "${nome}" foi APROVADA e ativada.`);
   };
 
   // Alternar Bloqueio / Ativação
-  const handleToggleStatus = (id: number, currentStatus: UserAccountStatus) => {
-    const targetUser = utilizadores.find(u => u.id === id);
+  const handleToggleStatus = (id: number | string, currentStatus: UserAccountStatus) => {
+    const targetUser = utilizadores.find(u => String(u.id) === String(id));
     if (!targetUser) return;
 
     if (targetUser.nivel === 'admin_geral') {
@@ -575,15 +572,16 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
   const handleConfirmarEliminacao = () => {
     if (!userToDelete) return;
 
-    const { id, nome, nivel, direcaoId, areaSetorial } = userToDelete;
+    const { id, nome, email, nivel, direcaoId, areaSetorial } = userToDelete;
     const dirId = direcaoId || (areaSetorial ? areaSetorial.toLowerCase() : '');
     const dirNome = LISTA_DIRECOES_MUNICIPAIS.find(d => d.id === dirId)?.nome || areaSetorial || 'Direção';
 
-    // 1. Remover do armazenamento persistente
-    deleteStoredUser(id);
+    // 1. Remover do armazenamento persistente e Firestore
+    deleteStoredUser(id, email);
+    apiEliminarUtilizador(email || id).catch(e => console.warn('Erro ao eliminar no Firestore:', e));
 
     // 2. Atualizar estado local imediatamente
-    setUtilizadores(prev => prev.filter(u => u.id !== id));
+    setUtilizadores(prev => prev.filter(u => String(u.id) !== String(id) && (!email || u.email.toLowerCase().trim() !== email.toLowerCase().trim())));
 
     // 3. Fechar modal de confirmação
     setUserToDelete(null);

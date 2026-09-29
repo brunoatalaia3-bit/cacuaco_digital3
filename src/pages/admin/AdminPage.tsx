@@ -40,7 +40,7 @@ import { AdminComunicacoesSMS } from '../../components/admin/AdminComunicacoesSM
 import { AdminAtendenteBalcao } from '../../components/admin/AdminAtendenteBalcao';
 import { HealthExplorer } from '../../components/HealthExplorer';
 import { DIRECOES_MUNICIPAIS_DATA } from '../../data/direcoesData';
-import { getStoredNews, authenticateUser, UserAccountItem, getStoredUsers, getStoredProtocols, getStoredComunicadosInstitucionais } from '../../data/municipalStore';
+import { getStoredNews, authenticateUser, UserAccountItem, getStoredUsers, saveStoredUsers, getStoredProtocols, getStoredComunicadosInstitucionais } from '../../data/municipalStore';
 import { apiLoginAdmin, USE_PHP_BACKEND } from '../../services/apiConfig';
 import { matchesProtocolToDirecao } from '../../utils/rbac';
 
@@ -502,6 +502,34 @@ export const AdminPage: React.FC = () => {
         if (fsAuth.token) {
           localStorage.setItem('cacuaco_admin_token', fsAuth.token);
         }
+
+        // Sincronizar o utilizador autenticado no repositório de utilizadores local para acesso sem atrito
+        try {
+          const currentUsers = getStoredUsers();
+          const cleanEmailKey = (u.email || loginEmail).toLowerCase().trim();
+          const exists = currentUsers.find(cu => cu.email.toLowerCase().trim() === cleanEmailKey);
+          if (!exists) {
+            saveStoredUsers([...currentUsers, {
+              id: typeof u.id === 'number' ? u.id : Date.now(),
+              nome: sessionObj.nome,
+              email: sessionObj.email,
+              senha: loginSenha,
+              cargo: sessionObj.cargo,
+              nivel: sessionObj.nivel as any,
+              ambitoTipo: sessionObj.ambitoTipo as any,
+              direcaoId: sessionObj.direcaoId,
+              direcaoNome: sessionObj.direcaoNome,
+              areaSetorial: sessionObj.areaSetorial,
+              instituicoesIds: sessionObj.instituicoesIds,
+              instituicaoDesignada: sessionObj.instituicaoDesignada,
+              permissoes: sessionObj.permissoes as any,
+              modulosAutorizados: (u.modulosAutorizados || ['todas']) as any,
+              status: 'Ativa',
+              ultimoAcesso: 'Ativo agora'
+            }]);
+          }
+        } catch {}
+
         setIsAuthenticated(true);
         setActiveMainTab('dashboard');
         return;

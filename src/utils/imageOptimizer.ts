@@ -216,13 +216,13 @@ export function blobToDataUrl(blob: Blob): Promise<string> {
 }
 
 /**
- * Utilitário rápido para comprimir qualquer arquivo de imagem diretamente para DataURL WebP leve (20KB - 40KB)
+ * Utilitário rápido para comprimir qualquer arquivo de imagem diretamente para DataURL WebP ultra-leve (15KB - 30KB)
  */
 export async function comprimirArquivoParaDataUrl(
   file: File,
-  maxWidth = 1200,
-  maxHeight = 1200,
-  qualidade = 0.82
+  maxWidth = 800,
+  maxHeight = 600,
+  qualidade = 0.72
 ): Promise<{ dataUrl: string; largura: number; altura: number; tamanhoOtimizado: number; reducaoPercentual: number }> {
   const { blob, largura, altura } = await comprimirParaWebP(file, maxWidth, maxHeight, qualidade);
   const dataUrl = await blobToDataUrl(blob);
@@ -369,10 +369,24 @@ export async function uploadImagemOtimizada(
 export function limparBase64LegadoLocalStorage(): void {
   if (typeof window === 'undefined' || !window.localStorage) return;
   try {
+    const PROTECTED_KEYS = new Set([
+      'cacuaco_instituicoes_prod_v1',
+      'cacuaco_schools_prod_v1',
+      'cacuaco_news_prod_v1',
+      'cacuaco_news_prod_v2',
+      'cacuaco_municipal_users_prod_v1',
+      'cacuaco_citizen_protocols_prod_v1',
+      'cacuaco_health_facilities_prod_v1',
+      'cacuaco_comunicados_prod_v1',
+      'cacuaco_admin_hero_slides_v2',
+      'cacuaco_active_user_session',
+      'cacuaco_cadastramentos_comerciais_v1'
+    ]);
     const chavesParaRemover: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
       if (!key) continue;
+      if (PROTECTED_KEYS.has(key)) continue;
       const valor = localStorage.getItem(key);
       if (valor && valor.length > 50000 && valor.includes('data:image/')) {
         chavesParaRemover.push(key);
