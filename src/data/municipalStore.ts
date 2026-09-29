@@ -5099,32 +5099,39 @@ export const inicializarSincronizacaoEmTempoReal = () => {
     // 5. Utilizadores e Contas Administrativas (O Firestore é a fonte de autoridade estrita)
     fsSubscreverUtilizadores((remoteUsers) => {
       if (Array.isArray(remoteUsers)) {
-        if (remoteUsers.length === 0) {
-          // Inicializar contas padrão no Firestore se o catálogo remoto estiver vazio
-          INITIAL_USERS.forEach(u => {
-            apiCriarUtilizador(u).catch(() => {});
-          });
-          return;
-        }
+        const currentLocal = getStoredUsers();
+        const localMap = new Map(currentLocal.map(u => [(u.email || '').toLowerCase().trim(), u]));
 
-        const formatted: UserAccountItem[] = remoteUsers.map((u, idx) => ({
-          id: u.id || (idx + 1),
-          nome: u.nome || 'Utilizador',
-          email: (u.email || '').toLowerCase().trim(),
-          senha: u.senha || 'admin',
-          cargo: u.cargo || 'Funcionário Municipal',
-          nivel: (u.nivel || 'atendimento') as any,
-          ambitoTipo: (u.ambitoTipo || 'municipio') as any,
-          direcaoId: u.direcaoId,
-          direcaoNome: u.direcaoNome,
-          areaSetorial: u.areaSetorial,
-          instituicoesIds: u.instituicoesIds,
-          instituicaoDesignada: u.instituicaoDesignada,
-          permissoes: (u.permissoes || ['visualizar']) as any,
-          modulosAutorizados: (u.modulosAutorizados || ['todas']) as any,
-          status: (u.status || 'Ativa') as any,
-          ultimoAcesso: u.ultimoAcesso || 'Ativo agora'
-        }));
+        const formatted: UserAccountItem[] = remoteUsers.map((u, idx) => {
+          const cleanEmail = (u.email || '').toLowerCase().trim();
+          const localItem = localMap.get(cleanEmail);
+          return {
+            id: u.id || localItem?.id || (idx + 1),
+            nome: u.nome || localItem?.nome || 'Utilizador',
+            email: cleanEmail,
+            senha: u.senha || localItem?.senha || 'admin',
+            cargo: u.cargo || localItem?.cargo || 'Funcionário Municipal',
+            nivel: (u.nivel || localItem?.nivel || 'atendimento') as any,
+            ambitoTipo: (u.ambitoTipo || localItem?.ambitoTipo || 'municipio') as any,
+            direcaoId: u.direcaoId || localItem?.direcaoId,
+            direcaoNome: u.direcaoNome || localItem?.direcaoNome,
+            areaSetorial: u.areaSetorial || localItem?.areaSetorial,
+            instituicoesIds: u.instituicoesIds || localItem?.instituicoesIds,
+            instituicaoDesignada: u.instituicaoDesignada || localItem?.instituicaoDesignada,
+            permissoes: (u.permissoes || localItem?.permissoes || ['visualizar']) as any,
+            modulosAutorizados: (u.modulosAutorizados || localItem?.modulosAutorizados || ['todas']) as any,
+            status: (u.status || localItem?.status || 'Ativa') as any,
+            ultimoAcesso: u.ultimoAcesso || localItem?.ultimoAcesso || 'Ativo agora'
+          };
+        });
+
+        // Adicionar utilizadores locais que ainda não estejam na lista remota
+        currentLocal.forEach(lu => {
+          const luEmail = (lu.email || '').toLowerCase().trim();
+          if (!formatted.some(f => (f.email || '').toLowerCase().trim() === luEmail)) {
+            formatted.push(lu);
+          }
+        });
 
         // Garantir a presença do Administrador Geral e Adjunto se ainda não persistidos
         const hasAdminGeral = formatted.some(u => u.nivel === 'admin_geral' || u.email === 'admin.geral@cacuaco.gov.ao');

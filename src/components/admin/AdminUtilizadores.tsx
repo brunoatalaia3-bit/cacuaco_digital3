@@ -171,8 +171,8 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
   const isAdjunto = normalizedRole === 'admin_auxiliar' || normalizedRole === 'admin_adjunto';
   const isGeral = normalizedRole === 'admin_geral' || normalizedRole === 'admin' || normalizedRole === 'administrador';
   
-  // Administradores podem criar e gerir contas de utilizadores
-  const canCreateAccounts = isAdmin;
+  // Apenas o Administrador Geral pode criar novas contas de utilizador. O Adjunto não pode.
+  const canCreateAccounts = isGeral;
   const canManageAccounts = isAdmin;
   const [utilizadores, setUtilizadores] = useState<UserAccountItem[]>(() => getStoredUsers());
 
@@ -457,8 +457,8 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
       return;
     }
 
-    if (!isAdmin) {
-      alert('AÇÃO BLOQUEADA: Apenas administradores têm permissão para criar utilizadores.');
+    if (!isGeral) {
+      alert('AÇÃO BLOQUEADA: Apenas o Administrador Geral (Admin Geral) tem permissão para criar novas contas de utilizador. O Administrador-Adjunto não possui esta competência.');
       return;
     }
 
