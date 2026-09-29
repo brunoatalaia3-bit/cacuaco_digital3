@@ -32,7 +32,7 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
   userInstituicaoDesignada,
   onNavigateToNoticias
 }) => {
-  const isGestorInstituicao = userRole === 'gestor_instituicao';
+  const isGestorInstituicao = userRole === 'gestor_instituicao' || userRole === 'coordenador_instituicao';
   const isOperador = userRole === 'operador_institucional' || userRole === 'operador';
   const isGestorDirecaoEducacao = userRole === 'gestor_direcao';
   const isAdmin = userRole === 'admin_geral' || userRole === 'admin_auxiliar';
@@ -320,7 +320,7 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
         e.nome.toLowerCase().includes(id.toLowerCase())
       );
       if (!matchInst) return false;
-    } else if (userInstituicaoDesignada && (userRole === 'gestor_instituicao' || userRole === 'operador_institucional' || userRole === 'operador')) {
+    } else if (userInstituicaoDesignada && (userRole === 'gestor_instituicao' || userRole === 'coordenador_instituicao' || userRole === 'operador_institucional' || userRole === 'operador')) {
       const matchInst = e.nome.toLowerCase().includes(userInstituicaoDesignada.toLowerCase()) ||
                         userInstituicaoDesignada.toLowerCase().includes(e.nome.toLowerCase());
       if (!matchInst) return false;

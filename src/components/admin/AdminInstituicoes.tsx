@@ -462,21 +462,45 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
 
   // Filtros
   const filteredList = instituicoes.filter(item => {
-    // Se for Coordenador de Instituição, filtra exclusivamente as suas instituições atribuídas
-    if (userInstituicoesIds && userInstituicoesIds.length > 0) {
-      const isAssigned = userInstituicoesIds.some(assignedId => {
-        const aClean = assignedId.toLowerCase().trim();
+    // Se for Coordenador de Instituição, filtra exclusivamente as suas instituições atribuídas ou da sua Direção
+    if (isCoordinator) {
+      if (userInstituicoesIds && userInstituicoesIds.length > 0) {
+        const isAssigned = userInstituicoesIds.some(assignedId => {
+          const aClean = assignedId.toLowerCase().trim();
+          const itemId = (item.id || '').toLowerCase().trim();
+          const itemNome = (item.nome || '').toLowerCase().trim();
+          return itemId === aClean || itemNome === aClean || itemNome.includes(aClean) || aClean.includes(itemId);
+        });
+        if (!isAssigned) return false;
+      } else if (userInstituicaoDesignada) {
+        const aClean = userInstituicaoDesignada.toLowerCase().trim();
         const itemId = (item.id || '').toLowerCase().trim();
         const itemNome = (item.nome || '').toLowerCase().trim();
-        return itemId === aClean || itemNome === aClean || itemNome.includes(aClean) || aClean.includes(itemId);
-      });
-      if (!isAssigned) return false;
-    } else if (userInstituicaoDesignada) {
-      const aClean = userInstituicaoDesignada.toLowerCase().trim();
-      const itemId = (item.id || '').toLowerCase().trim();
-      const itemNome = (item.nome || '').toLowerCase().trim();
-      const isAssigned = itemId === aClean || itemNome === aClean || itemNome.includes(aClean) || aClean.includes(itemId);
-      if (!isAssigned) return false;
+        const isAssigned = itemId === aClean || itemNome === aClean || itemNome.includes(aClean) || aClean.includes(itemId);
+        if (!isAssigned) return false;
+      } else if (userDirecaoId) {
+        const dir = userDirecaoId.toLowerCase().trim();
+        const instDir = (item.direcao_id || '').toLowerCase().trim();
+        const instCat = (item.categoria || '').toLowerCase().trim();
+        const instArea = (item.area_setorial || '').toLowerCase().trim();
+
+        let isMatchDirection = false;
+        if (instDir) {
+          isMatchDirection = instDir === dir || (dir === 'educacao' && (instDir === 'dme' || instDir === 'dmed')) || (dir === 'saude' && instDir === 'dms');
+        }
+        if (!isMatchDirection) {
+          if ((dir === 'educacao' || dir === 'dme' || dir === 'dmed') && (instCat === 'escola' || instArea.includes('educa'))) isMatchDirection = true;
+          else if ((dir === 'saude' || dir === 'dms') && (instCat === 'hospital' || instCat === 'centro_saude' || instCat === 'posto_saude' || instArea.includes('saúd') || instArea.includes('saud'))) isMatchDirection = true;
+          else if ((dir === 'transportes' || dir === 'dmttm') && (instCat === 'transporte' || instArea.includes('transp') || instArea.includes('serviço'))) isMatchDirection = true;
+          else if ((dir === 'promocao' || dir === 'dmpdei') && (instCat === 'mercado' || instCat === 'cantina' || instCat === 'armazem' || instCat === 'loja' || instArea.includes('comérc') || instArea.includes('comerc'))) isMatchDirection = true;
+          else if ((dir === 'fiscalizacao' || dir === 'dmf') && (instCat === 'fiscalizacao' || instArea.includes('proteç') || instArea.includes('protec'))) isMatchDirection = true;
+          else if ((dir === 'agricultura' || dir === 'dmapp') && (instCat === 'cooperativa' || instCat === 'pesca' || instArea.includes('agri') || instArea.includes('pesca'))) isMatchDirection = true;
+          else if ((dir === 'social' || dir === 'dmasctjd') && (instCat === 'social' || instCat === 'cultura' || instArea.includes('comunid') || instArea.includes('cultur'))) isMatchDirection = true;
+          else if ((dir === 'obras' || dir === 'dmiuh') && (instCat === 'infraestruturas' || instArea.includes('infra'))) isMatchDirection = true;
+          else if ((dir === 'energia' || dir === 'dmea') && (instCat === 'ende' || instCat === 'energia' || instArea.includes('energia') || instArea.includes('água') || instArea.includes('agua'))) isMatchDirection = true;
+        }
+        if (!isMatchDirection) return false;
+      }
     }
 
     // Se for Gestor de Direção com direção atribuída e estiver na aba "Todas as Categorias", filtra as instituições da sua direção

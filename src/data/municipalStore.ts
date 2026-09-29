@@ -2293,11 +2293,11 @@ export const createNewProtocol = (data: {
   consentimentoDados?: boolean;
 }): CitizenProtocol => {
   const currentProtocols = getStoredProtocols();
-  const nextNumber = String(currentProtocols.length + 100001).padStart(6, '0');
-  const numProtocolo = `PROT-2026-${nextNumber}`;
+  const randNum = Math.floor(100000 + Math.random() * 900000);
+  const numProtocolo = `PROT-2026-${randNum}`;
   
   const newProtocol: CitizenProtocol = {
-    id: 'prot-' + Date.now(),
+    id: numProtocolo,
     protocolo: numProtocolo,
     cidadaoNome: data.cidadaoNome.trim(),
     cidadaoEmail: data.cidadaoEmail ? data.cidadaoEmail.trim() : '',
@@ -2418,8 +2418,8 @@ export interface AddProtocoloParams {
 
 export const addProtocolo = (params: AddProtocoloParams): CitizenProtocol => {
   const currentProtocols = getStoredProtocols();
-  const nextNumber = String(currentProtocols.length + 100001).padStart(6, '0');
-  const numProtocolo = `PROT-2026-${nextNumber}`;
+  const randNum = Math.floor(100000 + Math.random() * 900000);
+  const numProtocolo = `PROT-2026-${randNum}`;
   const nowStr = new Date().toLocaleDateString('pt-PT') + ' ' + new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
 
   const assuntoFinal = params.assunto || params.servicoNome || 'Requerimento de Licenciamento & Abertura';
@@ -2433,7 +2433,7 @@ export const addProtocolo = (params: AddProtocoloParams): CitizenProtocol => {
   } : undefined);
 
   const newProtocol: CitizenProtocol = {
-    id: 'prot-' + Date.now(),
+    id: numProtocolo,
     protocolo: numProtocolo,
     cidadaoNome: params.cidadaoNome.trim(),
     cidadaoEmail: params.cidadaoEmail ? params.cidadaoEmail.trim() : '',
@@ -4920,38 +4920,51 @@ export const inicializarSincronizacaoEmTempoReal = () => {
   try {
     // 1. Protocolos dos Munícipes (Em tempo real)
     fsSubscreverProtocolos((remoteprots) => {
-      if (Array.isArray(remoteprots) && remoteprots.length > 0) {
+      if (Array.isArray(remoteprots)) {
         const currentLocal = getStoredProtocols();
-        const localMap = new Map(currentLocal.map(p => [p.protocolo || p.id, p]));
+        const remoteMap = new Map();
+        
         const novosFormatados: CitizenProtocol[] = remoteprots.map((item: any) => {
           const protNum = item.protocolo || item.numero_protocolo || item.id;
-          const localExistente = localMap.get(protNum) || localMap.get(item.id);
-          return {
-            id: String(item.id || localExistente?.id || 'prot-' + Date.now()),
-            protocolo: item.protocolo || item.numero_protocolo || localExistente?.protocolo || `PROT-${item.id}`,
-            cidadaoNome: item.cidadaoNome || item.cidadao_nome || localExistente?.cidadaoNome || 'Munícipe',
-            cidadaoEmail: item.cidadaoEmail || item.cidadao_email || localExistente?.cidadaoEmail || '',
-            cidadaoTelefone: item.cidadaoTelefone || item.cidadao_telefone || localExistente?.cidadaoTelefone || '',
-            bi: item.bi || localExistente?.bi || '',
-            distrito: item.distrito || localExistente?.distrito || 'Sede',
-            bairro: item.bairro || localExistente?.bairro || 'Vila Sede',
-            tipoPedido: (item.tipoPedido || item.tipo_pedido || localExistente?.tipoPedido || 'Pedido de Informação') as any,
-            categoria: item.categoria || localExistente?.categoria || 'Geral',
-            prioridade: (item.prioridade || localExistente?.prioridade || 'Média') as any,
-            assunto: item.assunto || localExistente?.assunto || 'Solicitação',
-            mensagem: item.mensagem || item.descricao || localExistente?.mensagem || '',
-            anexos: item.anexos || localExistente?.anexos || [],
+          const pObj: CitizenProtocol = {
+            id: String(item.id || protNum || 'prot-' + Date.now()),
+            protocolo: item.protocolo || item.numero_protocolo || `PROT-${item.id}`,
+            cidadaoNome: item.cidadaoNome || item.cidadao_nome || 'Munícipe',
+            cidadaoEmail: item.cidadaoEmail || item.cidadao_email || '',
+            cidadaoTelefone: item.cidadaoTelefone || item.cidadao_telefone || '',
+            bi: item.bi || '',
+            distrito: item.distrito || 'Sede',
+            bairro: item.bairro || 'Vila Sede',
+            tipoPedido: (item.tipoPedido || item.tipo_pedido || 'Pedido de Informação') as any,
+            categoria: item.categoria || 'Geral',
+            prioridade: (item.prioridade || 'Média') as any,
+            assunto: item.assunto || 'Solicitação',
+            mensagem: item.mensagem || item.descricao || '',
+            anexos: item.anexos || [],
             consentimentoDados: true,
-            dataSubmissao: item.dataSubmissao || item.criado_em || localExistente?.dataSubmissao || new Date().toLocaleString('pt-PT'),
-            setorResponsavel: item.setorResponsavel || localExistente?.setorResponsavel || 'Atendimento Geral ao Munícipe',
-            status: (item.status || item.estado || localExistente?.status || 'Recebido') as any,
-            respostaOficial: item.respostaOficial || item.resposta_admin || localExistente?.respostaOficial || '',
-            respondidoPor: item.respondidoPor || localExistente?.respondidoPor || '',
-            dataResposta: item.dataResposta || item.data_resposta || localExistente?.dataResposta || '',
-            dadosCriacaoEntidade: item.dadosCriacaoEntidade || localExistente?.dadosCriacaoEntidade,
-            historicoTramitacao: item.historicoTramitacao || localExistente?.historicoTramitacao || []
+            dataSubmissao: item.dataSubmissao || item.criado_em || new Date().toLocaleString('pt-PT'),
+            setorResponsavel: item.setorResponsavel || 'Atendimento Geral ao Munícipe',
+            status: (item.status || item.estado || 'Recebido') as any,
+            respostaOficial: item.respostaOficial || item.resposta_admin || '',
+            respondidoPor: item.respondidoPor || '',
+            dataResposta: item.dataResposta || item.data_resposta || '',
+            dadosCriacaoEntidade: item.dadosCriacaoEntidade,
+            historicoTramitacao: item.historicoTramitacao || []
           };
+          if (pObj.protocolo) remoteMap.set(pObj.protocolo.toLowerCase(), true);
+          if (pObj.id) remoteMap.set(pObj.id.toLowerCase(), true);
+          return pObj;
         });
+
+        // Adiciona protocolos locais que ainda não sincronizaram com o Firestore
+        currentLocal.forEach(lp => {
+          const keyProt = (lp.protocolo || '').toLowerCase();
+          const keyId = (lp.id || '').toLowerCase();
+          if (keyProt && !remoteMap.has(keyProt) && keyId && !remoteMap.has(keyId)) {
+            novosFormatados.push(lp);
+          }
+        });
+
         localStorage.setItem(LOCALSTORAGE_KEY_PROTOCOLS, JSON.stringify(novosFormatados));
         window.dispatchEvent(new Event('municipal_protocols_changed'));
       }
