@@ -91,6 +91,7 @@ export interface FirestoreInstituicao {
     horario_atendimento: string;
   };
   foto_url?: string;
+  foto_director_url?: string;
   imagens?: string[];
   status_operacional?: string;
   approval_status?: string;

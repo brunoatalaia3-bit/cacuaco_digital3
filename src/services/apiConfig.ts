@@ -519,7 +519,8 @@ export async function apiCriarInstituicao(dados: any): Promise<any> {
         horario_atendimento: dados.contactos?.horario_atendimento || dados.horario_atendimento || ''
       },
       foto_url: dados.foto_url || dados.fotoUrl || '',
-      imagens: dados.imagens || [],
+      foto_director_url: dados.foto_director_url || dados.director?.fotoUrl || '',
+      imagens: dados.imagens || dados.fotos_infraestrutura || [],
       status_operacional: dados.status_operacional || 'Ativa',
       approval_status: dados.approval_status || 'Publicado',
       cursos_ou_servicos: dados.cursos_ou_servicos || dados.cursos || [],
