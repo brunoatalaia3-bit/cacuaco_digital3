@@ -526,55 +526,64 @@ import { InstituicaoMunicipal } from '../types';
 */
 export const INSTITUICOES_INICIAIS: InstituicaoMunicipal[] = [];
 
-export const getDefaultCategoryPhotos = (cat?: string): [string, string] => {
+export const getDefaultCategoryPhotos = (cat?: string): [string, string, string] => {
   switch (cat) {
     case 'escola':
       return [
         'https://images.unsplash.com/photo-1580582932707-520aed937b7b?auto=format&fit=crop&w=800&q=80',
-        'https://images.unsplash.com/photo-1509062522246-3755977927d7?auto=format&fit=crop&w=800&q=80'
+        'https://images.unsplash.com/photo-1509062522246-3755977927d7?auto=format&fit=crop&w=800&q=80',
+        'https://images.unsplash.com/photo-1497633762265-9d179a990aa6?auto=format&fit=crop&w=800&q=80'
       ];
     case 'hospital':
     case 'centro_saude':
     case 'posto_saude':
       return [
         'https://images.unsplash.com/photo-1587351021759-3e566b6af7cc?auto=format&fit=crop&w=800&q=80',
-        'https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&w=800&q=80'
+        'https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&w=800&q=80',
+        'https://images.unsplash.com/photo-1538108149393-fbbd81895907?auto=format&fit=crop&w=800&q=80'
       ];
     case 'cantina':
       return [
         'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=800&q=80',
-        'https://images.unsplash.com/photo-1567521464027-f127ff144326?auto=format&fit=crop&w=800&q=80'
+        'https://images.unsplash.com/photo-1567521464027-f127ff144326?auto=format&fit=crop&w=800&q=80',
+        'https://images.unsplash.com/photo-1559339352-11d035aa65de?auto=format&fit=crop&w=800&q=80'
       ];
     case 'igreja':
       return [
         'https://images.unsplash.com/photo-1548625361-16a73c4f74d4?auto=format&fit=crop&w=800&q=80',
-        'https://images.unsplash.com/photo-1519817650390-64a93db51149?auto=format&fit=crop&w=800&q=80'
+        'https://images.unsplash.com/photo-1519817650390-64a93db51149?auto=format&fit=crop&w=800&q=80',
+        'https://images.unsplash.com/photo-1438232992991-995b7058bbb3?auto=format&fit=crop&w=800&q=80'
       ];
     case 'pesca':
       return [
         'https://images.unsplash.com/photo-1544551763-46a013bb70d5?auto=format&fit=crop&w=800&q=80',
-        'https://images.unsplash.com/photo-1516253593875-bd7ba052fbc5?auto=format&fit=crop&w=800&q=80'
+        'https://images.unsplash.com/photo-1516253593875-bd7ba052fbc5?auto=format&fit=crop&w=800&q=80',
+        'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=800&q=80'
       ];
     case 'energia':
     case 'ende':
       return [
         'https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=800&q=80',
-        'https://images.unsplash.com/photo-1473341304170-971dccb5ac1e?auto=format&fit=crop&w=800&q=80'
+        'https://images.unsplash.com/photo-1473341304170-971dccb5ac1e?auto=format&fit=crop&w=800&q=80',
+        'https://images.unsplash.com/photo-1508873535684-277a3cbcc4e8?auto=format&fit=crop&w=800&q=80'
       ];
     case 'mercado':
       return [
         'https://images.unsplash.com/photo-1533900298318-6b8da08a523e?auto=format&fit=crop&w=800&q=80',
-        'https://images.unsplash.com/photo-1488459716781-31db52582fe9?auto=format&fit=crop&w=800&q=80'
+        'https://images.unsplash.com/photo-1488459716781-31db52582fe9?auto=format&fit=crop&w=800&q=80',
+        'https://images.unsplash.com/photo-1578916171728-46686eac8d58?auto=format&fit=crop&w=800&q=80'
       ];
     case 'armazem':
       return [
         'https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=800&q=80',
-        'https://images.unsplash.com/photo-1553413077-190dd305871c?auto=format&fit=crop&w=800&q=80'
+        'https://images.unsplash.com/photo-1553413077-190dd305871c?auto=format&fit=crop&w=800&q=80',
+        'https://images.unsplash.com/photo-1578575437130-527eed3abbec?auto=format&fit=crop&w=800&q=80'
       ];
     default:
       return [
         'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=800&q=80',
-        'https://images.unsplash.com/photo-1497215728101-856f4ea42174?auto=format&fit=crop&w=800&q=80'
+        'https://images.unsplash.com/photo-1497215728101-856f4ea42174?auto=format&fit=crop&w=800&q=80',
+        'https://images.unsplash.com/photo-1497366811353-6870744d04b2?auto=format&fit=crop&w=800&q=80'
       ];
   }
 };
@@ -1339,16 +1348,16 @@ export const saveStatisticsConfig = (cfg: MunicipalStatisticsConfig): void => {
 export const getDynamicStatistics = (): StatisticItem[] => {
   const cfg = getStoredStatisticsConfig();
 
-  // 1. ESCOLAS PÚBLICAS E PRIVADAS (Contagem Real da Rede Escolar)
-  const escolas = getStoredSchools();
+  // 1. ESCOLAS PÚBLICAS E PRIVADAS (Contagem Real da Rede Escolar Ativa)
+  const escolas = getStoredSchools().filter(e => e.status !== 'Inativa' && (e as any).status !== 'Inativo' && (e as any).ativo !== false && (e as any).ativo !== 0);
   const totalEscolas = escolas.length;
 
-  // 2. HOSPITAIS E UNIDADES DE SAÚDE (Contagem Real da Rede de Saúde)
-  const healthFacilities = getStoredHealthFacilities();
+  // 2. HOSPITAIS E UNIDADES DE SAÚDE (Contagem Real da Rede de Saúde Ativa)
+  const healthFacilities = getStoredHealthFacilities().filter(h => (h as any).status !== 'Inativa' && (h as any).status !== 'Inativo' && (h as any).ativo !== false && (h as any).ativo !== 0);
   const totalHospitais = healthFacilities.length;
 
-  // 3. MERCADOS MUNICIPAIS & COMÉRCIO (Contagem Real do Cadastro)
-  const allInsts = getStoredInstituicoes();
+  // 3. MERCADOS MUNICIPAIS & COMÉRCIO (Contagem Real do Cadastro Ativo)
+  const allInsts = getStoredInstituicoes().filter(i => (i as any).status !== 'Inativa' && (i as any).status !== 'Inativo' && (i as any).ativo !== false && (i as any).ativo !== 0);
   const mercadosCount = allInsts.filter(i => 
     i.categoria === 'mercado' || i.categoria === 'cantina' || i.categoria === 'armazem' ||
     (i.area_setorial && i.area_setorial.toLowerCase().includes('econ'))
@@ -2093,6 +2102,7 @@ export interface AdminHeroSlide {
   subtitle: string;
   ordem: number;
   ativo: boolean;
+  foco?: string;
   dataAtualizacao?: string;
 }
 
@@ -2106,52 +2116,58 @@ export const INITIAL_HERO_SLIDES: AdminHeroSlide[] = [
     title: 'ADMINISTRAÇÃO MUNICIPAL DE CACUACO',
     subtitle: 'Trabalho contínuo, modernização dos serviços públicos e proximidade com todos os munícipes.',
     ordem: 1,
-    ativo: true
+    ativo: true,
+    foco: 'object-center'
   },
   {
     id: 'lideranca-adm',
-    image: '/fernando_francisco_joao.webp',
+    image: '/adm_cacuaco_wide_hero_1790785522710.jpg',
     tag: 'Gabinete do Administrador',
     title: 'GOVERNAÇÃO DE PROXIMIDADE E TRANSPARÊNCIA',
     subtitle: 'Administrador Municipal Fernando Francisco João e equipa executiva ao serviço da população.',
     ordem: 2,
-    ativo: true
+    ativo: true,
+    foco: 'object-center'
   },
   {
     id: 'visitas-obras',
-    image: '/src/assets/images/escola_visita_1783077261303.webp',
+    image: '/escola_visita_1783077261303.webp',
     tag: 'Acompanhamento & Fiscalização',
     title: 'VISTORIAS TÉCNICAS E PROJETOS NO TERRENO',
     subtitle: 'Acompanhamento rigoroso das obras públicas nos distritos municipais.',
     ordem: 3,
-    ativo: true
+    ativo: true,
+    foco: 'object-center'
   },
   {
     id: 'hospital-cacuaco',
-    image: '/src/assets/images/hospital_geral_cacuaco_1783077288761.webp',
+    image: '/hospital_geral_cacuaco_1783077288761.webp',
     tag: 'Saúde Comunitária',
     title: 'MODERNIZAÇÃO DA REDE SANITÁRIA MUNICIPAL',
     subtitle: 'Hospital Geral de Cacuaco e unidades de cuidados primários com atendimento digno e humanizado.',
     ordem: 4,
-    ativo: true
+    ativo: true,
+    foco: 'object-center'
   },
   {
     id: 'educacao-infra',
-    image: '/src/assets/images/escola_moderna_1783077275597.webp',
+    image: '/escola_moderna_1783077275597.webp',
     tag: 'Educação & Juventude',
     title: 'EXPANSÃO DA REDE ESCOLAR E ENSINO DE QUALIDADE',
     subtitle: 'Construção de novos complexos escolares para assegurar o futuro das nossas crianças e jovens.',
     ordem: 5,
-    ativo: true
+    ativo: true,
+    foco: 'object-center'
   },
   {
     id: 'ndala-muleba',
-    image: '/src/assets/images/escola_ndala_muleba_1783077246437.webp',
+    image: '/escola_ndala_muleba_1783077246437.webp',
     tag: 'Desenvolvimento Comunitário',
     title: 'REQUALIFICAÇÃO DAS INFRAESTRUTURAS LOCAIS',
     subtitle: 'Intervenções ativas nos bairros para melhoria das vias, saneamento básico e iluminação pública.',
     ordem: 6,
-    ativo: true
+    ativo: true,
+    foco: 'object-center'
   }
 ];
 
@@ -2162,10 +2178,20 @@ export const getStoredHeroSlides = (): AdminHeroSlide[] => {
       const parsed: AdminHeroSlide[] = JSON.parse(stored);
       if (Array.isArray(parsed) && parsed.length > 0) {
         return parsed
-          .map(slide => ({
-            ...slide,
-            image: sanitizarUrlImagem(slide.image, '/IMG-20260703-WA0032.jpg')
-          }))
+          .map(slide => {
+            let imgUrl = sanitizarUrlImagem(slide.image, '/IMG-20260703-WA0032.jpg');
+            if (slide.id === 'lideranca-adm' && (imgUrl.includes('fernando_francisco_joao.webp') || imgUrl.includes('fernando_francisco_joao.jpg') || imgUrl.includes('/src/assets/images/'))) {
+              imgUrl = '/adm_cacuaco_wide_hero_1790785522710.jpg';
+            }
+            if (imgUrl.startsWith('/src/assets/images/')) {
+              imgUrl = imgUrl.replace('/src/assets/images/', '/');
+            }
+            return {
+              ...slide,
+              image: imgUrl,
+              foco: slide.foco || 'object-center'
+            };
+          })
           .sort((a, b) => (a.ordem || 0) - (b.ordem || 0));
       }
     }

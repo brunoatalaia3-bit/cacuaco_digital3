@@ -125,9 +125,11 @@ export const AdminHeroSlider: React.FC = () => {
           onTouchEnd={handleTouchEnd}
         >
           {/* Images viewport */}
-          <div className="relative w-full h-[290px] sm:h-[390px] md:h-[460px] lg:h-[500px] overflow-hidden">
+          <div className="relative w-full h-[320px] sm:h-[400px] md:h-[460px] lg:h-[510px] overflow-hidden bg-slate-950">
             {slides.map((slide, index) => {
               const isActive = index === currentIndex;
+              const focalPosition = slide.foco || 'object-center';
+
               return (
                 <div
                   key={slide.id}
@@ -136,13 +138,14 @@ export const AdminHeroSlider: React.FC = () => {
                   }`}
                   aria-hidden={!isActive}
                 >
+                  {/* Main High-Definition Foreground Image with Smart Focal Alignment and Crisp Rendering */}
                   <img
                     src={slide.image}
                     alt={slide.title}
                     loading={index === 0 ? 'eager' : 'lazy'}
                     decoding="async"
-                    className={`w-full h-full object-cover object-center transition-transform duration-7000 ease-out ${
-                      isActive ? 'scale-105' : 'scale-100'
+                    className={`w-full h-full object-cover ${focalPosition} transition-transform duration-7000 ease-out image-render-crisp ${
+                      isActive ? 'scale-[1.005]' : 'scale-100'
                     }`}
                     onError={(e) => {
                       const target = e.currentTarget;
@@ -152,9 +155,9 @@ export const AdminHeroSlider: React.FC = () => {
                     }}
                   />
                   
-                  {/* Visual gradient protection matching the official layout */}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-transparent"></div>
-                  <div className="absolute inset-0 bg-gradient-to-r from-black/60 via-transparent to-black/30"></div>
+                  {/* Visual gradient protection specifically positioned for crisp text readability without fogging the photo */}
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 via-40% to-transparent"></div>
+                  <div className="absolute inset-0 bg-gradient-to-r from-black/50 via-transparent to-black/20"></div>
                 </div>
               );
             })}

@@ -42,8 +42,9 @@ export const PublicInstituicoesCatalog: React.FC<PublicInstituicoesCatalogProps>
 
   const filtered = useMemo(() => {
     return instituicoes.filter(inst => {
-      // Apenas instituições publicadas são exibidas no catálogo público
+      // Apenas instituições publicadas e ativas são exibidas no catálogo público
       if (inst.approval_status && inst.approval_status !== 'Publicado') return false;
+      if (inst.status_operacional === 'Inativa' || (inst as any).status === 'Inativa' || (inst as any).status === 'Inativo' || (inst as any).ativo === false || (inst as any).ativo === 0) return false;
 
       // Filtro categoria
       if (categoria !== 'todas') {

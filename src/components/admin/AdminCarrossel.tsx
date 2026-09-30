@@ -53,6 +53,7 @@ export const AdminCarrossel: React.FC<AdminCarrosselProps> = ({ onShowFeedback, 
   const [formTag, setFormTag] = useState('');
   const [formTitle, setFormTitle] = useState('');
   const [formSubtitle, setFormSubtitle] = useState('');
+  const [formFoco, setFormFoco] = useState('object-[center_20%]');
   const [formAtivo, setFormAtivo] = useState(true);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -91,6 +92,7 @@ export const AdminCarrossel: React.FC<AdminCarrosselProps> = ({ onShowFeedback, 
     setFormTag('Administração Municipal');
     setFormTitle('');
     setFormSubtitle('');
+    setFormFoco('object-[center_20%]');
     setFormAtivo(true);
     setShowModal(true);
   };
@@ -101,6 +103,7 @@ export const AdminCarrossel: React.FC<AdminCarrosselProps> = ({ onShowFeedback, 
     setFormTag(slide.tag);
     setFormTitle(slide.title);
     setFormSubtitle(slide.subtitle);
+    setFormFoco(slide.foco || 'object-[center_20%]');
     setFormAtivo(slide.ativo !== false);
     setShowModal(true);
   };
@@ -130,6 +133,7 @@ export const AdminCarrossel: React.FC<AdminCarrosselProps> = ({ onShowFeedback, 
             tag: formTag.trim() || 'Administração Municipal',
             title: formTitle.trim().toUpperCase(),
             subtitle: formSubtitle.trim(),
+            foco: formFoco,
             ativo: formAtivo,
             dataAtualizacao: new Date().toLocaleDateString('pt-PT')
           };
@@ -146,6 +150,7 @@ export const AdminCarrossel: React.FC<AdminCarrosselProps> = ({ onShowFeedback, 
         tag: formTag.trim() || 'Administração Municipal',
         title: formTitle.trim().toUpperCase(),
         subtitle: formSubtitle.trim(),
+        foco: formFoco,
         ordem: currentSlides.length + 1,
         ativo: formAtivo,
         dataAtualizacao: new Date().toLocaleDateString('pt-PT')
@@ -559,6 +564,23 @@ export const AdminCarrossel: React.FC<AdminCarrosselProps> = ({ onShowFeedback, 
                     placeholder="Ex: Trabalho contínuo, modernização dos serviços públicos e proximidade com todos os munícipes."
                     className="w-full text-xs p-2.5 bg-white border border-slate-300 rounded-xl focus:border-[#1054A3] focus:outline-none"
                   />
+                </div>
+
+                {/* Enquadramento e Foco Visual */}
+                <div>
+                  <label className="block text-[11px] font-extrabold text-slate-700 uppercase mb-1">
+                    Ponto de Foco Visual (Evita cortes no rosto em PC e Celular)
+                  </label>
+                  <select
+                    value={formFoco}
+                    onChange={(e) => setFormFoco(e.target.value)}
+                    className="w-full text-xs p-2.5 bg-white border border-slate-300 rounded-xl focus:border-[#1054A3] focus:outline-none font-bold text-slate-800"
+                  >
+                    <option value="object-[center_12%]">Foco Superior / Rosto do Dirigente (Ideal para Retratos)</option>
+                    <option value="object-[center_20%]">Foco Médio-Superior (Ideal para Comitivas e Grupos)</option>
+                    <option value="object-center">Foco Central (Paisagens e Fachadas de Edifícios)</option>
+                    <option value="object-[center_70%]">Foco Inferior (Detalhes no Solo ou Pavimento)</option>
+                  </select>
                 </div>
 
                 {/* Toggle Ativo */}

@@ -511,6 +511,11 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
   };
 
   const filteredFacilities = facilities.filter(facility => {
+    // Excluir instalações inativas ou desativadas
+    if ((facility as any).status === 'Inativa' || (facility as any).status === 'Inativo' || (facility as any).ativo === false || (facility as any).ativo === 0) {
+      return false;
+    }
+
     // Filtro por escopo de instituição se atribuído
     if (userInstituicoesIds && userInstituicoesIds.length > 0) {
       const matchInst = userInstituicoesIds.some(id => facility.id.toLowerCase().includes(id.toLowerCase()) || id.toLowerCase().includes(facility.id.toLowerCase()));
@@ -537,18 +542,19 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
     return matchesSearch && matchesType;
   });
 
-  // Estatísticas globais da rede de saúde (Dashboard)
-  const totalFacilities = facilities.length;
-  const hospitaisQtd = facilities.filter(f => 
+  // Estatísticas globais da rede de saúde (Dashboard) - Apenas unidades ativas
+  const activeFacilities = facilities.filter(f => (f as any).status !== 'Inativa' && (f as any).status !== 'Inativo' && (f as any).ativo !== false && (f as any).ativo !== 0);
+  const totalFacilities = activeFacilities.length;
+  const hospitaisQtd = activeFacilities.filter(f => 
     f.category.toLowerCase().includes('hospital') || 
     f.name.toLowerCase().includes('hospital')
   ).length;
-  const centrosQtd = facilities.filter(f => 
+  const centrosQtd = activeFacilities.filter(f => 
     f.category.toLowerCase().includes('centro') || 
     f.name.toLowerCase().includes('centro')
   ).length;
-  const publicasQtd = facilities.filter(f => f.type === 'publica').length;
-  const privadasQtd = facilities.filter(f => f.type === 'privada').length;
+  const publicasQtd = activeFacilities.filter(f => f.type === 'publica').length;
+  const privadasQtd = activeFacilities.filter(f => f.type === 'privada').length;
 
   // Se for Gestor de Instituição Hospitalar (Nível 4), apresenta a Visão Consolidada Direta da sua Unidade
   if (isGestorInstituicao) {

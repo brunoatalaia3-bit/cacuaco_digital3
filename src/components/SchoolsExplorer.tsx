@@ -435,14 +435,15 @@ export const SchoolsExplorer: React.FC = () => {
     reader.readAsDataURL(file);
   };
 
-  // Cálculos das estatísticas em Português
-  const totalEscolas = escolas.length;
-  const publicasQtd = escolas.filter(e => (e.tipo_gestao || 'publica') === 'publica').length;
-  const comparticipadasQtd = escolas.filter(e => e.tipo_gestao === 'comparticipada').length;
-  const privadasQtd = escolas.filter(e => e.tipo_gestao === 'privada').length;
+  // Cálculos das estatísticas em Português - Apenas escolas ativas
+  const activeEscolas = escolas.filter(e => e.status !== 'Inativa' && (e as any).status !== 'Inativo' && (e as any).ativo !== false && (e as any).ativo !== 0);
+  const totalEscolas = activeEscolas.length;
+  const publicasQtd = activeEscolas.filter(e => (e.tipo_gestao || 'publica') === 'publica').length;
+  const comparticipadasQtd = activeEscolas.filter(e => e.tipo_gestao === 'comparticipada').length;
+  const privadasQtd = activeEscolas.filter(e => e.tipo_gestao === 'privada').length;
 
   const escolasFiltradas = escolas.filter(escola => {
-    if (escola.status === 'Inativa') return false;
+    if (escola.status === 'Inativa' || (escola as any).status === 'Inativo' || (escola as any).ativo === false || (escola as any).ativo === 0) return false;
     const termo = termoPesquisa.toLowerCase().trim();
     const correspondePesquisa = !termo ||
       (escola.nome || '').toLowerCase().includes(termo) ||

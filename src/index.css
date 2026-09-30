@@ -5,6 +5,24 @@
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
 }
 
+/* Global Image Object Fit & Position Optimization */
+img {
+  object-fit: cover;
+  object-position: center;
+}
+
+img.object-contain {
+  object-fit: contain;
+}
+
+img.object-top {
+  object-position: top;
+}
+
+img.object-bottom {
+  object-position: bottom;
+}
+
 /* Custom scrollbar to keep layout clean and professional */
 ::-webkit-scrollbar {
   width: 6px;
