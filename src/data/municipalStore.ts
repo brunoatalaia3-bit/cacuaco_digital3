@@ -206,7 +206,305 @@ export interface Escola {
   status?: 'Ativa' | 'Em Obras' | 'Inativa';
 }
 
-export const ESCOLAS_INICIAIS: Escola[] = [];
+export const ESCOLAS_INICIAIS: Escola[] = [
+  {
+    id: 'escola-itttic',
+    nome: 'Instituto Técnico de Telecomunicação e Tecnologia de Informação de Cacuaco (ITTTIC)',
+    tipo_gestao: 'publica',
+    nivel_ensino: 'medio',
+    turnos: ['Manhã', 'Tarde', 'Pós-Laboral'],
+    localizacao: {
+      distrito: 'Sede',
+      bairro: 'Vila Sede',
+      rua: 'Avenida das Telecomunicações e Tecnologia, Cacuaco'
+    },
+    coordenadores: [
+      { 
+        cargo: 'Director Geral', 
+        nome: 'Custódio Martins', 
+        estado: 'Em Exercício de Funções',
+        foto: '/IMG-20260703-WA0032.jpg'
+      }
+    ],
+    cursos: [
+      'Técnico de Telecomunicações',
+      'Técnico de Informática e Sistemas',
+      'Técnico de Eletrónica e Telecomunicações'
+    ],
+    infraestruturas: [
+      'Salas de Aula com Boa Iluminação',
+      'Laboratório de Informática e Redes',
+      'Rampa de Acessibilidade na Infraestrutura',
+      'Oficina Técnica de Eletrónica',
+      'Biblioteca Escolar e Sala de Estudo'
+    ],
+    estatisticas: {
+      alunos_qtd: 850,
+      funcionarios_qtd: 38,
+      salas_qtd: 16
+    },
+    contactos: {
+      telefone: '+244 923 889 001',
+      email: 'custodio.martins@itttic.edu.ao',
+      horario_atendimento: '07:30 - 20:30 (Segunda a Sexta-feira)'
+    },
+    imagens: [
+      '/IMG-20260703-WA0032.jpg',
+      '/src/assets/images/escola_visita_1783077261303.jpg',
+      '/src/assets/images/escola_moderna_1783077275597.jpg'
+    ]
+  },
+  {
+    id: 'escola-dombosco',
+    nome: 'Escola Comparticipada Dom Bosco — Cacuaco',
+    tipo_gestao: 'comparticipada',
+    nivel_ensino: 'secundario',
+    turnos: ['Manhã', 'Tarde'],
+    localizacao: {
+      distrito: 'Sede',
+      bairro: 'Bairro Kicolo',
+      rua: 'Rua das Missões Dom Bosco, Cacuaco'
+    },
+    coordenadores: [
+      { cargo: 'Coordenador', estado: 'Em Exercício de Funções' }
+    ],
+    cursos: [
+      'Ensino Geral Primário (1ª à 6ª Classe)',
+      'Ensino Geral Secundário — I Ciclo (7ª à 9ª Classe)',
+      'Formação Humana e Apoio Pré-Vocacional'
+    ],
+    infraestruturas: [
+      '18 Salas de Aula Mistas Climatizadas',
+      'Oficina Polivalente de Artes e Ofícios',
+      'Quadra Polidesportiva Comunitária',
+      'Refeitório e Centro de Apoio Social'
+    ],
+    estatisticas: {
+      alunos_qtd: 1420,
+      funcionarios_qtd: 42,
+      salas_qtd: 18
+    },
+    contactos: {
+      telefone: '+244 923 881 204',
+      email: 'dombosco.cacuaco@comparticipadas.edu.ao',
+      horario_atendimento: '07:30 - 17:30 (Segunda a Sexta-feira)'
+    }
+  },
+  {
+    id: 'escola-santoantonio',
+    nome: 'Escola Comparticipada Santo António dos Mulenvos',
+    tipo_gestao: 'comparticipada',
+    nivel_ensino: 'primario',
+    turnos: ['Manhã', 'Tarde'],
+    localizacao: {
+      distrito: 'Mulenvos',
+      bairro: 'Mulenvos Centro',
+      rua: 'Estrada Principal dos Mulenvos'
+    },
+    coordenadores: [
+      { cargo: 'Coordenador', estado: 'Em Exercício de Funções' }
+    ],
+    cursos: [
+      'Ensino Primário Geral (1ª à 6ª Classe)',
+      'Programa Múltiplo de Alfabetização de Adultos'
+    ],
+    infraestruturas: [
+      '12 Salas de Aula Operacionais',
+      'Biblioteca Escolar Infanto-Juvenil',
+      'Parque Infantil e Campo de Jogos'
+    ],
+    estatisticas: {
+      alunos_qtd: 890,
+      funcionarios_qtd: 26,
+      salas_qtd: 12
+    },
+    contactos: {
+      telefone: '+244 912 770 341',
+      email: 'santoantonio.funda@comparticipadas.edu.ao',
+      horario_atendimento: '07:30 - 16:30 (Segunda a Sexta-feira)'
+    }
+  },
+  {
+    id: 'escola-sacrinor',
+    nome: 'Colégio Sacrinor',
+    tipo_gestao: 'privada',
+    nivel_ensino: 'medio',
+    turnos: ['Manhã', 'Tarde'],
+    localizacao: {
+      distrito: 'Sede',
+      bairro: 'Estrada de Cacuaco',
+      rua: 'Estrada de Cacuaco, Próximo ao Desvio'
+    },
+    coordenadores: [
+      { cargo: 'Coordenador', estado: 'Em Exercício de Funções' }
+    ],
+    cursos: [
+      'Ensino Geral Primário (1ª à 6ª Classe)',
+      'Ensino Geral Secundário (I Ciclo)',
+      'Ensino Médio — Ciências Físicas e Biológicas',
+      'Ensino Médio — Ciências Económico-Jurídicas'
+    ],
+    infraestruturas: [
+      'Salas de Aula Climatizadas',
+      'Biblioteca de Apoio Escolar',
+      'Laboratório de Ciências Básicas',
+      'Pátio Desportivo de Recreio'
+    ],
+    estatisticas: {
+      alunos_qtd: 650,
+      funcionarios_qtd: 24,
+      salas_qtd: 12
+    },
+    contactos: {
+      telefone: '+244 923 512 809',
+      email: 'secretaria.sacrinor@gmail.com',
+      horario_atendimento: 'Seg. a Sex. das 07:30 às 17:30 | Sáb. das 07:30 às 12:30'
+    }
+  },
+  {
+    id: 'escola-impc',
+    nome: 'Instituto Médio Politécnico de Cacuaco (IMPC)',
+    tipo_gestao: 'publica',
+    nivel_ensino: 'medio',
+    turnos: ['Manhã', 'Tarde', 'Pós-Laboral'],
+    localizacao: {
+      distrito: 'Sede',
+      bairro: 'Vila Sede',
+      rua: 'Rua Principal do IMPC'
+    },
+    coordenadores: [
+      { cargo: 'Coordenador', estado: 'Em Exercício de Funções' }
+    ],
+    cursos: [
+      'Curso Técnico de Informática de Gestão',
+      'Curso Técnico de Construção Civil',
+      'Curso Técnico de Instalações Elétricas',
+      'Curso Técnico de Contabilidade e Gestão'
+    ],
+    infraestruturas: [
+      '24 Salas de Aula Amplas',
+      '3 Laboratórios de Informática Equipados',
+      'Oficina de Práticas de Eletricidade',
+      'Oficina de Construção e Topografia',
+      'Biblioteca Científica Dr. António Agostinho Neto',
+      'Anfiteatro Multiusos para 200 Pessoas'
+    ],
+    estatisticas: {
+      alunos_qtd: 1980,
+      funcionarios_qtd: 64,
+      salas_qtd: 24
+    },
+    contactos: {
+      telefone: '+244 923 456 901',
+      email: 'impcacuaco@edu.cacuaco.gov.ao',
+      horario_atendimento: '07:30 - 21:00 (Período Diurno e Pós-Laboral)'
+    }
+  },
+  {
+    id: 'escola-henriques',
+    nome: 'Colégio Henriques — Unidade Cacuaco',
+    tipo_gestao: 'privada',
+    nivel_ensino: 'medio',
+    turnos: ['Manhã', 'Tarde'],
+    localizacao: {
+      distrito: 'Sede',
+      bairro: 'CEDENC',
+      rua: 'Instalações do Centro de Desenvolvimento e Negócios de Cacuaco (CEDENC)'
+    },
+    coordenadores: [
+      { cargo: 'Coordenador', estado: 'Em Exercício de Funções' }
+    ],
+    cursos: [
+      'Ensino Geral Primário (1ª à 6ª Classe)',
+      'Ensino Geral Secundário (I Ciclo)',
+      'Ensino Médio — Ciências Económico-Jurídicas',
+      'Ensino Médio — Ciências Físicas e Biológicas'
+    ],
+    infraestruturas: [
+      'Salas de Aula Climatizadas',
+      'Sala de Vídeo e Multimédia',
+      'Área de Convenções Integrada no CEDENC'
+    ],
+    estatisticas: {
+      alunos_qtd: 420,
+      funcionarios_qtd: 18,
+      salas_qtd: 8
+    },
+    contactos: {
+      telefone: '+244 912 300 112',
+      email: 'unidade.cacuaco@colegiohenriques.ao',
+      horario_atendimento: 'Seg. a Sex. das 07:00 às 18:30 | Sáb. das 07:00 às 12:00'
+    }
+  },
+  {
+    id: 'escola-cakoyi',
+    nome: 'Colégio Cakoyi',
+    tipo_gestao: 'privada',
+    nivel_ensino: 'secundario',
+    turnos: ['Manhã', 'Tarde'],
+    localizacao: {
+      distrito: 'Mulenvos de Baixo',
+      bairro: 'Bairro Paraíso',
+      rua: 'Zona Residencial do Bairro Paraíso, Mulenvos'
+    },
+    coordenadores: [
+      { cargo: 'Coordenador', estado: 'Em Exercício de Funções' }
+    ],
+    cursos: [
+      'Ensino Geral Primário (1ª à 6ª Classe)',
+      'Ensino Geral Secundário — I Ciclo (7ª à 9ª Classe)'
+    ],
+    infraestruturas: [
+      'Salas de Aula Ativas para Ensino Regular',
+      'Gabinete de Apoio e Orientação Pedagógica',
+      'Pátio de Recreação ao Ar Livre'
+    ],
+    estatisticas: {
+      alunos_qtd: 380,
+      funcionarios_qtd: 14,
+      salas_qtd: 6
+    },
+    contactos: {
+      telefone: '+244 931 445 092',
+      email: 'colegiocakoyi@gmail.com',
+      horario_atendimento: 'Segunda a Sexta-feira, das 08:00 às 17:30'
+    }
+  },
+  {
+    id: 'escola-euclasio',
+    nome: 'Instituto Técnico Privado de Saúde Euclásio',
+    tipo_gestao: 'privada',
+    nivel_ensino: 'medio',
+    turnos: ['Manhã', 'Tarde', 'Pós-Laboral'],
+    localizacao: {
+      distrito: 'Kicolo',
+      bairro: 'Kicolo Centro',
+      rua: 'Estrada de Cacuaco, Km 14'
+    },
+    coordenadores: [
+      { cargo: 'Coordenador', estado: 'Em Exercício de Funções' }
+    ],
+    cursos: [
+      'Técnico de Enfermagem Geral',
+      'Técnico de Enfermagem e Análises Clínicas'
+    ],
+    infraestruturas: [
+      'Salas de Aula Climatizadas',
+      'Laboratório de Enfermagem',
+      'Biblioteca Técnica'
+    ],
+    estatisticas: {
+      alunos_qtd: 740,
+      funcionarios_qtd: 29,
+      salas_qtd: 10
+    },
+    contactos: {
+      telefone: '+244 945 220 334',
+      email: 'euclasio.saude@cacuaco.edu.ao',
+      horario_atendimento: 'Segunda a Sexta-feira, das 07:30 às 17:30'
+    }
+  }
+];
 
 const LOCALSTORAGE_KEY_SCHOOLS = 'cacuaco_escolas_prod_v1';
 const LOCALSTORAGE_KEY_INSTITUICOES = 'cacuaco_instituicoes_prod_v1';
@@ -449,19 +747,54 @@ export const getStoredSchools = (): Escola[] => {
     });
   };
 
+  const map = new Map<string, Escola>();
+
+  // 1. ESCOLAS_INICIAIS
+  ESCOLAS_INICIAIS.forEach(e => map.set(e.id, e));
+
+  // 2. Stored Schools
   try {
     const stored = localStorage.getItem(LOCALSTORAGE_KEY_SCHOOLS);
     if (stored) {
       const parsed = JSON.parse(stored);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return ensureMinPhotos(parsed);
+      if (Array.isArray(parsed)) {
+        parsed.forEach((s: any) => {
+          if (s && s.id) map.set(s.id, s);
+        });
       }
     }
-    return ensureMinPhotos(ESCOLAS_INICIAIS);
-  } catch (err) {
-    console.error('Erro ao obter escolas:', err);
-    return ensureMinPhotos(ESCOLAS_INICIAIS);
-  }
+  } catch {}
+
+  // 3. Instituicoes where categoria === 'escola'
+  try {
+    const insts = getStoredInstituicoes();
+    insts.forEach((inst: any) => {
+      if (inst.categoria === 'escola' || (inst.area_setorial && inst.area_setorial.toLowerCase().includes('educa'))) {
+        const escolaObj: Escola = {
+          id: inst.id,
+          nome: inst.nome,
+          tipo_gestao: inst.tipo_gestao || 'publica',
+          nivel_ensino: inst.nivel_ensino || inst.nivel_ensino_ou_especialidade || 'medio',
+          turnos: inst.turnos || ['Manhã', 'Tarde'],
+          localizacao: inst.localizacao || { distrito: inst.distrito || 'Sede', bairro: inst.bairro || '', rua: inst.rua || '' },
+          coordenadores: inst.coordenadores || [],
+          cursos: inst.cursos_ou_servicos || inst.cursos || [],
+          infraestruturas: inst.infraestruturas || [],
+          estatisticas: {
+            alunos_qtd: inst.estatisticas?.alunos_qtd || inst.estatisticas?.utentes_alunos_qtd || 500,
+            funcionarios_qtd: inst.estatisticas?.funcionarios_qtd || 20,
+            salas_qtd: inst.estatisticas?.salas_qtd || inst.estatisticas?.salas_ou_leitos_qtd || 10
+          },
+          contactos: inst.contactos || { telefone: inst.telefone || '', email: inst.email || '', horario_atendimento: inst.horario_atendimento || '' },
+          imagens: inst.imagens || (inst.foto_url ? [inst.foto_url] : [])
+        };
+        map.set(escolaObj.id, escolaObj);
+      }
+    });
+  } catch {}
+
+  const merged = Array.from(map.values());
+  return ensureMinPhotos(merged.length > 0 ? merged : ESCOLAS_INICIAIS);
 };
 
 export const saveSchoolsList = (list: Escola[]): void => {
