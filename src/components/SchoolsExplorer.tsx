@@ -442,6 +442,7 @@ export const SchoolsExplorer: React.FC = () => {
   const privadasQtd = escolas.filter(e => e.tipo_gestao === 'privada').length;
 
   const escolasFiltradas = escolas.filter(escola => {
+    if (escola.status === 'Inativa') return false;
     const termo = termoPesquisa.toLowerCase().trim();
     const correspondePesquisa = !termo ||
       (escola.nome || '').toLowerCase().includes(termo) ||

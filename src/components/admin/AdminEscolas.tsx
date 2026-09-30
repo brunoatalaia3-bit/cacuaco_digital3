@@ -294,19 +294,20 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
     setShowModal(false);
   };
 
-  // Eliminar Escola
-  const handleDeleteSchool = (id: string, nomeEscola: string) => {
+  // Desativar ou Reativar Escola (Oculta do Explorer Público)
+  const handleDesativarSchool = (id: string, nomeEscola: string, statusAtual: string) => {
     if (userRole === 'visualizador') {
-      onShowFeedback('Ação Bloqueada: O perfil de Visualizador não pode remover instituições.');
+      onShowFeedback('Ação Bloqueada: O perfil de Visualizador não pode alterar o estado de instituições.');
       return;
     }
-
-    if (window.confirm(`Tem a certeza que deseja eliminar a ficha da escola "${nomeEscola}"?`)) {
-      const updated = escolas.filter(s => s.id !== id);
-      saveSchoolsList(updated);
-      apiData.deleteSchool(id)
-        .then(() => onShowFeedback(`Escola "${nomeEscola}" removida da rede escolar e do Firestore.`))
-        .catch(err => console.warn('Erro ao eliminar escola via apiData:', err));
+    const novoStatus = statusAtual === 'Inativa' ? 'Ativa' : 'Inativa';
+    const updated = escolas.map(s => s.id === id ? { ...s, status: novoStatus as any } : s);
+    saveSchoolsList(updated);
+    const target = updated.find(s => s.id === id);
+    if (target) {
+      apiData.saveSchool(target)
+        .then(() => onShowFeedback(`Estado da escola "${nomeEscola}" alterado para "${novoStatus}". ${novoStatus === 'Inativa' ? 'A escola foi desativada e ocultada do explorador público.' : 'A escola foi reativada e exibida no explorador público.'}`))
+        .catch(err => console.warn('Erro ao atualizar estado da escola:', err));
     }
   };
 
@@ -1503,32 +1504,51 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
                 )}
               </div>
 
-              <div className="flex justify-end items-center gap-2 pt-3 border-t border-slate-100">
-                {isOperador ? (
+              <div className="flex flex-wrap justify-between items-center gap-2 pt-3 border-t border-slate-100">
+                <button
+                  onClick={() => setViewingSchool(esc)}
+                  className="px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-[#1054A3] text-xs font-bold rounded-lg flex items-center gap-1 cursor-pointer transition-colors"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>Detalhes</span>
+                </button>
+
+                <div className="flex items-center gap-1.5">
                   <button
                     onClick={() => handleOpenEditModal(esc)}
-                    className="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-[#1054A3] text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer transition-colors w-full justify-center"
+                    className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg flex items-center gap-1 cursor-pointer transition-colors"
+                    title="Editar"
                   >
-                    <Edit className="w-3.5 h-3.5 text-[#1054A3]" />
-                    <span>Preencher / Atualizar Dados Operacionais</span>
+                    <Edit className="w-3.5 h-3.5" />
+                    <span>Editar</span>
                   </button>
-                ) : isGestorDirecaoEducacao ? (
+
                   <button
-                    onClick={() => setViewingSchool(esc)}
-                    className="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-[#1054A3] text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer transition-colors w-full justify-center"
+                    onClick={() => handleDesativarSchool(esc.id, esc.nome, esc.status || 'Ativa')}
+                    className={`px-2.5 py-1.5 text-xs font-bold rounded-lg flex items-center gap-1 cursor-pointer transition-colors ${
+                      esc.status === 'Inativa' 
+                        ? 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800' 
+                        : 'bg-amber-100 hover:bg-amber-200 text-amber-800'
+                    }`}
+                    title={esc.status === 'Inativa' ? 'Reativar no Explorer Público' : 'Desativar (Ocultar do Público)'}
                   >
-                    <Eye className="w-3.5 h-3.5 text-[#1054A3]" />
-                    <span>Visualizar Informações Concedidas</span>
+                    <span>{esc.status === 'Inativa' ? 'Ativar' : 'Desativar'}</span>
                   </button>
-                ) : (
+
                   <button
-                    onClick={() => setViewingSchool(esc)}
-                    className="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-[#1054A3] text-xs font-bold rounded-lg flex items-center gap-1.5 cursor-pointer transition-colors w-full justify-center"
+                    onClick={() => {
+                      if (window.confirm(`Tem a certeza que deseja eliminar a escola "${esc.nome}"?`)) {
+                        apiData.deleteSchool(esc.id)
+                          .then(() => onShowFeedback(`Escola "${esc.nome}" eliminada.`))
+                          .catch(e => console.warn('Erro ao eliminar:', e));
+                      }
+                    }}
+                    className="px-2.5 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold rounded-lg flex items-center gap-1 cursor-pointer transition-colors"
+                    title="Eliminar"
                   >
-                    <Eye className="w-3.5 h-3.5 text-[#1054A3]" />
-                    <span>Visualizar Ficha & Dados Oficiais</span>
+                    <Trash2 className="w-3.5 h-3.5" />
                   </button>
-                )}
+                </div>
               </div>
 
             </div>

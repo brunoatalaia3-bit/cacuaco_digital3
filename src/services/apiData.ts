@@ -30,7 +30,8 @@ import {
   HealthFacility, 
   NewsItem, 
   StatisticItem, 
-  CategoriaInstituicao 
+  CategoriaInstituicao,
+  UserAccountItem 
 } from '../types';
 import { 
   Escola, 
@@ -43,6 +44,9 @@ import {
   getStoredInstituicoes, 
   getStoredProtocols, 
   getStoredNews,
+  getStoredUsers,
+  saveStoredUsers,
+  INITIAL_USERS,
   getDynamicStatistics
 } from '../data/municipalStore';
 import { 
@@ -53,9 +57,13 @@ import {
   fsEliminarProtocolo,
   fsSalvarNoticia,
   fsEliminarNoticia,
+  fsSalvarUtilizador,
+  fsEliminarUtilizador,
+  fsListarUtilizadores,
   FirestoreInstituicao,
   FirestoreProtocolo,
-  FirestoreNoticia
+  FirestoreNoticia,
+  FirestoreUsuario
 } from './firestoreService';
 
 const KEY_INSTITUICOES = 'cacuaco_instituicoes_unificadas_v2';
@@ -71,6 +79,7 @@ interface CentralState {
   healthFacilities: HealthFacility[];
   protocolos: CitizenProtocol[];
   noticias: ExtendedNewsItem[];
+  usuarios: UserAccountItem[];
   initialized: boolean;
 }
 
@@ -80,6 +89,7 @@ const state: CentralState = {
   healthFacilities: [],
   protocolos: [],
   noticias: [],
+  usuarios: [],
   initialized: false
 };
 
@@ -233,6 +243,53 @@ export function initializeRealtimeDataSync(): () => void {
     activeUnsubscribers.push(unsubNews);
   } catch (err) {
     console.warn('Erro ao inicializar escuta de notícias:', err);
+  }
+
+  // 4. Subscrição em Tempo Real: Utilizadores (Contas de Acesso)
+  try {
+    const unsubUsers = onSnapshot(collection(db, 'usuarios'), (snapshot) => {
+      const docs = snapshot.docs.map(d => {
+        const u = d.data();
+        const cleanEmail = (u.email || '').toLowerCase().trim();
+        return {
+          id: d.id || u.id || `user_${cleanEmail.replace(/[^a-z0-9_-]/g, '_')}`,
+          nome: u.nome || u.name || 'Utilizador',
+          email: cleanEmail,
+          senha: u.senha || 'admin',
+          cargo: u.cargo || 'Funcionário Municipal',
+          nivel: (u.nivel_acesso || u.nivel || 'operador') as any,
+          ambitoTipo: (u.ambito_tipo || u.ambitoTipo || 'municipio') as any,
+          direcaoId: u.direcao_id || u.direcaoId,
+          direcaoNome: u.direcaoNome,
+          areaSetorial: u.areaSetorial,
+          instituicoesIds: u.instituicoes_ids || u.instituicoesIds,
+          instituicaoDesignada: u.instituicaoDesignada,
+          permissoes: Array.isArray(u.permissoes) ? u.permissoes : ['visualizar'],
+          modulosAutorizados: u.modulosAutorizados || ['todas'],
+          status: (u.status || 'Ativa') as any,
+          ultimoAcesso: u.ultimo_acesso || u.ultimoAcesso || 'Ativo agora'
+        } as UserAccountItem;
+      });
+
+      const hasAdminGeral = docs.some(u => u.nivel === 'admin_geral' || (u.email && u.email.toLowerCase().includes('admin.geral')));
+      const hasAdminAdjunto = docs.some(u => u.nivel === 'admin_auxiliar' || (u.email && u.email.toLowerCase().includes('admin.adjunto')));
+
+      if (!hasAdminGeral) docs.unshift(INITIAL_USERS[0]);
+      if (!hasAdminAdjunto) docs.push(INITIAL_USERS[1]);
+
+      state.usuarios = docs;
+      try {
+        saveStoredUsers(docs);
+      } catch {}
+
+      window.dispatchEvent(new Event('municipal_users_changed'));
+      notifySubscribers();
+    }, (error) => {
+      console.warn('Alerta na subscrição em tempo real de utilizadores:', error);
+    });
+    activeUnsubscribers.push(unsubUsers);
+  } catch (err) {
+    console.warn('Erro ao inicializar escuta de utilizadores:', err);
   }
 
   return () => {
@@ -572,6 +629,97 @@ export const apiData = {
   },
 
   // --------------------------------------------------------------------------
+  // UTILIZADORES / CONTAS DE ACESSO (FIRESTORE REALTIME COMO FONTE DA VERDADE)
+  // --------------------------------------------------------------------------
+  async getUsers(): Promise<UserAccountItem[]> {
+    if (state.usuarios.length > 0) return state.usuarios;
+    try {
+      const snap = await getDocs(collection(db, 'usuarios'));
+      if (!snap.empty) {
+        const docs = snap.docs.map(d => {
+          const u = d.data();
+          const cleanEmail = (u.email || '').toLowerCase().trim();
+          return {
+            id: d.id || u.id,
+            nome: u.nome || u.name || 'Utilizador',
+            email: cleanEmail,
+            senha: u.senha || 'admin',
+            cargo: u.cargo || 'Funcionário Municipal',
+            nivel: (u.nivel_acesso || u.nivel || 'operador') as any,
+            ambitoTipo: (u.ambito_tipo || u.ambitoTipo || 'municipio') as any,
+            direcaoId: u.direcao_id || u.direcaoId,
+            direcaoNome: u.direcaoNome,
+            areaSetorial: u.areaSetorial,
+            instituicoesIds: u.instituicoes_ids || u.instituicoesIds,
+            instituicaoDesignada: u.instituicaoDesignada,
+            permissoes: Array.isArray(u.permissoes) ? u.permissoes : ['visualizar'],
+            modulosAutorizados: u.modulosAutorizados || ['todas'],
+            status: (u.status || 'Ativa') as any,
+            ultimoAcesso: u.ultimo_acesso || u.ultimoAcesso || 'Ativo agora'
+          } as UserAccountItem;
+        });
+
+        const hasAdminGeral = docs.some(u => u.nivel === 'admin_geral' || (u.email && u.email.toLowerCase().includes('admin.geral')));
+        const hasAdminAdjunto = docs.some(u => u.nivel === 'admin_auxiliar' || (u.email && u.email.toLowerCase().includes('admin.adjunto')));
+
+        if (!hasAdminGeral) docs.unshift(INITIAL_USERS[0]);
+        if (!hasAdminAdjunto) docs.push(INITIAL_USERS[1]);
+
+        state.usuarios = docs;
+        return docs;
+      }
+    } catch {}
+    return INITIAL_USERS;
+  },
+
+  async saveUser(user: Partial<UserAccountItem> & { nome: string; email: string }): Promise<UserAccountItem> {
+    const cleanEmail = user.email.toLowerCase().trim();
+    const id = user.id ? String(user.id) : `user_${cleanEmail.replace(/[^a-z0-9_-]/g, '_')}`;
+    const payload: FirestoreUsuario = {
+      id,
+      nome: user.nome.trim(),
+      email: cleanEmail,
+      senha: user.senha || 'admin',
+      cargo: user.cargo || 'Funcionário Municipal',
+      nivel: (user.nivel as any) || 'operador',
+      ambitoTipo: user.ambitoTipo || 'municipio',
+      direcaoId: user.direcaoId,
+      direcaoNome: user.direcaoNome,
+      areaSetorial: user.areaSetorial,
+      instituicoesIds: user.instituicoesIds,
+      instituicaoDesignada: user.instituicaoDesignada,
+      permissoes: user.permissoes || ['visualizar'],
+      modulosAutorizados: user.modulosAutorizados || ['todas'],
+      status: user.status || 'Ativa',
+      ultimoAcesso: user.ultimoAcesso || 'Ativo agora'
+    };
+
+    await fsSalvarUtilizador(payload);
+    state.usuarios = [payload as UserAccountItem, ...state.usuarios.filter(u => u.email !== cleanEmail && String(u.id) !== id)];
+    notifySubscribers();
+    return payload as UserAccountItem;
+  },
+
+  async updateUser(id: string | number, updates: Partial<UserAccountItem>): Promise<void> {
+    const current = state.usuarios.find(u => String(u.id) === String(id) || (updates.email && u.email === updates.email.toLowerCase().trim()));
+    if (!current) {
+      if (updates.nome && updates.email) {
+        await this.saveUser(updates as any);
+      }
+      return;
+    }
+    const merged = { ...current, ...updates };
+    await this.saveUser(merged);
+  },
+
+  async deleteUser(idOrEmail: string | number): Promise<void> {
+    await fsEliminarUtilizador(idOrEmail);
+    const raw = String(idOrEmail).toLowerCase().trim();
+    state.usuarios = state.usuarios.filter(u => String(u.id) !== raw && u.email.toLowerCase().trim() !== raw);
+    notifySubscribers();
+  },
+
+  // --------------------------------------------------------------------------
   // CONTADORES ESTATÍSTICOS DA HOME ("O Cacuaco em Números")
   // --------------------------------------------------------------------------
   getLiveStatistics(): StatisticItem[] {
@@ -749,6 +897,44 @@ export function useMunicipalStats() {
   }, []);
 
   return { statistics };
+}
+
+/**
+ * Hook para listar e gerir Utilizadores com sincronização em tempo real via Firestore
+ */
+export function useUsers() {
+  const [users, setUsers] = useState<UserAccountItem[]>(() => {
+    return state.usuarios.length > 0 ? state.usuarios : INITIAL_USERS;
+  });
+  const [loading, setLoading] = useState(false);
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    const data = await apiData.getUsers();
+    setUsers(data);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    const handleUpdate = () => {
+      setUsers(state.usuarios.length > 0 ? state.usuarios : INITIAL_USERS);
+    };
+    subscribers.add(handleUpdate);
+    window.addEventListener('municipal_users_changed', handleUpdate);
+    return () => {
+      subscribers.delete(handleUpdate);
+      window.removeEventListener('municipal_users_changed', handleUpdate);
+    };
+  }, []);
+
+  return {
+    users,
+    loading,
+    refresh,
+    saveUser: apiData.saveUser,
+    updateUser: apiData.updateUser,
+    deleteUser: apiData.deleteUser
+  };
 }
 
 export default apiData;

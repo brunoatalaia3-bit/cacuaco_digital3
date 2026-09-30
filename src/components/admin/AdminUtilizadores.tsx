@@ -16,6 +16,8 @@ import {
   INITIAL_USERS 
 } from '../../data/municipalStore';
 import { apiCriarUtilizador, apiListarUtilizadores, apiEliminarUtilizador } from '../../services/apiConfig';
+import { fsSubscreverUtilizadores } from '../../services/firestoreService';
+import { apiData } from '../../services/apiData';
 import { 
   LISTA_DIRECOES_MUNICIPAIS, 
   LISTA_PERMISSOES_BASICAS, 
@@ -231,11 +233,52 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
 
   useEffect(() => {
     loadUtilizadores();
+
+    // Subscrição em Tempo Real direta ao Cloud Firestore para Utilizadores (Contas)
+    const unsub = fsSubscreverUtilizadores((res) => {
+      if (Array.isArray(res) && res.length > 0) {
+        const localUsers = getStoredUsers();
+        const localMap = new Map(localUsers.map(u => [(u.email || '').toLowerCase().trim(), u]));
+        const mapped: UserAccountItem[] = res.map((u: any, idx: number) => {
+          const cleanEmail = (u.email || '').toLowerCase().trim();
+          const localItem = localMap.get(cleanEmail);
+          return {
+            id: u.id || localItem?.id || (idx + 1),
+            nome: u.nome || u.name || localItem?.nome || 'Utilizador',
+            email: cleanEmail,
+            senha: u.senha || localItem?.senha || 'admin',
+            cargo: u.cargo || localItem?.cargo || 'Funcionário Municipal',
+            nivel: (u.nivel_acesso || u.nivel || localItem?.nivel || 'operador') as any,
+            ambitoTipo: (u.ambito_tipo || u.ambitoTipo || localItem?.ambitoTipo || 'municipio') as any,
+            direcaoId: u.direcao_id || u.direcaoId || localItem?.direcaoId,
+            direcaoNome: u.direcaoNome || localItem?.direcaoNome,
+            areaSetorial: u.areaSetorial || localItem?.areaSetorial,
+            instituicoesIds: u.instituicoes_ids || u.instituicoesIds || localItem?.instituicoesIds,
+            instituicaoDesignada: u.instituicaoDesignada || localItem?.instituicaoDesignada,
+            permissoes: Array.isArray(u.permissoes) ? u.permissoes : (localItem?.permissoes || ['visualizar']),
+            modulosAutorizados: u.modulosAutorizados || localItem?.modulosAutorizados || ['todas'],
+            status: (u.status || localItem?.status || 'Ativa') as any,
+            ultimoAcesso: u.ultimo_acesso || u.ultimoAcesso || localItem?.ultimoAcesso || 'Ativo agora'
+          };
+        });
+
+        const hasAdminGeral = mapped.some(u => u.nivel === 'admin_geral' || (u.email && u.email.toLowerCase().includes('admin.geral')));
+        const hasAdminAdjunto = mapped.some(u => u.nivel === 'admin_auxiliar' || (u.email && u.email.toLowerCase().includes('admin.adjunto')));
+
+        if (!hasAdminGeral) mapped.unshift(INITIAL_USERS[0]);
+        if (!hasAdminAdjunto) mapped.push(INITIAL_USERS[1]);
+
+        setUtilizadores(mapped);
+        saveStoredUsers(mapped);
+      }
+    });
+
     const handleUsersChanged = () => {
       loadUtilizadores();
     };
     window.addEventListener('municipal_users_changed', handleUsersChanged);
     return () => {
+      unsub();
       window.removeEventListener('municipal_users_changed', handleUsersChanged);
     };
   }, []);
@@ -466,21 +509,7 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
     const userId = `user_${cleanEmail.replace(/[^a-z0-9_-]/g, '_')}`;
 
     try {
-      await apiCriarUtilizador({
-        id: userId,
-        nome: formData.nome.trim(),
-        email: cleanEmail,
-        senha: formData.senha,
-        cargo: formData.cargo.trim(),
-        nivel: formData.nivel,
-        ambito: formData.ambitoTipo,
-        direcaoId: (formData.ambitoTipo === 'direcao' || formData.ambitoTipo === 'instituicao') ? formData.direcaoId : undefined,
-        instituicoesIds: formData.ambitoTipo === 'instituicao' ? formData.instituicoesIds : undefined,
-        permissoes: formData.nivel === 'visualizador' ? ['visualizar'] : formData.permissoes,
-        status: 'Ativa'
-      });
-
-      createStoredUser({
+      await apiData.saveUser({
         id: userId,
         nome: formData.nome.trim(),
         email: cleanEmail,
@@ -491,11 +520,9 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
         direcaoId: (formData.ambitoTipo === 'direcao' || formData.ambitoTipo === 'instituicao') ? formData.direcaoId : undefined,
         instituicoesIds: formData.ambitoTipo === 'instituicao' ? formData.instituicoesIds : undefined,
         permissoes: formData.nivel === 'visualizador' ? ['visualizar'] : formData.permissoes,
-        status: 'Ativa',
-        ultimoAcesso: 'Conta ativa e operacional'
+        status: 'Ativa'
       });
 
-      await loadUtilizadores();
       setShowNovoModal(false);
       onShowFeedback(`Utilizador "${formData.nome}" registado e sincronizado na base de dados com sucesso!`);
     } catch (err: any) {
@@ -539,13 +566,14 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
   };
 
   // Salvar Edição
-  const handleSalvarEdicao = (e: React.FormEvent) => {
+  const handleSalvarEdicao = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingUser) return;
 
-    updateStoredUser(editingUser.id, {
+    await apiData.updateUser(editingUser.id, {
       nome: formData.nome.trim(),
       email: formData.email.trim().toLowerCase(),
+      senha: formData.senha,
       cargo: formData.cargo.trim(),
       nivel: formData.nivel,
       ambitoTipo: formData.ambitoTipo,
@@ -559,13 +587,13 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
   };
 
   // Aprovar Conta Pendente
-  const handleAprovarConta = (id: number | string, nome: string) => {
-    updateStoredUser(id, { status: 'Ativa', ultimoAcesso: 'Aprovada hoje' });
+  const handleAprovarConta = async (id: number | string, nome: string) => {
+    await apiData.updateUser(id, { status: 'Ativa', ultimoAcesso: 'Aprovada hoje' });
     onShowFeedback(`Conta de "${nome}" foi APROVADA e ativada.`);
   };
 
   // Alternar Bloqueio / Ativação
-  const handleToggleStatus = (id: number | string, currentStatus: UserAccountStatus) => {
+  const handleToggleStatus = async (id: number | string, currentStatus: UserAccountStatus) => {
     const targetUser = utilizadores.find(u => String(u.id) === String(id));
     if (!targetUser) return;
 
@@ -584,7 +612,7 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
     else if (currentStatus === 'Bloqueada') novoStatus = 'Desativada';
     else novoStatus = 'Ativa';
 
-    updateStoredUser(id, { status: novoStatus });
+    await apiData.updateUser(id, { status: novoStatus });
     onShowFeedback(`Estado da conta de ${targetUser.nome} alterado para "${novoStatus}".`);
   };
 
@@ -644,21 +672,17 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
   };
 
   // Confirmação Efetiva de Eliminação de Utilizador
-  const handleConfirmarEliminacao = () => {
+  const handleConfirmarEliminacao = async () => {
     if (!userToDelete) return;
 
     const { id, nome, email, nivel, direcaoId, areaSetorial } = userToDelete;
     const dirId = direcaoId || (areaSetorial ? areaSetorial.toLowerCase() : '');
     const dirNome = LISTA_DIRECOES_MUNICIPAIS.find(d => d.id === dirId)?.nome || areaSetorial || 'Direção';
 
-    // 1. Remover do armazenamento persistente e Firestore
-    deleteStoredUser(id, email);
-    apiEliminarUtilizador(email || id).catch(e => console.warn('Erro ao eliminar no Firestore:', e));
+    // 1. Remover do Firestore e emitir atualização em tempo real
+    await apiData.deleteUser(email || id);
 
-    // 2. Atualizar estado local imediatamente
-    setUtilizadores(prev => prev.filter(u => String(u.id) !== String(id) && (!email || u.email.toLowerCase().trim() !== email.toLowerCase().trim())));
-
-    // 3. Fechar modal de confirmação
+    // 2. Fechar modal de confirmação
     setUserToDelete(null);
 
     if (nivel === 'admin_auxiliar') {
