@@ -60,6 +60,7 @@ import {
   fsSalvarUtilizador,
   fsEliminarUtilizador,
   fsListarUtilizadores,
+  sanitizeForFirestore,
   FirestoreInstituicao,
   FirestoreProtocolo,
   FirestoreNoticia,
@@ -675,7 +676,7 @@ export const apiData = {
   async saveUser(user: Partial<UserAccountItem> & { nome: string; email: string }): Promise<UserAccountItem> {
     const cleanEmail = user.email.toLowerCase().trim();
     const id = user.id ? String(user.id) : `user_${cleanEmail.replace(/[^a-z0-9_-]/g, '_')}`;
-    const payload: FirestoreUsuario = {
+    const payload: FirestoreUsuario = sanitizeForFirestore({
       id,
       nome: user.nome.trim(),
       email: cleanEmail,
@@ -692,7 +693,7 @@ export const apiData = {
       modulosAutorizados: user.modulosAutorizados || ['todas'],
       status: user.status || 'Ativa',
       ultimoAcesso: user.ultimoAcesso || 'Ativo agora'
-    };
+    });
 
     await fsSalvarUtilizador(payload);
     state.usuarios = [payload as UserAccountItem, ...state.usuarios.filter(u => u.email !== cleanEmail && String(u.id) !== id)];

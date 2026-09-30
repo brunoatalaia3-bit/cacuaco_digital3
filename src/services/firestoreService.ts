@@ -15,6 +15,31 @@ import {
 } from 'firebase/firestore';
 import { db } from '../firebase/config';
 
+/**
+ * Remove recursivamente todas as propriedades com valor `undefined` de um objeto ou array.
+ * O Cloud Firestore rejeita estritamente qualquer campo com valor `undefined` (lançando erro no setDoc/addDoc).
+ */
+export function sanitizeForFirestore<T>(data: T): T {
+  if (data === null || data === undefined) {
+    return data;
+  }
+  if (Array.isArray(data)) {
+    return data
+      .filter(item => item !== undefined)
+      .map(item => sanitizeForFirestore(item)) as unknown as T;
+  }
+  if (typeof data === 'object' && !(data instanceof Date)) {
+    const cleaned: Record<string, any> = {};
+    for (const [key, value] of Object.entries(data)) {
+      if (value !== undefined) {
+        cleaned[key] = sanitizeForFirestore(value);
+      }
+    }
+    return cleaned as T;
+  }
+  return data;
+}
+
 // ==========================================
 // 1. INTERFACES DE DADOS FIRESTORE
 // ==========================================
@@ -269,12 +294,12 @@ export async function fsBuscarProtocoloPorNumeroOuBi(queryStr: string): Promise<
 
 export async function fsCriarProtocolo(data: Omit<FirestoreProtocolo, 'id'> & { id?: string }): Promise<FirestoreProtocolo> {
   const docId = data.protocolo || data.id || `prot_${Date.now()}`;
-  const payload = {
+  const payload = sanitizeForFirestore({
     ...data,
     id: docId,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp()
-  };
+  });
   try {
     const dRef = doc(db, 'protocolos', docId);
     await setDoc(dRef, payload, { merge: true });
@@ -288,10 +313,10 @@ export async function fsCriarProtocolo(data: Omit<FirestoreProtocolo, 'id'> & { 
 
 export async function fsAtualizarProtocolo(id: string, updates: Partial<FirestoreProtocolo>): Promise<void> {
   const dRef = doc(db, 'protocolos', id);
-  await setDoc(dRef, {
+  await setDoc(dRef, sanitizeForFirestore({
     ...updates,
     updatedAt: serverTimestamp()
-  }, { merge: true });
+  }), { merge: true });
 }
 
 export async function fsEliminarProtocolo(id: string): Promise<void> {
@@ -328,12 +353,12 @@ export function fsSubscreverNoticias(callback: (noticias: FirestoreNoticia[]) =>
 export async function fsSalvarNoticia(noticia: FirestoreNoticia): Promise<string> {
   const id = noticia.id || `noticia-${Date.now()}`;
   const dRef = doc(db, 'noticias', id);
-  await setDoc(dRef, {
+  await setDoc(dRef, sanitizeForFirestore({
     ...noticia,
     id,
     updatedAt: serverTimestamp(),
     createdAt: noticia.createdAt || serverTimestamp()
-  }, { merge: true });
+  }), { merge: true });
   return id;
 }
 
@@ -366,11 +391,11 @@ export function fsSubscreverInstituicoes(callback: (insts: FirestoreInstituicao[
 export async function fsSalvarInstituicao(inst: FirestoreInstituicao): Promise<void> {
   const id = inst.id || `inst-${Date.now()}`;
   const dRef = doc(db, 'instituicoes', id);
-  await setDoc(dRef, {
+  await setDoc(dRef, sanitizeForFirestore({
     ...inst,
     id,
     updatedAt: serverTimestamp()
-  }, { merge: true });
+  }), { merge: true });
 }
 
 export async function fsEliminarInstituicao(id: string): Promise<void> {
@@ -402,12 +427,12 @@ export function fsSubscreverCadastramentos(callback: (cadastramentos: FirestoreC
 export async function fsSalvarCadastramento(cad: FirestoreCadastramentoComercial): Promise<string> {
   const id = cad.id || `comercial-${Date.now()}`;
   const dRef = doc(db, 'cadastramentos_comerciais', id);
-  await setDoc(dRef, {
+  await setDoc(dRef, sanitizeForFirestore({
     ...cad,
     id,
     updatedAt: serverTimestamp(),
     createdAt: cad.createdAt || serverTimestamp()
-  }, { merge: true });
+  }), { merge: true });
   return id;
 }
 
@@ -440,12 +465,12 @@ export function fsSubscreverComunicados(callback: (coms: FirestoreComunicado[]) 
 export async function fsSalvarComunicado(com: FirestoreComunicado): Promise<string> {
   const id = com.id || `com-${Date.now()}`;
   const dRef = doc(db, 'comunicados_institucionais', id);
-  await setDoc(dRef, {
+  await setDoc(dRef, sanitizeForFirestore({
     ...com,
     id,
     updatedAt: serverTimestamp(),
     createdAt: com.createdAt || serverTimestamp()
-  }, { merge: true });
+  }), { merge: true });
   return id;
 }
 
@@ -495,12 +520,13 @@ export async function fsSalvarUtilizador(u: FirestoreUsuario): Promise<string> {
   const cleanEmail = (u.email || '').toLowerCase().trim();
   const id = cleanEmail ? `user_${cleanEmail.replace(/[^a-z0-9_-]/g, '_')}` : String(u.id);
   const dRef = doc(db, 'usuarios', id);
-  await setDoc(dRef, {
+  const payload = sanitizeForFirestore({
     ...u,
     id: u.id || id,
     email: cleanEmail || u.email,
     updatedAt: serverTimestamp()
-  }, { merge: true });
+  });
+  await setDoc(dRef, payload, { merge: true });
   return id;
 }
 
@@ -548,11 +574,11 @@ export async function fsListarEventos(): Promise<FirestoreEvento[]> {
 export async function fsSalvarEvento(evento: FirestoreEvento): Promise<string> {
   const id = evento.id || `evento-${Date.now()}`;
   const dRef = doc(db, 'eventos', id);
-  await setDoc(dRef, {
+  await setDoc(dRef, sanitizeForFirestore({
     ...evento,
     id,
     updatedAt: serverTimestamp()
-  }, { merge: true });
+  }), { merge: true });
   return id;
 }
 
@@ -584,10 +610,10 @@ export async function fsObterConfiguracoes(): Promise<any> {
 }
 
 export async function fsSalvarConfiguracoes(dados: any): Promise<void> {
-  await setDoc(doc(db, 'configuracoes', 'site'), {
+  await setDoc(doc(db, 'configuracoes', 'site'), sanitizeForFirestore({
     ...dados,
     updatedAt: serverTimestamp()
-  }, { merge: true });
+  }), { merge: true });
 }
 
 // ==========================================
