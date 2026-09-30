@@ -13,6 +13,7 @@ import { ModalEnviarComunicado } from './ModalEnviarComunicado';
 import { comprimirArquivoParaDataUrl } from '../../utils/imageOptimizer';
 import { getDefaultDirectorPhoto } from '../../data/direcoesEntidadesData';
 import { FotoUploadField } from '../common/FotoUploadField';
+import { CursoSelectorField } from '../CursoSelectorField';
 
 /*
  =========================================================================
@@ -394,7 +395,7 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
       imagens: fotosFinais,
       documento_pdf: pdfAnexo || undefined,
       status_operacional: 'Ativa',
-      approval_status: editingInst ? (isApprovalRequired ? 'Pendente' : editingInst.approval_status) : initialApprovalStatus,
+      approval_status: editingInst ? (editingInst.approval_status === 'Publicado' ? 'Publicado' : (isApprovalRequired ? 'Pendente' : editingInst.approval_status)) : initialApprovalStatus,
       submetido_por: userEmail,
       aprovado_por: isApprovalRequired ? undefined : 'Administrador/Gestor Setorial',
       data_ultima_modificacao: new Date().toISOString().split('T')[0]
@@ -954,16 +955,13 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
             </div>
           </div>
 
-          <div>
-            <label className="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Serviços / Cursos Oferecidos (Separados por vírgula)</label>
-            <input 
-              type="text" 
-              value={servicosStr}
-              onChange={(e) => setServicosStr(e.target.value)}
-              placeholder="Ex: Curso de Informática, Consulta Externa, Venda de Frescos..."
-              className="w-full text-xs p-2.5 bg-slate-50 border border-slate-300 rounded-xl"
-            />
-          </div>
+          <CursoSelectorField
+            cursosStr={servicosStr}
+            onChange={(val) => setServicosStr(val)}
+            nivelEnsino={especialidade || areaSetorial}
+            label="Serviços / Cursos e Oferta Formativa"
+            sublabel="Para escolas e instituições de ensino, adicione ou selecione os cursos leccionados."
+          />
 
           <div>
             <label className="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Infraestruturas Disponíveis (Separadas por vírgula)</label>

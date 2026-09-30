@@ -1043,10 +1043,10 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
           <div className="fixed inset-0" onClick={() => setSelectedFacility(null)}></div>
 
           {/* Modal Container */}
-          <div className="relative bg-white rounded-xl shadow-2xl border border-[#DEE2E6] w-full max-w-3xl overflow-hidden z-10 animate-in zoom-in-95 duration-150 flex flex-col my-8 max-h-[90vh]">
+          <div className="relative bg-white rounded-xl shadow-2xl border border-[#DEE2E6] w-full max-w-3xl overflow-hidden z-10 animate-in zoom-in-95 duration-150 flex flex-col my-auto max-h-[92vh]">
             
             {/* Header */}
-            <div className="bg-rose-700 text-white p-5 flex items-start justify-between">
+            <div className="bg-rose-700 text-white p-4 sm:p-5 flex items-start justify-between shrink-0">
               <div className="space-y-1.5 pr-6">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className={`px-2 py-0.5 rounded-full text-[8px] font-extrabold uppercase tracking-wider ${
@@ -1073,16 +1073,16 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
               </button>
             </div>
 
-            {/* Foto da Fachada / Instalações em destaque no modal se existir */}
+            {/* Foto da Fachada / Instalações compacta para maximizar área de conteúdo útil */}
             {(selectedFacility.foto_url || (selectedFacility.imagens && selectedFacility.imagens[0])) && (
-              <div className="w-full h-44 sm:h-56 bg-slate-900 relative overflow-hidden shrink-0 border-b border-slate-200">
+              <div className="w-full h-24 sm:h-32 bg-slate-900 relative overflow-hidden shrink-0 border-b border-slate-200">
                 <img
                   src={selectedFacility.foto_url || selectedFacility.imagens![0]}
                   alt={selectedFacility.name}
-                  className="w-full h-full object-cover"
+                  className="w-full h-full object-cover object-center"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent flex items-end p-4">
-                  <span className="text-[11px] font-bold text-white bg-black/60 px-2.5 py-1 rounded-md">
+                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent flex items-end p-2.5 sm:p-3">
+                  <span className="text-[10px] font-bold text-white bg-black/50 px-2 py-0.5 rounded backdrop-blur-xs">
                     Fotografia Oficial da Fachada / Instalações de Saúde
                   </span>
                 </div>

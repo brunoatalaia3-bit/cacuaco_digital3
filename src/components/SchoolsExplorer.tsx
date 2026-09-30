@@ -22,6 +22,7 @@ import {
   FileDown
 } from 'lucide-react';
 import { Escola, getStoredSchools, saveSchoolsList, addProtocolo, CitizenProtocol, sincronizarInstituicoesComFirestore, normalizeEscola } from '../data/municipalStore';
+import { CursoSelectorField } from './CursoSelectorField';
 import { fsSubscreverInstituicoes } from '../services/firestoreService';
 import { FotoUploadField } from './common/FotoUploadField';
 import { getDefaultDirectorPhoto, getDefaultDirecaoPhotos } from '../data/direcoesEntidadesData';
@@ -845,10 +846,10 @@ export const SchoolsExplorer: React.FC = () => {
           <div className="fixed inset-0" onClick={() => setEscolaSelecionada(null)}></div>
 
           {/* Modal Container */}
-          <div className="relative bg-white rounded-xl shadow-2xl border border-[#DEE2E6] w-full max-w-3xl overflow-hidden z-10 animate-in zoom-in-95 duration-150 flex flex-col my-8 max-h-[90vh]">
+          <div className="relative bg-white rounded-xl shadow-2xl border border-[#DEE2E6] w-full max-w-3xl overflow-hidden z-10 animate-in zoom-in-95 duration-150 flex flex-col my-auto max-h-[92vh]">
             
             {/* Header */}
-            <div className="bg-[#1054A3] text-white p-5 flex items-start justify-between">
+            <div className="bg-[#1054A3] text-white p-4 sm:p-5 flex items-start justify-between shrink-0">
               <div className="space-y-1.5 pr-6">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className={`px-2 py-0.5 rounded-full text-[8px] font-extrabold uppercase tracking-wider ${
@@ -876,16 +877,16 @@ export const SchoolsExplorer: React.FC = () => {
               </button>
             </div>
 
-            {/* Foto da Fachada em destaque no modal se existir */}
+            {/* Foto da Fachada compacta para maximizar área de conteúdo útil */}
             {(escolaSelecionada.foto_url || (escolaSelecionada.imagens && escolaSelecionada.imagens[0])) && (
-              <div className="w-full h-44 sm:h-56 bg-slate-900 relative overflow-hidden shrink-0 border-b border-slate-200">
+              <div className="w-full h-24 sm:h-32 bg-slate-900 relative overflow-hidden shrink-0 border-b border-slate-200">
                 <img
                   src={escolaSelecionada.foto_url || escolaSelecionada.imagens![0]}
                   alt={escolaSelecionada.nome}
-                  className="w-full h-full object-cover"
+                  className="w-full h-full object-cover object-center"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent flex items-end p-4">
-                  <span className="text-[11px] font-bold text-white bg-black/60 px-2.5 py-1 rounded-md">
+                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent flex items-end p-2.5 sm:p-3">
+                  <span className="text-[10px] font-bold text-white bg-black/50 px-2 py-0.5 rounded backdrop-blur-xs">
                     Fotografia Oficial da Fachada / Instalações
                   </span>
                 </div>
@@ -1388,18 +1389,16 @@ export const SchoolsExplorer: React.FC = () => {
 
               {/* Section 3: Cursos e Infraestrutura */}
               <div className="space-y-4">
-                <h4 className="text-xs font-bold text-[#1054A3] uppercase tracking-wider border-b pb-1.5">3. Cursos e Infraestrutura</h4>
+                <h4 className="text-xs font-bold text-[#1054A3] uppercase tracking-wider border-b pb-1.5">3. Cursos Oferecidos e Infraestrutura</h4>
                 <div className="grid grid-cols-1 gap-4">
-                  <div>
-                    <label className="block text-[10px] font-bold text-[#5C677D] uppercase mb-1">Cursos / Subsistemas (Separados por vírgula)</label>
-                    <input
-                      type="text"
-                      placeholder="Ex: Ensino Regular Primário, Técnico de Informática, Ciências Físicas e Biológicas"
-                      value={novosCursos}
-                      onChange={(e) => setNovosCursos(e.target.value)}
-                      className="w-full bg-slate-50 border border-[#DEE2E6] focus:border-[#1054A3] focus:bg-white text-xs font-semibold p-2.5 rounded-lg focus:outline-none transition-colors text-slate-800"
-                    />
-                  </div>
+                  <CursoSelectorField
+                    cursosStr={novosCursos}
+                    onChange={(val) => setNovosCursos(val)}
+                    nivelEnsino={novoNivelEscola}
+                    label="Cursos e Oferta Formativa"
+                    sublabel="Para o Ensino Médio / Técnico, selecione os cursos autorizados leccionados nesta escola."
+                  />
+
                   <div>
                     <label className="block text-[10px] font-bold text-[#5C677D] uppercase mb-1">Instalações / Recursos (Separados por vírgula)</label>
                     <input

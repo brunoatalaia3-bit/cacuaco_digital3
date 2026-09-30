@@ -16,6 +16,7 @@ import { getDefaultDirectorPhoto } from '../../data/direcoesEntidadesData';
 import { apiCriarInstituicao, apiEditarInstituicao, apiEliminarInstituicao } from '../../services/apiConfig';
 import { apiData } from '../../services/apiData';
 import { FotoUploadField } from '../common/FotoUploadField';
+import { CursoSelectorField } from '../CursoSelectorField';
 import { comprimirArquivoParaDataUrl } from '../../utils/imageOptimizer';
 
 interface AdminEscolasProps {
@@ -455,7 +456,7 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
                 </p>
               </div>
 
-              {isOperador && (
+              {(!isAdmin && !isReadOnly) && (
                 <div className="flex flex-col sm:flex-row gap-2">
                   <button
                     type="button"
@@ -463,7 +464,7 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
                     className="px-3.5 py-2 bg-[#1054A3] hover:bg-[#0D4485] text-white rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 shadow-xs"
                   >
                     <Edit className="w-4 h-4" />
-                    <span>Retificar Dados</span>
+                    <span>Configurar Conteúdo & Retificar Dados</span>
                   </button>
 
                   {onNavigateToNoticias && (
@@ -540,7 +541,7 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
                   Oferta Formativa & Cursos Ministrados
                 </h4>
               </div>
-              {isOperador && (
+              {(!isAdmin && !isReadOnly) && (
                 <button
                   type="button"
                   onClick={() => handleOpenEditModal(minhaEscola)}
@@ -576,7 +577,7 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
                   Instalações & Infraestruturas
                 </h4>
               </div>
-              {isOperador && (
+              {(!isAdmin && !isReadOnly) && (
                 <button
                   type="button"
                   onClick={() => handleOpenEditModal(minhaEscola)}
@@ -906,15 +907,12 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
 
                 {/* Cursos e Infraestruturas */}
                 <div className="space-y-3">
-                  <div className="space-y-1">
-                    <label className="font-bold text-slate-700">Cursos e Oferta Formativa (separados por vírgula)</label>
-                    <textarea
-                      value={cursos}
-                      onChange={(e) => setCursos(e.target.value)}
-                      rows={2}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#1054A3] outline-hidden"
-                    />
-                  </div>
+                  <CursoSelectorField
+                    cursosStr={cursos}
+                    onChange={(val) => setCursos(val)}
+                    nivelEnsino={nivelEnsino}
+                    label="Cursos e Oferta Formativa (Ensino Médio / Técnico)"
+                  />
 
                   <div className="space-y-1">
                     <label className="font-bold text-slate-700">Infraestruturas e Instalações (separadas por vírgula)</label>
@@ -1308,20 +1306,14 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
           </div>
 
           {/* SECÇÃO 4: CURSOS E INFRAESTRUTURAS */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-2 bg-slate-50 p-4 rounded-xl border border-slate-200">
-              <label className="block text-xs font-extrabold text-[#1054A3] uppercase flex items-center gap-1.5">
-                <BookOpen className="w-4 h-4 text-amber-500" />
-                <span>Cursos / Oferta Formativa (Separados por vírgula)</span>
-              </label>
-              <textarea 
-                rows={3}
-                value={cursos}
-                onChange={(e) => setCursos(e.target.value)}
-                placeholder="Ex: Ensino Primário Geral, I Ciclo do Ensino Secundário..."
-                className="w-full text-xs p-2.5 bg-white border border-slate-300 rounded-lg focus:border-blue-600 focus:outline-none font-medium"
-              />
-            </div>
+          <div className="space-y-4">
+            <CursoSelectorField
+              cursosStr={cursos}
+              onChange={(val) => setCursos(val)}
+              nivelEnsino={nivelEnsino}
+              label="4. Cursos e Oferta Formativa (Ensino Médio / Técnico)"
+              sublabel="Especifique os cursos oficiais e cursos técnicos ministrados nesta escola."
+            />
 
             <div className="space-y-2 bg-slate-50 p-4 rounded-xl border border-slate-200">
               <label className="block text-xs font-extrabold text-[#1054A3] uppercase flex items-center gap-1.5">
@@ -1329,11 +1321,11 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
                 <span>Infraestruturas e Instalações (Separados por vírgula)</span>
               </label>
               <textarea 
-                rows={3}
+                rows={2}
                 value={infraestruturas}
                 onChange={(e) => setInfraestruturas(e.target.value)}
                 placeholder="Ex: 12 Salas Climatizadas, Laboratório de Informática, Quadra Desportiva..."
-                className="w-full text-xs p-2.5 bg-white border border-slate-300 rounded-lg focus:border-blue-600 focus:outline-none font-medium"
+                className="w-full text-xs p-2.5 bg-white border border-slate-300 rounded-lg focus:border-blue-600 focus:outline-none font-medium text-slate-800"
               />
             </div>
           </div>

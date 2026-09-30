@@ -82,7 +82,7 @@ export const AdminSaudeDetalheModal: React.FC<AdminSaudeDetalheModalProps> = ({
   if (!isOpen) return null;
 
   const isOperator = userRole === 'operador_institucional' || userRole === 'operador';
-  const isGestorInst = userRole === 'gestor_instituicao';
+  const isGestorInst = userRole === 'gestor_instituicao' || userRole === 'coordenador_instituicao';
   const isGestorDir = userRole === 'gestor_institucional' || userRole === 'gestor_direcao';
   const isAdmin = userRole === 'admin_geral' || userRole === 'admin' || userRole === 'admin_auxiliar';
 
