@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { 
   GraduationCap, Plus, Edit, Trash2, MapPin, Users, BookOpen, 
   Phone, Mail, Clock, CheckCircle2, AlertTriangle, Building2, 
-  Search, ShieldCheck, Image as ImageIcon, Save, X, Eye
+  Search, ShieldCheck, Image as ImageIcon, Save, X, Eye, Upload, Check
 } from 'lucide-react';
 import { 
   Escola, 
@@ -16,6 +16,7 @@ import { getDefaultDirectorPhoto } from '../../data/direcoesEntidadesData';
 import { apiCriarInstituicao, apiEditarInstituicao, apiEliminarInstituicao } from '../../services/apiConfig';
 import { apiData } from '../../services/apiData';
 import { FotoUploadField } from '../common/FotoUploadField';
+import { comprimirArquivoParaDataUrl } from '../../utils/imageOptimizer';
 
 interface AdminEscolasProps {
   onShowFeedback: (msg: string) => void;
@@ -83,6 +84,10 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
 
   const [foto1, setFoto1] = useState('');
   const [foto2, setFoto2] = useState('');
+  const [foto3, setFoto3] = useState('');
+  const [foto1Input, setFoto1Input] = useState('');
+  const [foto2Input, setFoto2Input] = useState('');
+  const [foto3Input, setFoto3Input] = useState('');
   const [imagemCapa, setImagemCapa] = useState('');
   const [statusEstado, setStatusEstado] = useState<'Ativa' | 'Em Obras' | 'Inativa'>('Ativa');
 
@@ -115,8 +120,13 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
     setDirectorCargo('Director Geral');
     setDirectorEstado('Em Exercício de Funções');
     setDirectorFoto(getDefaultDirectorPhoto(0));
-    setFoto1('');
-    setFoto2('');
+    const defaultPhotos = getDefaultCategoryPhotos('escola');
+    setFoto1(defaultPhotos[0] || '');
+    setFoto2(defaultPhotos[1] || '');
+    setFoto3(defaultPhotos[2] || '');
+    setFoto1Input('');
+    setFoto2Input('');
+    setFoto3Input('');
     setCursos('Ensino Primário Geral (1ª à 6ª Classe)');
     setInfraestruturas('Salas de Aula Climatizadas, Gabinete de Coordenação, Instalações Sanitárias');
     setAlunosQtd(450);
@@ -148,8 +158,17 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
     setDirectorFoto(escola.director?.fotoUrl || escola.director?.foto || escola.fotoUrl || dir?.foto || getDefaultDirectorPhoto(0));
 
     const defaultPhotos = getDefaultCategoryPhotos('escola');
-    setFoto1(escola.imagens?.[0] || defaultPhotos[0]);
-    setFoto2(escola.imagens?.[1] || defaultPhotos[1]);
+    const existingPhotos = escola.imagens && escola.imagens.length >= 3 
+      ? escola.imagens 
+      : escola.imagens && escola.imagens.length === 2 
+      ? [escola.imagens[0], escola.imagens[1], defaultPhotos[2]] 
+      : defaultPhotos;
+    setFoto1(existingPhotos[0] || '');
+    setFoto2(existingPhotos[1] || '');
+    setFoto3(existingPhotos[2] || '');
+    setFoto1Input('');
+    setFoto2Input('');
+    setFoto3Input('');
 
     setCursos(escola.cursos ? escola.cursos.join(', ') : '');
     setInfraestruturas(escola.infraestruturas ? escola.infraestruturas.join(', ') : '');
@@ -166,6 +185,46 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
     setStatusEstado((escola as any).status || 'Ativa');
 
     setShowModal(true);
+  };
+
+  const handleFotoSlotUpload = async (slot: 1 | 2 | 3, e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const { dataUrl, reducaoPercentual } = await comprimirArquivoParaDataUrl(file, 1200, 800, 0.82);
+      if (slot === 1) setFoto1(dataUrl);
+      else if (slot === 2) setFoto2(dataUrl);
+      else setFoto3(dataUrl);
+      onShowFeedback(`Fotografia ${slot} otimizada em WebP (${reducaoPercentual}% menor)!`);
+    } catch {
+      onShowFeedback('Erro ao processar imagem. Tente outro formato.');
+    }
+  };
+
+  const handleApplyFotoUrl = (slot: 1 | 2 | 3) => {
+    if (slot === 1 && foto1Input.trim()) {
+      setFoto1(foto1Input.trim());
+      setFoto1Input('');
+    } else if (slot === 2 && foto2Input.trim()) {
+      setFoto2(foto2Input.trim());
+      setFoto2Input('');
+    } else if (slot === 3 && foto3Input.trim()) {
+      setFoto3(foto3Input.trim());
+      setFoto3Input('');
+    }
+  };
+
+  const handleClearFotoSlot = (slot: 1 | 2 | 3) => {
+    if (slot === 1) setFoto1('');
+    else if (slot === 2) setFoto2('');
+    else setFoto3('');
+  };
+
+  const handleRestoreDefaultPhotos = () => {
+    const defaultPhotos = getDefaultCategoryPhotos('escola');
+    setFoto1(defaultPhotos[0] || '');
+    setFoto2(defaultPhotos[1] || '');
+    setFoto3(defaultPhotos[2] || '');
   };
 
   // Guardar Alterações (Criar ou Atualizar)
@@ -191,10 +250,14 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
     const fotosFinais: string[] = [];
     if (foto1.trim()) fotosFinais.push(foto1.trim());
     if (foto2.trim()) fotosFinais.push(foto2.trim());
+    if (foto3.trim()) fotosFinais.push(foto3.trim());
+
     if (fotosFinais.length === 0) {
-      fotosFinais.push(defaultPhotos[0], defaultPhotos[1]);
+      fotosFinais.push(defaultPhotos[0], defaultPhotos[1], defaultPhotos[2]);
     } else if (fotosFinais.length === 1) {
-      fotosFinais.push(defaultPhotos[1]);
+      fotosFinais.push(defaultPhotos[1], defaultPhotos[2]);
+    } else if (fotosFinais.length === 2) {
+      fotosFinais.push(defaultPhotos[2]);
     }
 
     const cursosArray = cursos.split(',').map(c => c.trim()).filter(Boolean);
@@ -1345,45 +1408,279 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
 
           </div>
 
-          {/* SECÇÃO 6: FOTOGRAFIAS DA INFRAESTRUTURA (OPCIONAL - MÍNIMO 2 FOTOS) */}
-          <div className="space-y-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
-            <div className="flex items-center justify-between">
+          {/* SECÇÃO 6: FOTOGRAFIAS DA INSTITUIÇÃO (1 CAPA PRINCIPAL + 2 INFRAESTRUTURAS) */}
+          <div className="space-y-4 bg-slate-50/90 p-4 rounded-2xl border border-slate-200">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <h5 className="text-xs font-extrabold text-[#1054A3] uppercase tracking-wider flex items-center gap-1.5">
                   <ImageIcon className="w-4 h-4 text-amber-500" />
-                  <span>6. Fotografias da Infraestrutura (Opcional — Mínimo 2 Fotos)</span>
+                  <span>6. Fotografias da Instituição (1 Capa Principal + 2 Infraestruturas)</span>
                 </h5>
                 <p className="text-[11px] text-slate-500 mt-0.5">
-                  Inserir fotos para mostrar a instituição é opcional. Caso não forneça fotos, são exibidas automaticamente as fotos de infraestrutura padrão da rede escolar.
+                  Carregue ficheiros de imagem diretamente do seu dispositivo ou insira o link da foto. Se não carregar imagens, o sistema utiliza automaticamente as imagens padrão.
                 </p>
               </div>
-              <span className="text-[10px] font-bold text-slate-600 bg-white px-2.5 py-1 rounded-full border border-slate-200">
-                Opcional
-              </span>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <span className={`text-[10px] font-black px-2.5 py-1 rounded-full uppercase flex items-center gap-1 ${
+                  foto1 && foto2 && foto3 
+                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' 
+                    : foto1 || foto2 || foto3
+                    ? 'bg-blue-100 text-blue-800 border border-blue-200'
+                    : 'bg-slate-200 text-slate-700 border border-slate-300'
+                }`}>
+                  {foto1 && foto2 && foto3 ? <CheckCircle2 className="w-3.5 h-3.5" /> : <ImageIcon className="w-3.5 h-3.5" />}
+                  <span>{foto1 && foto2 && foto3 ? '3 Fotos Carregadas' : foto1 || foto2 || foto3 ? 'Parcialmente Carregado' : 'Fotos Padrão (Opcional)'}</span>
+                </span>
+
+                <button
+                  type="button"
+                  onClick={handleRestoreDefaultPhotos}
+                  className="text-[10px] font-bold text-[#1054A3] hover:underline bg-white px-2.5 py-1 rounded border border-slate-200 cursor-pointer"
+                  title="Restaurar fotografias padrão da rede escolar"
+                >
+                  Restaurar Padrão
+                </button>
+              </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <label className="block text-[10px] font-bold text-slate-700 uppercase">Foto 1: Fachada Principal / Exterior (Opcional)</label>
-                <input 
-                  type="text"
-                  value={foto1}
-                  onChange={(e) => setFoto1(e.target.value)}
-                  placeholder="URL da foto da fachada da escola"
-                  className="w-full text-xs p-2.5 bg-white border border-slate-300 rounded-lg font-medium"
-                />
+            {/* Grid dos 3 Slots de Fotografia */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              
+              {/* SLOT 1: CAPA PRINCIPAL / FACHADA */}
+              <div className={`p-3 rounded-xl border transition-all ${
+                foto1 ? 'bg-white border-slate-200 shadow-2xs' : 'bg-slate-50 border-slate-200'
+              }`}>
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-[11px] font-black text-slate-800 uppercase flex items-center gap-1">
+                    <span className="w-4 h-4 rounded-full bg-[#1054A3] text-white flex items-center justify-center text-[9px] font-bold">1</span>
+                    <span>Foto 1: Capa Principal</span>
+                  </span>
+                  {foto1 ? (
+                    <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 flex items-center gap-0.5">
+                      <Check className="w-3 h-3" /> OK
+                    </span>
+                  ) : (
+                    <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-slate-200 text-slate-600">
+                      Opcional
+                    </span>
+                  )}
+                </div>
+
+                <div className="relative aspect-video rounded-lg overflow-hidden bg-slate-100 border border-slate-200 flex items-center justify-center mb-2">
+                  {foto1 ? (
+                    <>
+                      <img 
+                        src={foto1} 
+                        alt="Capa Principal" 
+                        className="w-full h-full object-cover object-center"
+                        onError={(e) => { (e.target as HTMLElement).style.display = 'none'; }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleClearFotoSlot(1)}
+                        className="absolute top-1.5 right-1.5 p-1 bg-rose-600 hover:bg-rose-700 text-white rounded shadow-xs cursor-pointer transition-colors"
+                        title="Remover"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </>
+                  ) : (
+                    <div className="text-center p-2">
+                      <ImageIcon className="w-6 h-6 text-slate-300 mx-auto mb-0.5" />
+                      <p className="text-[10px] text-slate-500 font-medium">Sem foto de capa</p>
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="w-full py-1.5 px-2 bg-blue-50 hover:bg-blue-100 text-[#1054A3] border border-blue-200 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{foto1 ? 'Substituir Ficheiro' : 'Carregar Ficheiro'}</span>
+                    <input 
+                      type="file" 
+                      accept="image/*" 
+                      className="hidden" 
+                      onChange={(e) => handleFotoSlotUpload(1, e)} 
+                    />
+                  </label>
+
+                  <div className="flex gap-1">
+                    <input 
+                      type="text" 
+                      placeholder="Ou URL da foto 1..." 
+                      value={foto1Input}
+                      onChange={(e) => setFoto1Input(e.target.value)}
+                      className="flex-1 text-[10px] p-1.5 bg-white border border-slate-300 rounded-lg"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleApplyFotoUrl(1)}
+                      disabled={!foto1Input.trim()}
+                      className="px-2 py-1 bg-slate-800 hover:bg-slate-900 disabled:opacity-40 text-white text-[10px] font-bold rounded-lg cursor-pointer"
+                    >
+                      Aplicar
+                    </button>
+                  </div>
+                </div>
               </div>
 
-              <div className="space-y-1.5">
-                <label className="block text-[10px] font-bold text-slate-700 uppercase">Foto 2: Pátio / Salas de Aula (Opcional)</label>
-                <input 
-                  type="text"
-                  value={foto2}
-                  onChange={(e) => setFoto2(e.target.value)}
-                  placeholder="URL da foto das instalações/salas"
-                  className="w-full text-xs p-2.5 bg-white border border-slate-300 rounded-lg font-medium"
-                />
+              {/* SLOT 2: INFRAESTRUTURA A (PÁTIO / SALAS) */}
+              <div className={`p-3 rounded-xl border transition-all ${
+                foto2 ? 'bg-white border-slate-200 shadow-2xs' : 'bg-slate-50 border-slate-200'
+              }`}>
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-[11px] font-black text-slate-800 uppercase flex items-center gap-1">
+                    <span className="w-4 h-4 rounded-full bg-[#1054A3] text-white flex items-center justify-center text-[9px] font-bold">2</span>
+                    <span>Foto 2: Infraestrutura A</span>
+                  </span>
+                  {foto2 ? (
+                    <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 flex items-center gap-0.5">
+                      <Check className="w-3 h-3" /> OK
+                    </span>
+                  ) : (
+                    <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-slate-200 text-slate-600">
+                      Opcional
+                    </span>
+                  )}
+                </div>
+
+                <div className="relative aspect-video rounded-lg overflow-hidden bg-slate-100 border border-slate-200 flex items-center justify-center mb-2">
+                  {foto2 ? (
+                    <>
+                      <img 
+                        src={foto2} 
+                        alt="Infraestrutura A" 
+                        className="w-full h-full object-cover object-center"
+                        onError={(e) => { (e.target as HTMLElement).style.display = 'none'; }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleClearFotoSlot(2)}
+                        className="absolute top-1.5 right-1.5 p-1 bg-rose-600 hover:bg-rose-700 text-white rounded shadow-xs cursor-pointer transition-colors"
+                        title="Remover"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </>
+                  ) : (
+                    <div className="text-center p-2">
+                      <ImageIcon className="w-6 h-6 text-slate-300 mx-auto mb-0.5" />
+                      <p className="text-[10px] text-slate-500 font-medium">Sem foto de infra 1</p>
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="w-full py-1.5 px-2 bg-blue-50 hover:bg-blue-100 text-[#1054A3] border border-blue-200 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{foto2 ? 'Substituir Ficheiro' : 'Carregar Ficheiro'}</span>
+                    <input 
+                      type="file" 
+                      accept="image/*" 
+                      className="hidden" 
+                      onChange={(e) => handleFotoSlotUpload(2, e)} 
+                    />
+                  </label>
+
+                  <div className="flex gap-1">
+                    <input 
+                      type="text" 
+                      placeholder="Ou URL da foto 2..." 
+                      value={foto2Input}
+                      onChange={(e) => setFoto2Input(e.target.value)}
+                      className="flex-1 text-[10px] p-1.5 bg-white border border-slate-300 rounded-lg"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleApplyFotoUrl(2)}
+                      disabled={!foto2Input.trim()}
+                      className="px-2 py-1 bg-slate-800 hover:bg-slate-900 disabled:opacity-40 text-white text-[10px] font-bold rounded-lg cursor-pointer"
+                    >
+                      Aplicar
+                    </button>
+                  </div>
+                </div>
               </div>
+
+              {/* SLOT 3: INFRAESTRUTURA B (LABORATÓRIOS / QUADRA / INTERIOR) */}
+              <div className={`p-3 rounded-xl border transition-all ${
+                foto3 ? 'bg-white border-slate-200 shadow-2xs' : 'bg-slate-50 border-slate-200'
+              }`}>
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-[11px] font-black text-slate-800 uppercase flex items-center gap-1">
+                    <span className="w-4 h-4 rounded-full bg-[#1054A3] text-white flex items-center justify-center text-[9px] font-bold">3</span>
+                    <span>Foto 3: Infraestrutura B</span>
+                  </span>
+                  {foto3 ? (
+                    <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 flex items-center gap-0.5">
+                      <Check className="w-3 h-3" /> OK
+                    </span>
+                  ) : (
+                    <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-slate-200 text-slate-600">
+                      Opcional
+                    </span>
+                  )}
+                </div>
+
+                <div className="relative aspect-video rounded-lg overflow-hidden bg-slate-100 border border-slate-200 flex items-center justify-center mb-2">
+                  {foto3 ? (
+                    <>
+                      <img 
+                        src={foto3} 
+                        alt="Infraestrutura B" 
+                        className="w-full h-full object-cover object-center"
+                        onError={(e) => { (e.target as HTMLElement).style.display = 'none'; }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleClearFotoSlot(3)}
+                        className="absolute top-1.5 right-1.5 p-1 bg-rose-600 hover:bg-rose-700 text-white rounded shadow-xs cursor-pointer transition-colors"
+                        title="Remover"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </>
+                  ) : (
+                    <div className="text-center p-2">
+                      <ImageIcon className="w-6 h-6 text-slate-300 mx-auto mb-0.5" />
+                      <p className="text-[10px] text-slate-500 font-medium">Sem foto de infra 2</p>
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="w-full py-1.5 px-2 bg-blue-50 hover:bg-blue-100 text-[#1054A3] border border-blue-200 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{foto3 ? 'Substituir Ficheiro' : 'Carregar Ficheiro'}</span>
+                    <input 
+                      type="file" 
+                      accept="image/*" 
+                      className="hidden" 
+                      onChange={(e) => handleFotoSlotUpload(3, e)} 
+                    />
+                  </label>
+
+                  <div className="flex gap-1">
+                    <input 
+                      type="text" 
+                      placeholder="Ou URL da foto 3..." 
+                      value={foto3Input}
+                      onChange={(e) => setFoto3Input(e.target.value)}
+                      className="flex-1 text-[10px] p-1.5 bg-white border border-slate-300 rounded-lg"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleApplyFotoUrl(3)}
+                      disabled={!foto3Input.trim()}
+                      className="px-2 py-1 bg-slate-800 hover:bg-slate-900 disabled:opacity-40 text-white text-[10px] font-bold rounded-lg cursor-pointer"
+                    >
+                      Aplicar
+                    </button>
+                  </div>
+                </div>
+              </div>
+
             </div>
           </div>
 

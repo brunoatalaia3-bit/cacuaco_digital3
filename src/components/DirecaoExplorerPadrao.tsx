@@ -15,6 +15,7 @@ import {
   getDefaultDirecaoPhotos
 } from '../data/direcoesEntidadesData';
 import { addProtocolo, CitizenProtocol } from '../data/municipalStore';
+import { comprimirArquivoParaDataUrl } from '../utils/imageOptimizer';
 
 interface DirecaoExplorerPadraoProps {
   config: DirecaoConfig;
@@ -55,6 +56,10 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
   const [novoDirectorFoto, setNovoDirectorFoto] = useState('');
   const [novaInfraFoto1, setNovaInfraFoto1] = useState('');
   const [novaInfraFoto2, setNovaInfraFoto2] = useState('');
+  const [novaInfraFoto3, setNovaInfraFoto3] = useState('');
+  const [foto1Input, setFoto1Input] = useState('');
+  const [foto2Input, setFoto2Input] = useState('');
+  const [foto3Input, setFoto3Input] = useState('');
   const [novoTelefone, setNovoTelefone] = useState('');
   const [novoEmail, setNovoEmail] = useState('');
   const [novoHorario, setNovoHorario] = useState('08:00 - 17:00 (Segunda a Sexta)');
@@ -165,6 +170,45 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
     });
   }, [entidades, searchQuery, activeCategoria]);
 
+  const handleInfraFotoUpload = async (slot: 1 | 2 | 3, e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const { dataUrl } = await comprimirArquivoParaDataUrl(file, 1200, 800, 0.82);
+      if (slot === 1) setNovaInfraFoto1(dataUrl);
+      else if (slot === 2) setNovaInfraFoto2(dataUrl);
+      else setNovaInfraFoto3(dataUrl);
+    } catch {
+      alert('Erro ao processar ficheiro de imagem.');
+    }
+  };
+
+  const handleApplyFotoUrl = (slot: 1 | 2 | 3) => {
+    if (slot === 1 && foto1Input.trim()) {
+      setNovaInfraFoto1(foto1Input.trim());
+      setFoto1Input('');
+    } else if (slot === 2 && foto2Input.trim()) {
+      setNovaInfraFoto2(foto2Input.trim());
+      setFoto2Input('');
+    } else if (slot === 3 && foto3Input.trim()) {
+      setNovaInfraFoto3(foto3Input.trim());
+      setFoto3Input('');
+    }
+  };
+
+  const handleClearFotoSlot = (slot: 1 | 2 | 3) => {
+    if (slot === 1) setNovaInfraFoto1('');
+    else if (slot === 2) setNovaInfraFoto2('');
+    else setNovaInfraFoto3('');
+  };
+
+  const handleRestoreDefaultPhotos = () => {
+    const defaultInfraPhotos = getDefaultDirecaoPhotos(novaCategoria, config.dirId);
+    setNovaInfraFoto1(defaultInfraPhotos[0] || '');
+    setNovaInfraFoto2(defaultInfraPhotos[1] || '');
+    setNovaInfraFoto3(defaultInfraPhotos[2] || '');
+  };
+
   // Submissão do Formulário de Cadastro
   const handleCadastrarSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -198,7 +242,8 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
     const defaultInfraPhotos = getDefaultDirecaoPhotos(novaCategoria, config.dirId);
     const infraPhotosFinal = [
       novaInfraFoto1.trim() || defaultInfraPhotos[0],
-      novaInfraFoto2.trim() || defaultInfraPhotos[1]
+      novaInfraFoto2.trim() || defaultInfraPhotos[1],
+      novaInfraFoto3.trim() || defaultInfraPhotos[2] || defaultInfraPhotos[0]
     ];
 
     const cargoFormatado = novoResponsavelCargo.trim().toLowerCase().startsWith('director')
@@ -1099,41 +1144,130 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
                   </div>
                 </div>
 
-                {/* Fotografias da Infraestrutura do Local (Mínimo 2 Fotos) */}
+                {/* Fotografias da Infraestrutura do Local (1 Capa + 2 Infraestruturas) */}
                 <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <Camera className="w-4 h-4 text-[#1054A3]" />
                       <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                        Fotografias da Infraestrutura Local (Mínimo 2 Fotos)
+                        Fotografias da Instituição (1 Capa + 2 Infraestruturas)
                       </span>
                     </div>
-                    <span className="text-[10px] bg-blue-100 text-blue-800 font-bold px-2 py-0.5 rounded">
-                      Mercados, Cantinas, Igrejas, Instalações
-                    </span>
+                    <button
+                      type="button"
+                      onClick={handleRestoreDefaultPhotos}
+                      className="text-[10px] bg-white text-[#1054A3] border border-slate-200 font-bold px-2 py-0.5 rounded cursor-pointer"
+                    >
+                      Restaurar Padrão
+                    </button>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div className="space-y-1">
-                      <label className="font-bold text-slate-700">Foto 1 (Instalação Principal - URL)</label>
-                      <input
-                        type="url"
-                        placeholder="https://... (URL da foto 1 ou vazio para foto padrão)"
-                        value={novaInfraFoto1}
-                        onChange={(e) => setNovaInfraFoto1(e.target.value)}
-                        className="w-full bg-white border border-slate-300 focus:border-[#1054A3] p-2 rounded-lg font-medium text-xs focus:outline-none"
-                      />
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    {/* SLOT 1 */}
+                    <div className="p-2 bg-white rounded-lg border border-slate-200 space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <label className="font-bold text-[10px] text-slate-700 uppercase">Foto 1: Capa Principal</label>
+                        {novaInfraFoto1 && <span className="text-[9px] text-emerald-700 font-bold">OK</span>}
+                      </div>
+                      {novaInfraFoto1 && (
+                        <div className="relative aspect-video rounded overflow-hidden bg-slate-100 border border-slate-200 mb-1">
+                          <img src={novaInfraFoto1} alt="Foto 1" className="w-full h-full object-cover object-center" />
+                          <button
+                            type="button"
+                            onClick={() => handleClearFotoSlot(1)}
+                            className="absolute top-1 right-1 p-0.5 bg-rose-600 text-white rounded cursor-pointer"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                      )}
+                      <label className="w-full py-1 px-2 bg-blue-50 text-[#1054A3] border border-blue-200 rounded text-[10px] font-bold flex items-center justify-center gap-1 cursor-pointer">
+                        <Upload className="w-3 h-3" />
+                        <span>Carregar Ficheiro</span>
+                        <input type="file" accept="image/*" className="hidden" onChange={(e) => handleInfraFotoUpload(1, e)} />
+                      </label>
+                      <div className="flex gap-1">
+                        <input
+                          type="text"
+                          placeholder="Ou URL da foto 1..."
+                          value={foto1Input}
+                          onChange={(e) => setFoto1Input(e.target.value)}
+                          className="flex-1 bg-slate-50 border border-slate-200 p-1 rounded text-[10px]"
+                        />
+                        <button type="button" onClick={() => handleApplyFotoUrl(1)} className="px-1.5 py-0.5 bg-slate-800 text-white text-[9px] font-bold rounded">OK</button>
+                      </div>
                     </div>
-                    <div className="space-y-1">
-                      <label className="font-bold text-slate-700">Foto 2 (Área de Apoio/Interior - URL)</label>
-                      <input
-                        type="url"
-                        placeholder="https://... (URL da foto 2 ou vazio para foto padrão)"
-                        value={novaInfraFoto2}
-                        onChange={(e) => setNovaInfraFoto2(e.target.value)}
-                        className="w-full bg-white border border-slate-300 focus:border-[#1054A3] p-2 rounded-lg font-medium text-xs focus:outline-none"
-                      />
+
+                    {/* SLOT 2 */}
+                    <div className="p-2 bg-white rounded-lg border border-slate-200 space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <label className="font-bold text-[10px] text-slate-700 uppercase">Foto 2: Infraestrutura A</label>
+                        {novaInfraFoto2 && <span className="text-[9px] text-emerald-700 font-bold">OK</span>}
+                      </div>
+                      {novaInfraFoto2 && (
+                        <div className="relative aspect-video rounded overflow-hidden bg-slate-100 border border-slate-200 mb-1">
+                          <img src={novaInfraFoto2} alt="Foto 2" className="w-full h-full object-cover object-center" />
+                          <button
+                            type="button"
+                            onClick={() => handleClearFotoSlot(2)}
+                            className="absolute top-1 right-1 p-0.5 bg-rose-600 text-white rounded cursor-pointer"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                      )}
+                      <label className="w-full py-1 px-2 bg-blue-50 text-[#1054A3] border border-blue-200 rounded text-[10px] font-bold flex items-center justify-center gap-1 cursor-pointer">
+                        <Upload className="w-3 h-3" />
+                        <span>Carregar Ficheiro</span>
+                        <input type="file" accept="image/*" className="hidden" onChange={(e) => handleInfraFotoUpload(2, e)} />
+                      </label>
+                      <div className="flex gap-1">
+                        <input
+                          type="text"
+                          placeholder="Ou URL da foto 2..."
+                          value={foto2Input}
+                          onChange={(e) => setFoto2Input(e.target.value)}
+                          className="flex-1 bg-slate-50 border border-slate-200 p-1 rounded text-[10px]"
+                        />
+                        <button type="button" onClick={() => handleApplyFotoUrl(2)} className="px-1.5 py-0.5 bg-slate-800 text-white text-[9px] font-bold rounded">OK</button>
+                      </div>
                     </div>
+
+                    {/* SLOT 3 */}
+                    <div className="p-2 bg-white rounded-lg border border-slate-200 space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <label className="font-bold text-[10px] text-slate-700 uppercase">Foto 3: Infraestrutura B</label>
+                        {novaInfraFoto3 && <span className="text-[9px] text-emerald-700 font-bold">OK</span>}
+                      </div>
+                      {novaInfraFoto3 && (
+                        <div className="relative aspect-video rounded overflow-hidden bg-slate-100 border border-slate-200 mb-1">
+                          <img src={novaInfraFoto3} alt="Foto 3" className="w-full h-full object-cover object-center" />
+                          <button
+                            type="button"
+                            onClick={() => handleClearFotoSlot(3)}
+                            className="absolute top-1 right-1 p-0.5 bg-rose-600 text-white rounded cursor-pointer"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                      )}
+                      <label className="w-full py-1 px-2 bg-blue-50 text-[#1054A3] border border-blue-200 rounded text-[10px] font-bold flex items-center justify-center gap-1 cursor-pointer">
+                        <Upload className="w-3 h-3" />
+                        <span>Carregar Ficheiro</span>
+                        <input type="file" accept="image/*" className="hidden" onChange={(e) => handleInfraFotoUpload(3, e)} />
+                      </label>
+                      <div className="flex gap-1">
+                        <input
+                          type="text"
+                          placeholder="Ou URL da foto 3..."
+                          value={foto3Input}
+                          onChange={(e) => setFoto3Input(e.target.value)}
+                          className="flex-1 bg-slate-50 border border-slate-200 p-1 rounded text-[10px]"
+                        />
+                        <button type="button" onClick={() => handleApplyFotoUrl(3)} className="px-1.5 py-0.5 bg-slate-800 text-white text-[9px] font-bold rounded">OK</button>
+                      </div>
+                    </div>
+
                   </div>
                 </div>
 
