@@ -450,7 +450,7 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
   };
 
   // Submeter novo utilizador
-  const handleCriarUtilizador = (e: React.FormEvent) => {
+  const handleCriarUtilizador = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.nome.trim() || !formData.email.trim() || !formData.senha.trim()) {
       alert('Por favor preencha todos os campos obrigatórios.');
@@ -462,23 +462,45 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
       return;
     }
 
-    createStoredUser({
-      nome: formData.nome.trim(),
-      email: formData.email.trim().toLowerCase(),
-      senha: formData.senha,
-      cargo: formData.cargo.trim(),
-      nivel: formData.nivel,
-      ambitoTipo: formData.ambitoTipo,
-      direcaoId: (formData.ambitoTipo === 'direcao' || formData.ambitoTipo === 'instituicao') ? formData.direcaoId : undefined,
-      instituicoesIds: formData.ambitoTipo === 'instituicao' ? formData.instituicoesIds : undefined,
-      permissoes: formData.nivel === 'visualizador' ? ['visualizar'] : formData.permissoes,
-      status: 'Ativa',
-      ultimoAcesso: 'Conta ativa e operacional'
-    });
+    const cleanEmail = formData.email.trim().toLowerCase();
+    const userId = `user_${cleanEmail.replace(/[^a-z0-9_-]/g, '_')}`;
 
-    loadUtilizadores();
-    setShowNovoModal(false);
-    onShowFeedback(`Utilizador "${formData.nome}" registado na base de dados com sucesso!`);
+    try {
+      await apiCriarUtilizador({
+        id: userId,
+        nome: formData.nome.trim(),
+        email: cleanEmail,
+        senha: formData.senha,
+        cargo: formData.cargo.trim(),
+        nivel: formData.nivel,
+        ambito: formData.ambitoTipo,
+        direcaoId: (formData.ambitoTipo === 'direcao' || formData.ambitoTipo === 'instituicao') ? formData.direcaoId : undefined,
+        instituicoesIds: formData.ambitoTipo === 'instituicao' ? formData.instituicoesIds : undefined,
+        permissoes: formData.nivel === 'visualizador' ? ['visualizar'] : formData.permissoes,
+        status: 'Ativa'
+      });
+
+      createStoredUser({
+        id: userId,
+        nome: formData.nome.trim(),
+        email: cleanEmail,
+        senha: formData.senha,
+        cargo: formData.cargo.trim(),
+        nivel: formData.nivel,
+        ambitoTipo: formData.ambitoTipo,
+        direcaoId: (formData.ambitoTipo === 'direcao' || formData.ambitoTipo === 'instituicao') ? formData.direcaoId : undefined,
+        instituicoesIds: formData.ambitoTipo === 'instituicao' ? formData.instituicoesIds : undefined,
+        permissoes: formData.nivel === 'visualizador' ? ['visualizar'] : formData.permissoes,
+        status: 'Ativa',
+        ultimoAcesso: 'Conta ativa e operacional'
+      });
+
+      await loadUtilizadores();
+      setShowNovoModal(false);
+      onShowFeedback(`Utilizador "${formData.nome}" registado e sincronizado na base de dados com sucesso!`);
+    } catch (err: any) {
+      alert(`Erro ao criar utilizador: ${err?.message || 'Falha de comunicação com o servidor'}`);
+    }
   };
 
   // Abrir Modal de Edição

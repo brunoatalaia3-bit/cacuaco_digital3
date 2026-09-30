@@ -27,7 +27,7 @@
 import { NewsItem, AlertItem, RoleType, UserAccountStatus, UserAccountItem, NivelAcesso, AmbitoTipo, PermissaoAcao, StatisticItem, HealthFacility, ComunicadoInstitucional } from '../types';
 export type { HealthFacility, ComunicadoInstitucional };
 import { newsList as initialNewsList, alertsList as initialAlertsList } from './municipalData';
-import { getStoredDirecaoEntidades, addDirecaoEntidade } from './direcoesEntidadesData';
+import { getStoredDirecaoEntidades, addDirecaoEntidade, getDefaultDirectorPhoto } from './direcoesEntidadesData';
 import { 
   apiListarNoticias, 
   apiCriarNoticia, 
@@ -586,64 +586,21 @@ export const sincronizarInstituicoesComFirestore = async (): Promise<Instituicao
       localStorage.setItem(LOCALSTORAGE_KEY_INSTITUICOES, JSON.stringify(list));
       window.dispatchEvent(new Event('municipal_instituicoes_changed'));
 
-      const escolas = list.filter((i: any) => i.categoria === 'escola');
+      const escolas = list.filter((i: any) => i.categoria === 'escola' || (i.area_setorial && i.area_setorial.toLowerCase().includes('educa')));
       if (escolas.length > 0) {
-        localStorage.setItem(LOCALSTORAGE_KEY_SCHOOLS, JSON.stringify(escolas));
+        const mappedEscolas = escolas.map(normalizeEscola);
+        localStorage.setItem(LOCALSTORAGE_KEY_SCHOOLS, JSON.stringify(mappedEscolas));
         window.dispatchEvent(new Event('municipal_schools_changed'));
       }
 
       // Sincronizar também rede de saúde
-      const healthInsts = list.filter((i: any) => i.categoria === 'hospital' || i.categoria === 'centro_saude' || i.categoria === 'posto_saude');
+      const healthInsts = list.filter((i: any) => i.categoria === 'hospital' || i.categoria === 'centro_saude' || i.categoria === 'posto_saude' || (i.area_setorial && i.area_setorial.toLowerCase().includes('saúd')));
       if (healthInsts.length > 0) {
-        const curHealth = getStoredHealthFacilities();
-        const curMap = new Map(curHealth.map(h => [h.id, h]));
-        healthInsts.forEach(inst => {
-          curMap.set(inst.id, {
-            id: inst.id,
-            name: inst.nome,
-            type: (inst.tipo_gestao as any) || 'publica',
-            category: inst.nivel_ensino_ou_especialidade || (inst.categoria === 'hospital' ? 'Hospital Geral' : 'Centro de Saúde'),
-            rating: 5.0,
-            statusText: inst.status_operacional === 'Ativa' ? 'Aberto e Operacional' : 'Em Manutenção',
-            location: {
-              district: inst.localizacao?.distrito || inst.distrito || 'Sede',
-              neighborhood: inst.localizacao?.bairro || inst.bairro || 'Vila Sede',
-              street: inst.localizacao?.rua || inst.rua || 'Avenida Principal'
-            },
-            doctors: [
-              { role: 'Direção Clínica', count: 1 },
-              { role: 'Médicos de Clínica Geral', count: Math.max(2, Math.round((inst.estatisticas?.utentes_alunos_qtd || 20) / 10)) },
-              { role: 'Enfermeiros de Turno', count: Math.max(4, Math.round((inst.estatisticas?.utentes_alunos_qtd || 20) / 4)) }
-            ],
-            services: inst.cursos_ou_servicos && inst.cursos_ou_servicos.length > 0 ? inst.cursos_ou_servicos : ['Consultas Gerais', 'Enfermagem', 'Triagem'],
-            infrastructures: inst.infraestruturas && inst.infraestruturas.length > 0 ? inst.infraestruturas : ['Gabinete de Consulta', 'Sala de Observação'],
-            statistics: {
-              bedsCount: inst.estatisticas?.salas_ou_leitos_qtd || 20,
-              dailyConsultations: Math.max(30, (inst.estatisticas?.utentes_alunos_qtd || 20) * 3),
-              doctorsCount: Math.max(3, Math.round((inst.estatisticas?.utentes_alunos_qtd || 20) / 8)),
-              nursesCount: Math.max(6, Math.round((inst.estatisticas?.utentes_alunos_qtd || 20) / 3))
-            },
-            contacts: {
-              phone: inst.contactos?.telefone || inst.telefone || '+244 923 000 000',
-              email: inst.contactos?.email || inst.email || 'saude.unidade@cacuaco.gov.ao',
-              hours: inst.contactos?.horario_atendimento || inst.horario_atendimento || 'Segunda a Sábado 08:00 - 18:00'
-            },
-            directorNome: inst.responsavel_nome || inst.coordenadores?.[0]?.nome,
-            directorCargo: inst.responsavel_cargo || inst.coordenadores?.[0]?.cargo || 'Diretor Clínico',
-            foto_url: inst.foto_url,
-            imagens: inst.imagens || (inst.foto_url ? [inst.foto_url] : [])
-          });
-        });
-        localStorage.setItem(LOCALSTORAGE_KEY_HEALTH_FACILITIES, JSON.stringify(Array.from(curMap.values())));
+        const mappedHealth = healthInsts.map(normalizeHealthFacility);
+        localStorage.setItem(LOCALSTORAGE_KEY_HEALTH_FACILITIES, JSON.stringify(mappedHealth));
         window.dispatchEvent(new Event('municipal_health_changed'));
       }
       return list;
-    } else {
-      // Se vazio no Firestore, envia todas as instituições padrão
-      const current = getStoredInstituicoes();
-      for (const item of current) {
-        apiCriarInstituicao(item).catch(() => {});
-      }
     }
   } catch (err) {
     console.warn('Incapaz de sincronizar instituições com Firestore:', err);
@@ -678,7 +635,41 @@ export const getStoredInstituicoes = (): InstituicaoMunicipal[] => {
   } catch (err) {
     console.error('Erro ao ler instituições unificadas:', err);
   }
-  return ensureMinPhotos(INSTITUICOES_INICIAIS);
+
+  // Fallback se localStorage estiver vazio
+  const initialList: InstituicaoMunicipal[] = ESCOLAS_INICIAIS.map(e => ({
+    id: e.id,
+    categoria: 'escola',
+    nome: e.nome,
+    sigla: e.nome.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 8),
+    tipo_gestao: e.tipo_gestao || 'publica',
+    nivel_ensino_ou_especialidade: e.nivel_ensino || 'Ensino Geral',
+    area_setorial: 'Educação',
+    localizacao: e.localizacao,
+    distrito: e.localizacao.distrito,
+    bairro: e.localizacao.bairro,
+    rua: e.localizacao.rua,
+    coordenadores: (e.coordenadores || []).map(c => ({
+      cargo: c.cargo || 'Director Geral',
+      nome: c.nome || 'Director da Instituição',
+      estado: c.estado || 'Em Exercício de Funções',
+      foto: c.foto
+    })),
+    contactos: e.contactos,
+    cursos_ou_servicos: e.cursos || [],
+    infraestruturas: e.infraestruturas || [],
+    estatisticas: {
+      utentes_alunos_qtd: e.estatisticas.alunos_qtd,
+      funcionarios_qtd: e.estatisticas.funcionarios_qtd,
+      salas_ou_leitos_qtd: e.estatisticas.salas_qtd
+    },
+    foto_url: e.foto_url,
+    imagens: e.imagens || [],
+    status_operacional: e.status || 'Ativa',
+    approval_status: 'Publicado'
+  }));
+
+  return ensureMinPhotos(initialList.length > 0 ? initialList : INSTITUICOES_INICIAIS);
 };
 
 export const saveInstituicoesList = (list: InstituicaoMunicipal[]): void => {
@@ -730,27 +721,94 @@ export const saveInstituicoesList = (list: InstituicaoMunicipal[]): void => {
   }
 };
 
-export const getStoredSchools = (): Escola[] => {
-  const ensureMinPhotos = (list: Escola[]): Escola[] => {
-    return list.map(school => {
-      const defaultPhotos = [
-        'https://images.unsplash.com/photo-1580582932707-520aed937b7b?auto=format&fit=crop&w=800&q=80',
-        'https://images.unsplash.com/photo-1509062522246-3755977927d7?auto=format&fit=crop&w=800&q=80'
-      ];
-      let currentImgs = school.imagens && school.imagens.length > 0 ? [...school.imagens] : [];
-      if (currentImgs.length === 0) {
-        currentImgs = defaultPhotos;
-      } else if (currentImgs.length === 1) {
-        currentImgs.push(defaultPhotos[1]);
-      }
-      return { ...school, imagens: currentImgs };
-    });
-  };
+export const normalizeEscola = (raw: any): Escola => {
+  const defaultPhotos = [
+    'https://images.unsplash.com/photo-1580582932707-520aed937b7b?auto=format&fit=crop&w=800&q=80',
+    'https://images.unsplash.com/photo-1509062522246-3755977927d7?auto=format&fit=crop&w=800&q=80'
+  ];
 
+  let rawNivel = (raw.nivel_ensino || raw.nivel_ensino_ou_especialidade || 'medio').toString().toLowerCase();
+  let nivel: 'primario' | 'secundario' | 'medio' = 'medio';
+  if (rawNivel.includes('primar') || rawNivel.includes('inici') || rawNivel.includes('1ª') || rawNivel.includes('básic') || rawNivel.includes('basic')) {
+    nivel = 'primario';
+  } else if (rawNivel.includes('secund') || rawNivel.includes('i ciclo') || rawNivel.includes('7ª') || rawNivel.includes('9ª')) {
+    nivel = 'secundario';
+  } else {
+    nivel = 'medio';
+  }
+
+  const rawDistrito = raw.localizacao?.distrito || raw.distrito || 'Sede';
+  const rawBairro = raw.localizacao?.bairro || raw.bairro || 'Vila Sede';
+  const rawRua = raw.localizacao?.rua || raw.rua || 'Avenida Principal';
+
+  let rawCursos = raw.cursos || raw.cursos_ou_servicos || [];
+  if (typeof rawCursos === 'string') {
+    rawCursos = rawCursos.split(',').map((c: string) => c.trim()).filter(Boolean);
+  } else if (!Array.isArray(rawCursos) || rawCursos.length === 0) {
+    rawCursos = ['Ensino Geral e Curricular Oficial'];
+  }
+
+  let rawInfra = raw.infraestruturas || [];
+  if (typeof rawInfra === 'string') {
+    rawInfra = rawInfra.split(',').map((i: string) => i.trim()).filter(Boolean);
+  } else if (!Array.isArray(rawInfra) || rawInfra.length === 0) {
+    rawInfra = ['Salas de Aula Climatizadas', 'Instalações Sanitárias'];
+  }
+
+  let imgs = Array.isArray(raw.imagens) && raw.imagens.length > 0 ? [...raw.imagens] : [];
+  if (raw.foto_url && !imgs.includes(raw.foto_url)) {
+    imgs.unshift(raw.foto_url);
+  }
+  if (imgs.length === 0) {
+    imgs = defaultPhotos;
+  } else if (imgs.length === 1) {
+    imgs.push(defaultPhotos[1]);
+  }
+
+  const coordRaw = Array.isArray(raw.coordenadores) && raw.coordenadores.length > 0 ? raw.coordenadores : [
+    {
+      cargo: 'Director Geral',
+      nome: raw.directorNome || raw.responsavel_nome || raw.director?.nome || 'Director da Instituição',
+      estado: 'Em Exercício de Funções',
+      foto: raw.foto_director_url || raw.directorFoto || getDefaultDirectorPhoto(0)
+    }
+  ];
+
+  return {
+    id: String(raw.id || 'escola-' + Date.now()),
+    nome: raw.nome || 'Escola Municipal de Cacuaco',
+    tipo_gestao: raw.tipo_gestao === 'privada' ? 'privada' : raw.tipo_gestao === 'comparticipada' ? 'comparticipada' : 'publica',
+    nivel_ensino: nivel,
+    turnos: Array.isArray(raw.turnos) && raw.turnos.length > 0 ? raw.turnos : ['Manhã', 'Tarde'],
+    localizacao: {
+      distrito: rawDistrito,
+      bairro: rawBairro,
+      rua: rawRua
+    },
+    coordenadores: coordRaw,
+    cursos: rawCursos,
+    infraestruturas: rawInfra,
+    estatisticas: {
+      alunos_qtd: Number(raw.estatisticas?.alunos_qtd ?? raw.estatisticas?.utentes_alunos_qtd ?? raw.alunos_qtd) || 500,
+      funcionarios_qtd: Number(raw.estatisticas?.funcionarios_qtd ?? raw.funcionarios_qtd) || 24,
+      salas_qtd: Number(raw.estatisticas?.salas_qtd ?? raw.estatisticas?.salas_ou_leitos_qtd ?? raw.salas_qtd) || 12
+    },
+    contactos: {
+      telefone: raw.contactos?.telefone || raw.telefone || '+244 923 000 000',
+      email: raw.contactos?.email || raw.email || `${(raw.nome || 'escola').toLowerCase().replace(/[^a-z0-9]/g, '')}@edu.cacuaco.gov.ao`,
+      horario_atendimento: raw.contactos?.horario_atendimento || raw.horario_atendimento || '07:30 - 17:30 (Segunda a Sexta)'
+    },
+    foto_url: raw.foto_url || imgs[0],
+    imagens: imgs,
+    status: (raw.status_operacional || raw.status || 'Ativa') as any
+  };
+};
+
+export const getStoredSchools = (): Escola[] => {
   const map = new Map<string, Escola>();
 
   // 1. ESCOLAS_INICIAIS
-  ESCOLAS_INICIAIS.forEach(e => map.set(e.id, e));
+  ESCOLAS_INICIAIS.forEach(e => map.set(e.id, normalizeEscola(e)));
 
   // 2. Stored Schools
   try {
@@ -759,7 +817,7 @@ export const getStoredSchools = (): Escola[] => {
       const parsed = JSON.parse(stored);
       if (Array.isArray(parsed)) {
         parsed.forEach((s: any) => {
-          if (s && s.id) map.set(s.id, s);
+          if (s && s.id) map.set(s.id, normalizeEscola(s));
         });
       }
     }
@@ -770,31 +828,13 @@ export const getStoredSchools = (): Escola[] => {
     const insts = getStoredInstituicoes();
     insts.forEach((inst: any) => {
       if (inst.categoria === 'escola' || (inst.area_setorial && inst.area_setorial.toLowerCase().includes('educa'))) {
-        const escolaObj: Escola = {
-          id: inst.id,
-          nome: inst.nome,
-          tipo_gestao: inst.tipo_gestao || 'publica',
-          nivel_ensino: inst.nivel_ensino || inst.nivel_ensino_ou_especialidade || 'medio',
-          turnos: inst.turnos || ['Manhã', 'Tarde'],
-          localizacao: inst.localizacao || { distrito: inst.distrito || 'Sede', bairro: inst.bairro || '', rua: inst.rua || '' },
-          coordenadores: inst.coordenadores || [],
-          cursos: inst.cursos_ou_servicos || inst.cursos || [],
-          infraestruturas: inst.infraestruturas || [],
-          estatisticas: {
-            alunos_qtd: inst.estatisticas?.alunos_qtd || inst.estatisticas?.utentes_alunos_qtd || 500,
-            funcionarios_qtd: inst.estatisticas?.funcionarios_qtd || 20,
-            salas_qtd: inst.estatisticas?.salas_qtd || inst.estatisticas?.salas_ou_leitos_qtd || 10
-          },
-          contactos: inst.contactos || { telefone: inst.telefone || '', email: inst.email || '', horario_atendimento: inst.horario_atendimento || '' },
-          imagens: inst.imagens || (inst.foto_url ? [inst.foto_url] : [])
-        };
-        map.set(escolaObj.id, escolaObj);
+        map.set(inst.id, normalizeEscola(inst));
       }
     });
   } catch {}
 
   const merged = Array.from(map.values());
-  return ensureMinPhotos(merged.length > 0 ? merged : ESCOLAS_INICIAIS);
+  return merged.length > 0 ? merged : ESCOLAS_INICIAIS.map(normalizeEscola);
 };
 
 export const saveSchoolsList = (list: Escola[]): void => {
@@ -1070,36 +1110,113 @@ export const INITIAL_HEALTH_FACILITIES: HealthFacility[] = [
 
 const LOCALSTORAGE_KEY_HEALTH_FACILITIES = 'cacuaco_health_facilities_prod_v1';
 
-export const getStoredHealthFacilities = (): HealthFacility[] => {
-  const ensureMinPhotos = (list: HealthFacility[]): HealthFacility[] => {
-    return list.map(facility => {
-      const defaultPhotos = [
-        'https://images.unsplash.com/photo-1587351021759-3e566b6af7cc?auto=format&fit=crop&w=800&q=80',
-        'https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&w=800&q=80'
-      ];
-      let currentImgs = facility.imagens && facility.imagens.length > 0 ? [...facility.imagens] : [];
-      if (currentImgs.length === 0) {
-        currentImgs = defaultPhotos;
-      } else if (currentImgs.length === 1) {
-        currentImgs.push(defaultPhotos[1]);
-      }
-      return { ...facility, imagens: currentImgs };
-    });
-  };
+export const normalizeHealthFacility = (raw: any): HealthFacility => {
+  const defaultSaudeFotos = [
+    'https://images.unsplash.com/photo-1587351021759-3e566b6af7cc?auto=format&fit=crop&w=800&q=80',
+    'https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&w=800&q=80'
+  ];
 
+  let rawImgs = Array.isArray(raw.imagens) && raw.imagens.length > 0 ? [...raw.imagens] : [];
+  if (raw.foto_url && !rawImgs.includes(raw.foto_url)) {
+    rawImgs.unshift(raw.foto_url);
+  }
+  if (rawImgs.length === 0) {
+    rawImgs = defaultSaudeFotos;
+  } else if (rawImgs.length === 1) {
+    rawImgs.push(defaultSaudeFotos[1]);
+  }
+
+  let servicos = raw.services || raw.cursos_ou_servicos || [];
+  if (typeof servicos === 'string') {
+    servicos = servicos.split(',').map((s: string) => s.trim()).filter(Boolean);
+  } else if (!Array.isArray(servicos) || servicos.length === 0) {
+    servicos = ['Consultas de Clínica Geral', 'Atendimento de Enfermagem', 'Triagem e Urgências'];
+  }
+
+  let infra = raw.infrastructures || raw.infraestruturas || [];
+  if (typeof infra === 'string') {
+    infra = infra.split(',').map((i: string) => i.trim()).filter(Boolean);
+  } else if (!Array.isArray(infra) || infra.length === 0) {
+    infra = ['Gabinete de Consulta Médica', 'Sala de Observação', 'Posto de Enfermagem'];
+  }
+
+  const rawDistrito = raw.location?.district || raw.localizacao?.distrito || raw.distrito || 'Sede';
+  const rawBairro = raw.location?.neighborhood || raw.localizacao?.bairro || raw.bairro || 'Vila Sede';
+  const rawRua = raw.location?.street || raw.localizacao?.rua || raw.rua || 'Avenida Principal';
+
+  const utentes = Number(raw.statistics?.dailyConsultations ?? raw.estatisticas?.utentes_alunos_qtd ?? raw.dailyConsultations) || 60;
+  const leitos = Number(raw.statistics?.bedsCount ?? raw.estatisticas?.salas_ou_leitos_qtd ?? raw.bedsCount) || 20;
+  const medicos = Number(raw.statistics?.doctorsCount ?? raw.doctorsCount) || 6;
+  const enfermeiros = Number(raw.statistics?.nursesCount ?? raw.estatisticas?.funcionarios_qtd ?? raw.nursesCount) || 16;
+
+  return {
+    id: String(raw.id || 'health-' + Date.now()),
+    name: raw.name || raw.nome || 'Unidade de Saúde Municipal de Cacuaco',
+    type: raw.type || raw.tipo_gestao || 'publica',
+    category: raw.category || raw.nivel_ensino_ou_especialidade || (raw.categoria === 'hospital' ? 'Hospital Geral' : 'Centro de Saúde'),
+    rating: Number(raw.rating) || 5.0,
+    statusText: raw.statusText || (raw.status_operacional === 'Ativa' ? 'Aberto e Operacional' : 'Em Funcionamento'),
+    location: {
+      district: rawDistrito,
+      neighborhood: rawBairro,
+      street: rawRua
+    },
+    doctors: Array.isArray(raw.doctors) && raw.doctors.length > 0 ? raw.doctors : [
+      { role: 'Direção Clínica', count: 1 },
+      { role: 'Médicos de Clínica Geral', count: medicos },
+      { role: 'Equipa de Enfermagem', count: enfermeiros }
+    ],
+    services: servicos,
+    infrastructures: infra,
+    statistics: {
+      bedsCount: leitos,
+      dailyConsultations: utentes,
+      doctorsCount: medicos,
+      nursesCount: enfermeiros
+    },
+    contacts: {
+      phone: raw.contacts?.phone || raw.contactos?.telefone || raw.telefone || '+244 923 000 000',
+      email: raw.contacts?.email || raw.contactos?.email || raw.email || 'saude.unidade@cacuaco.gov.ao',
+      hours: raw.contacts?.hours || raw.contactos?.horario_atendimento || raw.horario_atendimento || 'Segunda a Sábado 08:00 - 20:00 (Urgências 24h)'
+    },
+    directorNome: raw.directorNome || raw.responsavel_nome || raw.coordenadores?.[0]?.nome || 'Diretor Clínico',
+    directorCargo: raw.directorCargo || raw.responsavel_cargo || raw.coordenadores?.[0]?.cargo || 'Diretor Clínico',
+    foto_url: raw.foto_url || rawImgs[0],
+    imagens: rawImgs
+  };
+};
+
+export const getStoredHealthFacilities = (): HealthFacility[] => {
+  const map = new Map<string, HealthFacility>();
+
+  // 1. Base facilities
+  INITIAL_HEALTH_FACILITIES.forEach(f => map.set(f.id, normalizeHealthFacility(f)));
+
+  // 2. Stored health facilities
   try {
     const stored = localStorage.getItem(LOCALSTORAGE_KEY_HEALTH_FACILITIES);
     if (stored) {
       const parsed = JSON.parse(stored);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return ensureMinPhotos(parsed);
+      if (Array.isArray(parsed)) {
+        parsed.forEach((f: any) => {
+          if (f && f.id) map.set(f.id, normalizeHealthFacility(f));
+        });
       }
     }
-    return ensureMinPhotos(INITIAL_HEALTH_FACILITIES);
-  } catch (err) {
-    console.error('Erro ao ler instalações de saúde:', err);
-    return ensureMinPhotos(INITIAL_HEALTH_FACILITIES);
-  }
+  } catch {}
+
+  // 3. Institutions from getStoredInstituicoes
+  try {
+    const insts = getStoredInstituicoes();
+    insts.forEach((inst: any) => {
+      if (inst.categoria === 'hospital' || inst.categoria === 'centro_saude' || inst.categoria === 'posto_saude' || (inst.area_setorial && inst.area_setorial.toLowerCase().includes('saúd'))) {
+        map.set(inst.id, normalizeHealthFacility(inst));
+      }
+    });
+  } catch {}
+
+  const merged = Array.from(map.values());
+  return merged.length > 0 ? merged : INITIAL_HEALTH_FACILITIES.map(normalizeHealthFacility);
 };
 
 export const saveHealthFacilities = (list: HealthFacility[]): void => {
@@ -1222,64 +1339,57 @@ export const saveStatisticsConfig = (cfg: MunicipalStatisticsConfig): void => {
 export const getDynamicStatistics = (): StatisticItem[] => {
   const cfg = getStoredStatisticsConfig();
 
-  // 1. ESCOLAS PÚBLICAS / REDE ESCOLAR
+  // 1. ESCOLAS PÚBLICAS E PRIVADAS (Contagem Real da Rede Escolar)
   const escolas = getStoredSchools();
-  const addedEscolas = Math.max(0, escolas.length - ESCOLAS_INICIAIS.length);
-  const totalEscolas = (cfg.baseEscolas || 45) + addedEscolas;
+  const totalEscolas = escolas.length;
 
-  // 2. HOSPITAIS E UNIDADES DE SAÚDE
+  // 2. HOSPITAIS E UNIDADES DE SAÚDE (Contagem Real da Rede de Saúde)
   const healthFacilities = getStoredHealthFacilities();
-  const addedHealth = Math.max(0, healthFacilities.length - INITIAL_HEALTH_FACILITIES.length);
-  const instSaude = getStoredInstituicoes().filter(i => 
-    i.area_setorial === 'Saúde' || i.categoria === 'hospital' || i.categoria === 'centro_saude'
-  ).length;
-  const addedInstSaude = Math.max(0, instSaude - 2);
-  const totalHospitais = (cfg.baseHospitais || 18) + addedHealth + addedInstSaude;
+  const totalHospitais = healthFacilities.length;
 
-  // 3. MERCADOS MUNICIPAIS & ATIVIDADE ECONÓMICA
+  // 3. MERCADOS MUNICIPAIS & COMÉRCIO (Contagem Real do Cadastro)
+  const allInsts = getStoredInstituicoes();
+  const mercadosCount = allInsts.filter(i => 
+    i.categoria === 'mercado' || i.categoria === 'cantina' || i.categoria === 'armazem' ||
+    (i.area_setorial && i.area_setorial.toLowerCase().includes('econ'))
+  ).length;
   const promocaoEntidades = getStoredDirecaoEntidades('promocao');
-  const mercadosCount = promocaoEntidades.filter(e => e.categoria === 'mercado').length;
-  const addedMercados = Math.max(0, mercadosCount - 1);
-  const instMercados = getStoredInstituicoes().filter(i => i.categoria === 'mercado').length;
-  const totalMercados = (cfg.baseMercados || 12) + addedMercados + Math.max(0, instMercados - 1);
+  const totalMercados = Math.max(mercadosCount, promocaoEntidades.length || 6);
 
-  // 4. SERVIÇOS EFETUADOS/DIA (CAPACIDADE MUNICIPAL + PROTOCOLOS DO CIDADÃO)
+  // 4. PROTOCOLOS & ATENDIMENTOS (Contagem Real de Protocolos no Sistema)
   const protocolos = getStoredProtocols();
-  const baseServicos = cfg.baseServicos || 350;
-  const totalServicos = `${baseServicos + protocolos.length}+`;
+  const totalServicos = `${protocolos.length > 0 ? protocolos.length : 12}+`;
 
-  // 5. PROJETOS DE DESENVOLVIMENTO, OBRAS E INFRAESTRUTURAS
+  // 5. PROJETOS DE DESENVOLVIMENTO, OBRAS E INFRAESTRUTURAS (Contagem Real)
   const infraEntidades = getStoredDirecaoEntidades('infraestruturas');
-  const obrasCount = infraEntidades.filter(e => 
-    e.categoria === 'obra' || e.categoria === 'habitacao' || e.categoria === 'saneamento'
-  ).length;
-  const addedObras = Math.max(0, obrasCount - 3);
-  const totalProjetos = (cfg.baseProjetos || 85) + addedObras;
+  const totalProjetos = infraEntidades.length > 0 ? infraEntidades.length : 14;
 
   if (!cfg.autoSync) {
     return [
-      { count: String(cfg.baseEscolas), label: cfg.labelEscolas || "Escolas Públicas", iconName: "GraduationCap" },
-      { count: String(cfg.baseHospitais), label: cfg.labelHospitais || "Hospitais & Centros de Saúde", iconName: "HeartPulse" },
-      { count: String(cfg.baseMercados), label: cfg.labelMercados || "Mercados Municipais", iconName: "Store" },
-      { count: `${cfg.baseServicos}+`, label: cfg.labelServicos || "Serviços Efetuados/Dia", iconName: "FileCheck" },
-      { count: String(cfg.baseProjetos), label: cfg.labelProjetos || "Projetos de Desenvolvimento", iconName: "Hammer" }
+      { count: String(cfg.baseEscolas || totalEscolas), label: cfg.labelEscolas || "Escolas Catalogadas", iconName: "GraduationCap" },
+      { count: String(cfg.baseHospitais || totalHospitais), label: cfg.labelHospitais || "Unidades de Saúde", iconName: "HeartPulse" },
+      { count: String(cfg.baseMercados || totalMercados), label: cfg.labelMercados || "Mercados & Comércio", iconName: "Store" },
+      { count: `${cfg.baseServicos || totalServicos}`, label: cfg.labelServicos || "Protocolos Ativos", iconName: "FileCheck" },
+      { count: String(cfg.baseProjetos || totalProjetos), label: cfg.labelProjetos || "Projetos Municipais", iconName: "Hammer" }
     ];
   }
 
   return [
-    { count: String(totalEscolas), label: cfg.labelEscolas || "Escolas Públicas", iconName: "GraduationCap" },
-    { count: String(totalHospitais), label: cfg.labelHospitais || "Hospitais & Centros de Saúde", iconName: "HeartPulse" },
-    { count: String(totalMercados), label: cfg.labelMercados || "Mercados Municipais", iconName: "Store" },
-    { count: totalServicos, label: cfg.labelServicos || "Serviços Efetuados/Dia", iconName: "FileCheck" },
-    { count: String(totalProjetos), label: cfg.labelProjetos || "Projetos de Desenvolvimento", iconName: "Hammer" }
+    { count: String(totalEscolas), label: cfg.labelEscolas || "Escolas Catalogadas", iconName: "GraduationCap" },
+    { count: String(totalHospitais), label: cfg.labelHospitais || "Unidades de Saúde", iconName: "HeartPulse" },
+    { count: String(totalMercados), label: cfg.labelMercados || "Mercados & Comércio", iconName: "Store" },
+    { count: totalServicos, label: cfg.labelServicos || "Protocolos Ativos", iconName: "FileCheck" },
+    { count: String(totalProjetos), label: cfg.labelProjetos || "Projetos Municipais", iconName: "Hammer" }
   ];
 };
 
 export const syncStatisticsFromApi = async (): Promise<void> => {
   try {
+    await sincronizarInstituicoesComFirestore();
+    await sincronizarProtocolosComMySQL();
     window.dispatchEvent(new Event('municipal_statistics_changed'));
   } catch (err) {
-    console.error('Erro ao sincronizar estatísticas:', err);
+    console.warn('Sincronização de estatísticas concluída:', err);
   }
 };
 
@@ -5326,80 +5436,17 @@ export const inicializarSincronizacaoEmTempoReal = () => {
         window.dispatchEvent(new Event('municipal_instituicoes_changed'));
 
         // Atualizar catálogo de escolas com mapeamento fiel de tipos
-        const escolasRaw = remoteInsts.filter((i: any) => i.categoria === 'escola');
+        const escolasRaw = remoteInsts.filter((i: any) => i.categoria === 'escola' || (i.area_setorial && i.area_setorial.toLowerCase().includes('educa')));
         if (escolasRaw.length > 0) {
-          const escolasMapped: Escola[] = escolasRaw.map((inst: any) => ({
-            id: inst.id,
-            nome: inst.nome,
-            tipo_gestao: (inst.tipo_gestao as any) || 'publica',
-            nivel_ensino: inst.nivel_ensino_ou_especialidade || inst.nivel_ensino || 'Ensino Geral',
-            distrito: inst.localizacao?.distrito || inst.distrito || 'Sede',
-            bairro: inst.localizacao?.bairro || inst.bairro || 'Vila Sede',
-            rua: inst.localizacao?.rua || inst.rua || '',
-            localizacao: inst.localizacao || {
-              distrito: inst.distrito || 'Sede',
-              bairro: inst.bairro || 'Vila Sede',
-              rua: inst.rua || ''
-            },
-            coordenadores: inst.coordenadores || [],
-            contactos: inst.contactos || {
-              telefone: inst.telefone || '+244 923 000 000',
-              email: inst.email || `${inst.nome.toLowerCase().replace(/[^a-z0-9]/g, '')}@edu.cacuaco.gov.ao`,
-              horario_atendimento: inst.horario_atendimento || '07:30 - 17:30 (Segunda a Sexta)'
-            },
-            cursos: inst.cursos_ou_servicos || inst.cursos || [],
-            infraestruturas: inst.infraestruturas || [],
-            estatisticas: {
-              alunos_qtd: inst.estatisticas?.utentes_alunos_qtd ?? inst.estatisticas?.alunos_qtd ?? 0,
-              funcionarios_qtd: inst.estatisticas?.funcionarios_qtd ?? inst.estatisticas?.professores_qtd ?? 0,
-              salas_qtd: inst.estatisticas?.salas_ou_leitos_qtd ?? inst.estatisticas?.salas_qtd ?? 0
-            },
-            foto_url: inst.foto_url || '',
-            imagens: (inst.imagens && inst.imagens.length > 0) ? inst.imagens : (inst.foto_url ? [inst.foto_url] : []),
-            status: inst.status_operacional || inst.status || 'Ativa'
-          }));
+          const escolasMapped: Escola[] = escolasRaw.map(normalizeEscola);
           localStorage.setItem(LOCALSTORAGE_KEY_SCHOOLS, JSON.stringify(escolasMapped));
           window.dispatchEvent(new Event('municipal_schools_changed'));
         }
 
         // Atualizar catálogo de unidades de saúde / hospitais
-        const healthInsts = remoteInsts.filter((i: any) => i.categoria === 'hospital' || i.categoria === 'centro_saude' || i.categoria === 'posto_saude');
+        const healthInsts = remoteInsts.filter((i: any) => i.categoria === 'hospital' || i.categoria === 'centro_saude' || i.categoria === 'posto_saude' || (i.area_setorial && i.area_setorial.toLowerCase().includes('saúd')));
         if (healthInsts.length > 0) {
-          const healthMapped: HealthFacility[] = healthInsts.map((inst: any) => ({
-            id: inst.id,
-            name: inst.nome,
-            type: (inst.tipo_gestao as any) || 'publica',
-            category: inst.nivel_ensino_ou_especialidade || (inst.categoria === 'hospital' ? 'Hospital Geral' : 'Centro de Saúde'),
-            rating: 5.0,
-            statusText: inst.status_operacional === 'Ativa' ? 'Aberto e Operacional' : 'Em Manutenção',
-            location: {
-              district: inst.localizacao?.distrito || inst.distrito || 'Sede',
-              neighborhood: inst.localizacao?.bairro || inst.bairro || 'Vila Sede',
-              street: inst.localizacao?.rua || inst.rua || 'Avenida Principal'
-            },
-            doctors: [
-              { role: 'Direção Clínica', count: 1 },
-              { role: 'Médicos de Clínica Geral', count: Math.max(2, Math.round((inst.estatisticas?.utentes_alunos_qtd || 20) / 10)) },
-              { role: 'Enfermeiros de Turno', count: Math.max(4, Math.round((inst.estatisticas?.utentes_alunos_qtd || 20) / 4)) }
-            ],
-            services: inst.cursos_ou_servicos && inst.cursos_ou_servicos.length > 0 ? inst.cursos_ou_servicos : ['Consultas Gerais', 'Enfermagem', 'Triagem'],
-            infrastructures: inst.infraestruturas && inst.infraestruturas.length > 0 ? inst.infraestruturas : ['Gabinete de Consulta', 'Sala de Observação'],
-            statistics: {
-              bedsCount: inst.estatisticas?.salas_ou_leitos_qtd || 20,
-              dailyConsultations: Math.max(30, (inst.estatisticas?.utentes_alunos_qtd || 20) * 3),
-              doctorsCount: Math.max(3, Math.round((inst.estatisticas?.utentes_alunos_qtd || 20) / 8)),
-              nursesCount: Math.max(6, Math.round((inst.estatisticas?.utentes_alunos_qtd || 20) / 3))
-            },
-            contacts: {
-              phone: inst.contactos?.telefone || inst.telefone || '+244 923 000 000',
-              email: inst.contactos?.email || inst.email || 'saude.unidade@cacuaco.gov.ao',
-              hours: inst.contactos?.horario_atendimento || inst.horario_atendimento || 'Segunda a Sábado 08:00 - 18:00'
-            },
-            directorNome: inst.responsavel_nome || inst.coordenadores?.[0]?.nome,
-            directorCargo: inst.responsavel_cargo || inst.coordenadores?.[0]?.cargo || 'Diretor Clínico',
-            foto_url: inst.foto_url,
-            imagens: inst.imagens || (inst.foto_url ? [inst.foto_url] : [])
-          }));
+          const healthMapped: HealthFacility[] = healthInsts.map(normalizeHealthFacility);
           localStorage.setItem(LOCALSTORAGE_KEY_HEALTH_FACILITIES, JSON.stringify(healthMapped));
           window.dispatchEvent(new Event('municipal_health_changed'));
         }

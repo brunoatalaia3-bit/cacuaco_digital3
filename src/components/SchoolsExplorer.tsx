@@ -21,7 +21,8 @@ import {
   Trash2,
   FileDown
 } from 'lucide-react';
-import { Escola, getStoredSchools, saveSchoolsList, addProtocolo, CitizenProtocol } from '../data/municipalStore';
+import { Escola, getStoredSchools, saveSchoolsList, addProtocolo, CitizenProtocol, sincronizarInstituicoesComFirestore, normalizeEscola } from '../data/municipalStore';
+import { fsSubscreverInstituicoes } from '../services/firestoreService';
 import { FotoUploadField } from './common/FotoUploadField';
 import { getDefaultDirectorPhoto, getDefaultDirecaoPhotos } from '../data/direcoesEntidadesData';
 export type { Escola };
@@ -330,12 +331,39 @@ const ESCOLAS_INICIAIS: Escola[] = [
 ];
 
 export const SchoolsExplorer: React.FC = () => {
-  const [escolas, setEscolas] = useState<Escola[]>(getStoredSchools);
+  const [escolas, setEscolas] = useState<Escola[]>(() => getStoredSchools());
 
   useEffect(() => {
     const syncSchools = () => setEscolas(getStoredSchools());
+    syncSchools();
+    sincronizarInstituicoesComFirestore().then(() => syncSchools()).catch(() => {});
+
+    // Subscrição em Tempo Real direta ao Cloud Firestore
+    const unsub = fsSubscreverInstituicoes((items) => {
+      if (Array.isArray(items) && items.length > 0) {
+        const schoolDocs = items.filter(i => 
+          i.categoria === 'escola' || 
+          (i.area_setorial && i.area_setorial.toLowerCase().includes('educa'))
+        );
+        if (schoolDocs.length > 0) {
+          const mapped = schoolDocs.map(normalizeEscola);
+          setEscolas(mapped);
+          try {
+            localStorage.setItem('cacuaco_schools_data_prod_v1', JSON.stringify(mapped));
+          } catch {}
+          return;
+        }
+      }
+      syncSchools();
+    });
+
     window.addEventListener('municipal_schools_changed', syncSchools);
-    return () => window.removeEventListener('municipal_schools_changed', syncSchools);
+    window.addEventListener('municipal_instituicoes_changed', syncSchools);
+    return () => {
+      unsub();
+      window.removeEventListener('municipal_schools_changed', syncSchools);
+      window.removeEventListener('municipal_instituicoes_changed', syncSchools);
+    };
   }, []);
 
   const [termoPesquisa, setTermoPesquisa] = useState('');
@@ -409,20 +437,28 @@ export const SchoolsExplorer: React.FC = () => {
 
   // Cálculos das estatísticas em Português
   const totalEscolas = escolas.length;
-  const publicasQtd = escolas.filter(e => e.tipo_gestao === 'publica').length;
+  const publicasQtd = escolas.filter(e => (e.tipo_gestao || 'publica') === 'publica').length;
   const comparticipadasQtd = escolas.filter(e => e.tipo_gestao === 'comparticipada').length;
   const privadasQtd = escolas.filter(e => e.tipo_gestao === 'privada').length;
 
   const escolasFiltradas = escolas.filter(escola => {
-    const correspondePesquisa = escola.nome.toLowerCase().includes(termoPesquisa.toLowerCase()) ||
-                                 escola.localizacao.bairro.toLowerCase().includes(termoPesquisa.toLowerCase()) ||
-                                 escola.localizacao.distrito.toLowerCase().includes(termoPesquisa.toLowerCase()) ||
-                                 escola.cursos.some(c => c.toLowerCase().includes(termoPesquisa.toLowerCase()));
+    const termo = termoPesquisa.toLowerCase().trim();
+    const correspondePesquisa = !termo ||
+      (escola.nome || '').toLowerCase().includes(termo) ||
+      (escola.localizacao?.bairro || '').toLowerCase().includes(termo) ||
+      (escola.localizacao?.distrito || '').toLowerCase().includes(termo) ||
+      (escola.localizacao?.rua || '').toLowerCase().includes(termo) ||
+      (escola.cursos || []).some(c => (c || '').toLowerCase().includes(termo)) ||
+      (escola.coordenadores?.[0]?.nome || '').toLowerCase().includes(termo);
     
     const correspondeTipo = tipoAtivo === 'todos' || escola.tipo_gestao === tipoAtivo;
-    const correspondeNivel = nivelAtivo === 'todos' || escola.nivel_ensino === nivelAtivo;
+    const nivelNorm = (escola.nivel_ensino || '').toLowerCase();
+    const correspondeNivel = nivelAtivo === 'todos' || 
+      (nivelAtivo === 'primario' && (nivelNorm === 'primario' || nivelNorm.includes('primar') || nivelNorm.includes('inici'))) ||
+      (nivelAtivo === 'secundario' && (nivelNorm === 'secundario' || nivelNorm.includes('secund') || nivelNorm.includes('ciclo'))) ||
+      (nivelAtivo === 'medio' && (nivelNorm === 'medio' || nivelNorm.includes('med') || nivelNorm.includes('tecnic') || nivelNorm.includes('politec')));
 
-    return correspondePesquisa && correspondeTipo && correspondeNivel;
+    return Boolean(correspondePesquisa && correspondeTipo && correspondeNivel);
   });
 
   const handleSubmitRequerimentoEscola = (e: React.FormEvent) => {
@@ -740,7 +776,7 @@ export const SchoolsExplorer: React.FC = () => {
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#5C677D] font-medium">
                     <div className="flex items-center gap-1.5">
                       <MapPin className="w-3.5 h-3.5 text-[#5C677D] shrink-0" />
-                      <span className="truncate">{escola.localizacao.distrito} — Bairro {escola.localizacao.bairro}</span>
+                      <span className="truncate">{escola.localizacao?.distrito || 'Sede'} — Bairro {escola.localizacao?.bairro || 'Vila Sede'}</span>
                     </div>
                     <div className="flex items-center gap-1 text-[11px] font-bold text-[#1054A3] bg-blue-50 px-2 py-0.5 rounded-md">
                       <Clock className="w-3 h-3 text-[#1054A3]" />
@@ -770,11 +806,11 @@ export const SchoolsExplorer: React.FC = () => {
                 <div className="flex items-center gap-3 sm:gap-4">
                   <div className="text-center min-w-[50px] sm:min-w-[60px]">
                     <span className="text-[9px] text-[#5C677D] block font-bold uppercase tracking-wider">Alunos</span>
-                    <span className="text-xs font-extrabold text-[#1054A3]">{escola.estatisticas.alunos_qtd}</span>
+                    <span className="text-xs font-extrabold text-[#1054A3]">{escola.estatisticas?.alunos_qtd || 0}</span>
                   </div>
                   <div className="text-center min-w-[50px] sm:min-w-[60px]">
                     <span className="text-[9px] text-[#5C677D] block font-bold uppercase tracking-wider">Funcs</span>
-                    <span className="text-xs font-extrabold text-[#1054A3]">{escola.estatisticas.funcionarios_qtd}</span>
+                    <span className="text-xs font-extrabold text-[#1054A3]">{escola.estatisticas?.funcionarios_qtd || 0}</span>
                   </div>
                 </div>
 

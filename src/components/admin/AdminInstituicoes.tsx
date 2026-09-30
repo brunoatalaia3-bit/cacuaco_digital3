@@ -8,6 +8,7 @@ import {
 import { InstituicaoMunicipal, CategoriaInstituicao, ApprovalStatus, DocumentoPdfAnexo } from '../../types';
 import { getStoredInstituicoes, saveInstituicoesList, getDefaultCategoryPhotos } from '../../data/municipalStore';
 import { apiListarInstituicoes, apiCriarInstituicao } from '../../services/apiConfig';
+import { apiData } from '../../services/apiData';
 import { ModalEnviarComunicado } from './ModalEnviarComunicado';
 import { comprimirArquivoParaDataUrl } from '../../utils/imageOptimizer';
 import { getDefaultDirectorPhoto } from '../../data/direcoesEntidadesData';
@@ -394,9 +395,9 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
 
     setInstituicoes(updatedList);
     saveInstituicoesList(updatedList);
-    apiCriarInstituicao(novaInst).then(() => {
+    apiData.saveInstituicao(novaInst).then(() => {
       loadInstituicoes();
-    }).catch(e => console.warn('Erro ao guardar em /instituicoes.php:', e));
+    }).catch(e => console.warn('Erro ao guardar instituição via apiData:', e));
     setShowModalForm(false);
 
     if (isApprovalRequired) {
@@ -422,7 +423,7 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
     saveInstituicoesList(updated);
     const target = updated.find(i => i.id === id);
     if (target) {
-      apiCriarInstituicao(target).catch(e => console.warn('Erro ao aprovar em /instituicoes.php:', e));
+      apiData.saveInstituicao(target).catch(e => console.warn('Erro ao aprovar via apiData:', e));
     }
     onShowFeedback(`Aprovação efetuada! "${nomeInst}" encontra-se agora PUBLICADA no portal público.`);
   };
@@ -443,20 +444,22 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
       });
       setInstituicoes(updated);
       saveInstituicoesList(updated);
+      const target = updated.find(i => i.id === id);
+      if (target) {
+        apiData.saveInstituicao(target).catch(e => console.warn('Erro ao rejeitar via apiData:', e));
+      }
       onShowFeedback(`Registo de "${nomeInst}" rejeitado/devolvido para revisão com observação.`);
     }
   };
 
   const handleDelete = (id: string, nomeInst: string) => {
     if (confirm(`Tem a certeza que deseja remover a instituição "${nomeInst}"?`)) {
-      /*
-       * PHP & MySQL Integration Point:
-       * DELETE FROM instituicoes WHERE id = :id
-       */
       const updated = instituicoes.filter(i => i.id !== id);
       setInstituicoes(updated);
       saveInstituicoesList(updated);
-      onShowFeedback(`Instituição "${nomeInst}" removida.`);
+      apiData.deleteInstituicao(id)
+        .then(() => onShowFeedback(`Instituição "${nomeInst}" removida.`))
+        .catch(e => console.warn('Erro ao eliminar via apiData:', e));
     }
   };
 

@@ -9,10 +9,12 @@ import {
   getStoredSchools, 
   saveSchoolsList, 
   ESCOLAS_INICIAIS,
-  getDefaultCategoryPhotos
+  getDefaultCategoryPhotos,
+  sincronizarInstituicoesComFirestore
 } from '../../data/municipalStore';
 import { getDefaultDirectorPhoto } from '../../data/direcoesEntidadesData';
 import { apiCriarInstituicao, apiEditarInstituicao, apiEliminarInstituicao } from '../../services/apiConfig';
+import { apiData } from '../../services/apiData';
 import { FotoUploadField } from '../common/FotoUploadField';
 
 interface AdminEscolasProps {
@@ -90,8 +92,13 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
 
   useEffect(() => {
     loadData();
+    sincronizarInstituicoesComFirestore().then(() => loadData()).catch(() => {});
     window.addEventListener('municipal_schools_changed', loadData);
-    return () => window.removeEventListener('municipal_schools_changed', loadData);
+    window.addEventListener('municipal_instituicoes_changed', loadData);
+    return () => {
+      window.removeEventListener('municipal_schools_changed', loadData);
+      window.removeEventListener('municipal_instituicoes_changed', loadData);
+    };
   }, []);
 
   // Abrir Modal para Criar Nova Escola
@@ -279,11 +286,10 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
       }
     };
 
-    if (editingSchoolId) {
-      apiEditarInstituicao(schoolInst).catch(err => console.warn('Erro ao atualizar escola no Firestore:', err));
-    } else {
-      apiCriarInstituicao(schoolInst).catch(err => console.warn('Erro ao criar escola no Firestore:', err));
-    }
+    // Gravar centralizado no Firestore e atualizar estado global
+    apiData.saveSchool(schoolObject)
+      .then(() => onShowFeedback(editingSchoolId ? `Escola "${nome.trim()}" atualizada na base de dados.` : `Escola "${nome.trim()}" criada e publicada com sucesso.`))
+      .catch(err => console.warn('Erro ao salvar escola via apiData:', err));
 
     setShowModal(false);
   };
@@ -298,8 +304,9 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
     if (window.confirm(`Tem a certeza que deseja eliminar a ficha da escola "${nomeEscola}"?`)) {
       const updated = escolas.filter(s => s.id !== id);
       saveSchoolsList(updated);
-      apiEliminarInstituicao(id).catch(err => console.warn('Erro ao eliminar escola no Firestore:', err));
-      onShowFeedback(`Escola "${nomeEscola}" removida da rede escolar.`);
+      apiData.deleteSchool(id)
+        .then(() => onShowFeedback(`Escola "${nomeEscola}" removida da rede escolar e do Firestore.`))
+        .catch(err => console.warn('Erro ao eliminar escola via apiData:', err));
     }
   };
 

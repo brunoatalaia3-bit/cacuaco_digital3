@@ -24,7 +24,8 @@ import {
   Trash2,
   FileDown
 } from 'lucide-react';
-import { addProtocolo, CitizenProtocol, getStoredHealthFacilities, saveHealthFacilities, HealthFacility } from '../data/municipalStore';
+import { addProtocolo, CitizenProtocol, getStoredHealthFacilities, saveHealthFacilities, HealthFacility, sincronizarInstituicoesComFirestore, normalizeHealthFacility } from '../data/municipalStore';
+import { fsSubscreverInstituicoes } from '../services/firestoreService';
 import { FotoUploadField } from './common/FotoUploadField';
 import { getDefaultDirectorPhoto, getDefaultDirecaoPhotos } from '../data/direcoesEntidadesData';
 
@@ -285,9 +286,36 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
     const handleHealthChanged = () => {
       setFacilities(getStoredHealthFacilities());
     };
+    handleHealthChanged();
+    sincronizarInstituicoesComFirestore().then(() => handleHealthChanged()).catch(() => {});
+
+    // Subscrição em Tempo Real direta ao Cloud Firestore para Saúde
+    const unsub = fsSubscreverInstituicoes((items) => {
+      if (Array.isArray(items) && items.length > 0) {
+        const healthDocs = items.filter(i => 
+          i.categoria === 'hospital' || 
+          i.categoria === 'centro_saude' || 
+          i.categoria === 'posto_saude' || 
+          (i.area_setorial && i.area_setorial.toLowerCase().includes('saúd'))
+        );
+        if (healthDocs.length > 0) {
+          const mapped = healthDocs.map(normalizeHealthFacility);
+          setFacilities(mapped);
+          try {
+            localStorage.setItem('cacuaco_health_facilities_prod_v1', JSON.stringify(mapped));
+          } catch {}
+          return;
+        }
+      }
+      handleHealthChanged();
+    });
+
     window.addEventListener('municipal_health_changed', handleHealthChanged);
+    window.addEventListener('municipal_instituicoes_changed', handleHealthChanged);
     return () => {
+      unsub();
       window.removeEventListener('municipal_health_changed', handleHealthChanged);
+      window.removeEventListener('municipal_instituicoes_changed', handleHealthChanged);
     };
   }, []);
 
@@ -491,10 +519,14 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
       }
     }
 
-    const matchesSearch = facility.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          facility.location.neighborhood.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          facility.location.district.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          facility.services.some(s => s.toLowerCase().includes(searchQuery.toLowerCase()));
+    const q = searchQuery.toLowerCase().trim();
+    const matchesSearch = !q ||
+      (facility.name || '').toLowerCase().includes(q) ||
+      (facility.location?.neighborhood || '').toLowerCase().includes(q) ||
+      (facility.location?.district || '').toLowerCase().includes(q) ||
+      (facility.location?.street || '').toLowerCase().includes(q) ||
+      (facility.services || []).some(s => (s || '').toLowerCase().includes(q)) ||
+      (facility.directorNome || '').toLowerCase().includes(q);
     
     const matchesType = 
       activeType === 'todos' ? true :
@@ -942,7 +974,7 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
                   {/* Location info */}
                   <div className="flex items-center gap-1.5 text-xs text-[#5C677D] font-medium">
                     <MapPin className="w-3.5 h-3.5 text-[#5C677D] shrink-0" />
-                    <span className="truncate">{facility.location.district} — Bairro {facility.location.neighborhood}</span>
+                    <span className="truncate">{facility.location?.district || 'Sede'} — Bairro {facility.location?.neighborhood || 'Vila Sede'}</span>
                   </div>
 
                   {/* Director da Instituição Badge */}

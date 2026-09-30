@@ -442,32 +442,7 @@ export const AdminPage: React.FC = () => {
       return;
     }
 
-    // 1. Validar primeiro contra as contas do repositório local/memória
-    const authResult = authenticateUser(loginEmail, loginSenha);
-    if (authResult.success && authResult.user) {
-      const user = authResult.user;
-      setLoginError('');
-      setUserSession({
-        id: user.id.toString(),
-        nome: user.nome,
-        cargo: user.cargo,
-        email: user.email,
-        nivel: user.nivel,
-        ambitoTipo: user.ambitoTipo,
-        direcaoId: user.direcaoId,
-        instituicoesIds: user.instituicoesIds,
-        areaSetorial: user.areaSetorial,
-        instituicaoDesignada: user.instituicaoDesignada,
-        ambito: user.ambito || getAmbitoLabel(user.ambitoTipo, user.direcaoId, user.instituicoesIds),
-        permissoes: user.permissoes || ['visualizar'],
-        badge: getRoleBadgeText(user.nivel)
-      });
-      setIsAuthenticated(true);
-      setActiveMainTab('dashboard');
-      return;
-    }
-
-    // 2. Se não encontrou localmente, tentar autenticação via Cloud Firestore ou API remota
+    // 1. Validar prioritariamente contra a base de dados em nuvem (Cloud Firestore) para permitir login em qualquer dispositivo
     try {
       const fsAuth = await apiLoginAdmin(loginEmail, loginSenha);
       if (fsAuth && (fsAuth.token || fsAuth.user)) {
@@ -503,39 +478,37 @@ export const AdminPage: React.FC = () => {
           localStorage.setItem('cacuaco_admin_token', fsAuth.token);
         }
 
-        // Sincronizar o utilizador autenticado no repositório de utilizadores local para acesso sem atrito
-        try {
-          const currentUsers = getStoredUsers();
-          const cleanEmailKey = (u.email || loginEmail).toLowerCase().trim();
-          const exists = currentUsers.find(cu => cu.email.toLowerCase().trim() === cleanEmailKey);
-          if (!exists) {
-            saveStoredUsers([...currentUsers, {
-              id: typeof u.id === 'number' ? u.id : Date.now(),
-              nome: sessionObj.nome,
-              email: sessionObj.email,
-              senha: loginSenha,
-              cargo: sessionObj.cargo,
-              nivel: sessionObj.nivel as any,
-              ambitoTipo: sessionObj.ambitoTipo as any,
-              direcaoId: sessionObj.direcaoId,
-              direcaoNome: sessionObj.direcaoNome,
-              areaSetorial: sessionObj.areaSetorial,
-              instituicoesIds: sessionObj.instituicoesIds,
-              instituicaoDesignada: sessionObj.instituicaoDesignada,
-              permissoes: sessionObj.permissoes as any,
-              modulosAutorizados: (u.modulosAutorizados || ['todas']) as any,
-              status: 'Ativa',
-              ultimoAcesso: 'Ativo agora'
-            }]);
-          }
-        } catch {}
-
         setIsAuthenticated(true);
         setActiveMainTab('dashboard');
         return;
       }
     } catch {
-      // Silencioso
+      // Continua para fallback local caso a rede esteja indisponível
+    }
+
+    // 2. Fallback de autenticação local/offline
+    const authResult = authenticateUser(loginEmail, loginSenha);
+    if (authResult.success && authResult.user) {
+      const user = authResult.user;
+      setLoginError('');
+      setUserSession({
+        id: user.id.toString(),
+        nome: user.nome,
+        cargo: user.cargo,
+        email: user.email,
+        nivel: user.nivel,
+        ambitoTipo: user.ambitoTipo,
+        direcaoId: user.direcaoId,
+        instituicoesIds: user.instituicoesIds,
+        areaSetorial: user.areaSetorial,
+        instituicaoDesignada: user.instituicaoDesignada,
+        ambito: user.ambito || getAmbitoLabel(user.ambitoTipo, user.direcaoId, user.instituicoesIds),
+        permissoes: user.permissoes || ['visualizar'],
+        badge: getRoleBadgeText(user.nivel)
+      });
+      setIsAuthenticated(true);
+      setActiveMainTab('dashboard');
+      return;
     }
 
     setLoginError(authResult.error || 'Credenciais inválidas. Verifique os seus dados.');

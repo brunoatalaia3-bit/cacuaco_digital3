@@ -5,8 +5,9 @@ import { AdminHeroSlider } from '../components/AdminHeroSlider';
 import { NewsCard } from '../components/NewsCard';
 import { StatisticCard } from '../components/StatisticCard';
 import { SectionTitle } from '../components/SectionTitle';
-import { getStoredAlerts, getStoredNews, getDynamicStatistics, ExtendedNewsItem, ExtendedAlertItem, syncStatisticsFromApi } from '../data/municipalStore';
+import { getStoredAlerts, getStoredNews, ExtendedNewsItem, ExtendedAlertItem, syncStatisticsFromApi } from '../data/municipalStore';
 import { apiListarNoticias, apiGetEstatisticas } from '../services/apiConfig';
+import { useMunicipalStats } from '../services/apiData';
 import { StatisticItem } from '../types';
 
 export const Home: React.FC = () => {
@@ -14,7 +15,7 @@ export const Home: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [alerts, setAlerts] = useState<ExtendedAlertItem[]>([]);
   const [news, setNews] = useState<ExtendedNewsItem[]>(() => getStoredNews(false));
-  const [statistics, setStatistics] = useState<StatisticItem[]>(() => getDynamicStatistics());
+  const { statistics } = useMunicipalStats();
   const [showAllNews, setShowAllNews] = useState(false);
 
   const newsId = searchParams.get('newsId');
@@ -67,11 +68,6 @@ export const Home: React.FC = () => {
   const loadData = () => {
     setAlerts(getStoredAlerts(false));
     setNews(getStoredNews(false));
-    setStatistics(getDynamicStatistics());
-  };
-
-  const refreshStatistics = () => {
-    setStatistics(getDynamicStatistics());
   };
 
   useEffect(() => {
@@ -81,20 +77,10 @@ export const Home: React.FC = () => {
     window.addEventListener('municipal_news_changed', loadData);
     window.addEventListener('municipal_alerts_changed', loadData);
     window.addEventListener('municipal_data_changed', loadData);
-    window.addEventListener('municipal_statistics_changed', refreshStatistics);
-    window.addEventListener('municipal_health_changed', refreshStatistics);
-    window.addEventListener('municipal_schools_changed', refreshStatistics);
-    window.addEventListener('municipal_direcoes_entidades_changed', refreshStatistics);
-    window.addEventListener('municipal_protocolos_changed', refreshStatistics);
     return () => {
       window.removeEventListener('municipal_news_changed', loadData);
       window.removeEventListener('municipal_alerts_changed', loadData);
       window.removeEventListener('municipal_data_changed', loadData);
-      window.removeEventListener('municipal_statistics_changed', refreshStatistics);
-      window.removeEventListener('municipal_health_changed', refreshStatistics);
-      window.removeEventListener('municipal_schools_changed', refreshStatistics);
-      window.removeEventListener('municipal_direcoes_entidades_changed', refreshStatistics);
-      window.removeEventListener('municipal_protocolos_changed', refreshStatistics);
     };
   }, []);
 
