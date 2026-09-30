@@ -25,7 +25,7 @@ export interface DirecaoEntidade {
   telefone?: string;
   email?: string;
   horario?: string;
-  status: 'Ativo' | 'Em Funcionamento' | 'Em Obra' | 'Regularizado' | 'Em Processo';
+  status: 'Ativo' | 'Em Funcionamento' | 'Em Obra' | 'Regularizado' | 'Em Processo' | 'Inativo' | 'Inativa';
   indicadorPrincipal: {
     valor: string | number;
     rotulo: string;
@@ -1125,6 +1125,12 @@ export const saveDirecaoEntidades = (dirId: string, entidades: DirecaoEntidade[]
   } catch (err) {
     console.error(`Erro ao guardar entidades para a direção ${dirId}:`, err);
   }
+};
+
+export const deleteDirecaoEntidade = (dirId: string, id: string): void => {
+  const list = getStoredDirecaoEntidades(dirId);
+  const updated = list.filter(item => item.id !== id);
+  saveDirecaoEntidades(dirId, updated);
 };
 
 export const addDirecaoEntidade = (

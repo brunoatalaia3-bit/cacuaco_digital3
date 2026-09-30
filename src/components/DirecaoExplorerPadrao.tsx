@@ -10,12 +10,15 @@ import {
   DirecaoConfig, 
   DirecaoEntidade, 
   getStoredDirecaoEntidades, 
+  saveDirecaoEntidades,
+  deleteDirecaoEntidade,
   addDirecaoEntidade,
   getDefaultDirectorPhoto,
   getDefaultDirecaoPhotos
 } from '../data/direcoesEntidadesData';
 import { addProtocolo, CitizenProtocol } from '../data/municipalStore';
 import { comprimirArquivoParaDataUrl } from '../utils/imageOptimizer';
+import { apiData } from '../services/apiData';
 
 interface DirecaoExplorerPadraoProps {
   config: DirecaoConfig;
@@ -207,6 +210,42 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
     setNovaInfraFoto1(defaultInfraPhotos[0] || '');
     setNovaInfraFoto2(defaultInfraPhotos[1] || '');
     setNovaInfraFoto3(defaultInfraPhotos[2] || '');
+  };
+
+  const handleDeleteEntidade = async (id: string, nome: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (confirm(`Tem a certeza que deseja eliminar definitivamente a instituição "${nome}"?`)) {
+      deleteDirecaoEntidade(config.dirId, id);
+      const updated = entidades.filter(item => item.id !== id);
+      setEntidades(updated);
+      try {
+        await apiData.deleteInstituicao(id);
+      } catch (err) {
+        console.warn('Erro ao eliminar instituição via apiData:', err);
+      }
+      if (selectedEntidade?.id === id) {
+        setSelectedEntidade(null);
+      }
+    }
+  };
+
+  const handleToggleStatusEntidade = async (entidade: DirecaoEntidade, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const isInactive = entidade.status === 'Inativa' || (entidade.status as string) === 'Inativo';
+    const novoStatus = isInactive ? 'Ativo' : 'Inativo';
+    const updated = entidades.map(item => item.id === entidade.id ? { ...item, status: novoStatus as any } : item);
+    setEntidades(updated);
+    saveDirecaoEntidades(config.dirId, updated);
+    try {
+      await apiData.saveInstituicao({
+        id: entidade.id,
+        nome: entidade.nome,
+        categoria: entidade.categoria as any,
+        status_operacional: novoStatus as any,
+      } as any);
+    } catch (err) {
+      console.warn('Erro ao atualizar status via apiData:', err);
+    }
   };
 
   // Submissão do Formulário de Cadastro
@@ -601,6 +640,32 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
                       <span>Ver Ficha</span>
                       <ChevronRight className="w-3 h-3" />
                     </button>
+
+                    {(!isReadOnly || userRole === 'gestor_direcao' || userRole === 'gestor_institucional' || userRole === 'admin_geral') && (
+                      <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          onClick={(e) => handleToggleStatusEntidade(entidade, e)}
+                          className={`px-2 py-1 text-[10px] font-bold rounded-lg transition-colors cursor-pointer ${
+                            entidade.status === 'Inativa' || (entidade.status as string) === 'Inativo'
+                              ? 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800' 
+                              : 'bg-amber-100 hover:bg-amber-200 text-amber-900'
+                          }`}
+                          title={entidade.status === 'Inativa' || (entidade.status as string) === 'Inativo' ? 'Reativar no Portal' : 'Desativar (Ocultar do Público)'}
+                        >
+                          {entidade.status === 'Inativa' || (entidade.status as string) === 'Inativo' ? 'Ativar' : 'Desativar'}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={(e) => handleDeleteEntidade(entidade.id, entidade.nome, e)}
+                          className="p-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg transition-colors cursor-pointer"
+                          title="Eliminar Instituição Definitivamente"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>

@@ -467,13 +467,26 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
   };
 
   const handleDelete = (id: string, nomeInst: string) => {
-    if (confirm(`Tem a certeza que deseja remover a instituição "${nomeInst}"?`)) {
+    if (confirm(`Tem a certeza que deseja remover/eliminar definitivamente a instituição "${nomeInst}"?`)) {
       const updated = instituicoes.filter(i => i.id !== id);
       setInstituicoes(updated);
       saveInstituicoesList(updated);
       apiData.deleteInstituicao(id)
-        .then(() => onShowFeedback(`Instituição "${nomeInst}" removida.`))
+        .then(() => onShowFeedback(`Instituição "${nomeInst}" removida com sucesso.`))
         .catch(e => console.warn('Erro ao eliminar via apiData:', e));
+    }
+  };
+
+  const handleToggleStatus = (inst: InstituicaoMunicipal) => {
+    const novoStatus = inst.status_operacional === 'Inativa' ? 'Ativa' : 'Inativa';
+    const updated = instituicoes.map(i => i.id === inst.id ? { ...i, status_operacional: novoStatus as any } : i);
+    setInstituicoes(updated);
+    saveInstituicoesList(updated);
+    const target = updated.find(i => i.id === inst.id);
+    if (target) {
+      apiData.saveInstituicao(target)
+        .then(() => onShowFeedback(`Estado da instituição "${inst.nome}" alterado para ${novoStatus}.`))
+        .catch(e => console.warn('Erro ao atualizar status via apiData:', e));
     }
   };
 
@@ -1492,14 +1505,28 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
                     </button>
                   )}
 
-                  {!isEffectiveReadOnly && userRole === 'gestor_institucional' && (
-                    <button
-                      onClick={() => handleDelete(inst.id, inst.nome)}
-                      className="p-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg transition-colors cursor-pointer"
-                      title="Eliminar Instituição"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                  {!isEffectiveReadOnly && (userRole === 'gestor_direcao' || userRole === 'gestor_institucional' || userRole === 'admin_geral' || userRole === 'gestor_instituicao') && (
+                    <>
+                      <button
+                        onClick={() => handleToggleStatus(inst)}
+                        className={`px-2 py-1 text-[10px] font-bold rounded-lg cursor-pointer transition-colors ${
+                          inst.status_operacional === 'Inativa' 
+                            ? 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800' 
+                            : 'bg-amber-100 hover:bg-amber-200 text-amber-900'
+                        }`}
+                        title={inst.status_operacional === 'Inativa' ? 'Reativar no Portal' : 'Desativar (Ocultar do Público)'}
+                      >
+                        {inst.status_operacional === 'Inativa' ? 'Ativar' : 'Desativar'}
+                      </button>
+
+                      <button
+                        onClick={() => handleDelete(inst.id, inst.nome)}
+                        className="p-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg transition-colors cursor-pointer"
+                        title="Eliminar Instituição Definitivamente"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </>
                   )}
 
                   {isEffectiveReadOnly && (

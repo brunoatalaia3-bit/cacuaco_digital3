@@ -1835,8 +1835,9 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
                   <button
                     onClick={() => {
                       if (window.confirm(`Tem a certeza que deseja eliminar a escola "${esc.nome}"?`)) {
+                        setEscolas(prev => prev.filter(e => e.id !== esc.id));
                         apiData.deleteSchool(esc.id)
-                          .then(() => onShowFeedback(`Escola "${esc.nome}" eliminada.`))
+                          .then(() => onShowFeedback(`Escola "${esc.nome}" eliminada com sucesso.`))
                           .catch(e => console.warn('Erro ao eliminar:', e));
                       }
                     }}
