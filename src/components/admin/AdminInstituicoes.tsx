@@ -14,6 +14,8 @@ import { comprimirArquivoParaDataUrl } from '../../utils/imageOptimizer';
 import { getDefaultDirectorPhoto } from '../../data/direcoesEntidadesData';
 import { FotoUploadField } from '../common/FotoUploadField';
 import { CursoSelectorField } from '../CursoSelectorField';
+import { usePagination } from '../../hooks/usePagination';
+import { PaginationControls } from '../common/PaginationControls';
 
 /*
  =========================================================================
@@ -566,6 +568,18 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
                           (item.coordenadores[0]?.nome || '').toLowerCase().includes(searchTerm.toLowerCase());
     return matchesCat && matchesApproval && matchesSearch;
   });
+
+  const {
+    currentPage,
+    setCurrentPage,
+    pageSize,
+    setPageSize,
+    totalItems,
+    totalPages,
+    paginatedItems: instituicoesPaginadas,
+    startIndex,
+    endIndex
+  } = usePagination(filteredList, { initialPageSize: 9 });
 
   const getCategoriaIcon = (cat: CategoriaInstituicao) => {
     switch (cat) {
@@ -1377,7 +1391,7 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
-            {filteredList.length === 0 ? (
+            {instituicoesPaginadas.length === 0 ? (
               <tr>
                 <td colSpan={7} className="py-12 px-4 text-center">
                   <div className="flex flex-col items-center justify-center space-y-2">
@@ -1390,7 +1404,7 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
                 </td>
               </tr>
             ) : (
-              filteredList.map((inst) => (
+              instituicoesPaginadas.map((inst) => (
               <tr key={inst.id} className="hover:bg-slate-50 transition-colors">
                 <td className="p-3">
                   <div className="flex items-start gap-2.5">
@@ -1543,6 +1557,24 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
           </tbody>
         </table>
       </div>
+
+      {filteredList.length > 0 && (
+        <div className="pt-2">
+          <PaginationControls
+            currentPage={currentPage}
+            totalPages={totalPages}
+            totalItems={totalItems}
+            startIndex={startIndex}
+            endIndex={endIndex}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={setPageSize}
+            pageSizeOptions={[6, 9, 18, 36]}
+            scrollToId="admin-instituicoes-container"
+            itemName="instituições"
+          />
+        </div>
+      )}
 
       {/* Modal de Envio de Comunicado à Direção Municipal com PDF */}
       <ModalEnviarComunicado

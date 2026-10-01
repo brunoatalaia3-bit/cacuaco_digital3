@@ -18,6 +18,8 @@ import { apiData } from '../../services/apiData';
 import { FotoUploadField } from '../common/FotoUploadField';
 import { CursoSelectorField } from '../CursoSelectorField';
 import { comprimirArquivoParaDataUrl } from '../../utils/imageOptimizer';
+import { usePagination } from '../../hooks/usePagination';
+import { PaginationControls } from '../common/PaginationControls';
 
 interface AdminEscolasProps {
   onShowFeedback: (msg: string) => void;
@@ -405,6 +407,18 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
     const matchTipo = filtroTipo === 'todos' || e.tipo_gestao === filtroTipo;
     return matchTermo && matchTipo;
   });
+
+  const {
+    currentPage,
+    setCurrentPage,
+    pageSize,
+    setPageSize,
+    totalItems,
+    totalPages,
+    paginatedItems: escolasPaginadas,
+    startIndex,
+    endIndex
+  } = usePagination(escolasFiltradas, { initialPageSize: 9 });
 
   // Se for Gestor de Instituição (Nível 4) ou Operador (Nível 5), apresenta a Visão Consolidada Direta da Instituição que cuida
   if (isGestorInstituicao || isOperador) {
@@ -1697,8 +1711,8 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
       )}
 
       {/* TABELA DE EXIBIÇÃO DAS ESCOLAS */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-        {escolasFiltradas.length === 0 ? (
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4" id="admin-escolas-grid">
+        {escolasPaginadas.length === 0 ? (
           <div className="col-span-full py-12 px-4 bg-white border border-slate-200 rounded-2xl text-center space-y-2">
             <GraduationCap className="w-10 h-10 text-slate-300 mx-auto" />
             <p className="font-bold text-slate-700 text-sm">Nenhuma escola cadastrada</p>
@@ -1845,6 +1859,24 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
           );
         }))}
       </div>
+
+      {escolasFiltradas.length > 0 && (
+        <div className="pt-2">
+          <PaginationControls
+            currentPage={currentPage}
+            totalPages={totalPages}
+            totalItems={totalItems}
+            startIndex={startIndex}
+            endIndex={endIndex}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={setPageSize}
+            pageSizeOptions={[6, 9, 18, 36]}
+            scrollToId="admin-escolas-grid"
+            itemName="escolas"
+          />
+        </div>
+      )}
 
       {/* MODAL DE VISUALIZAÇÃO ESTRUTURADA DE DADOS (ADMIN GERAL E FISCALIZAÇÃO) */}
       {viewingSchool && (

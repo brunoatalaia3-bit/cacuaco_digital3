@@ -300,8 +300,10 @@ export function initializeRealtimeDataSync(): () => void {
   };
 }
 
-// Inicializa a subscrição centralizada logo na primeira importação
-if (typeof window !== 'undefined') {
+// Inicializa sob demanda segura apenas se ainda não ativo
+// (A sincronização primária é gerenciada pelo municipalStore para evitar colisões de WebChannel)
+if (typeof window !== 'undefined' && !(window as any).__municipalFirestoreSyncStarted) {
+  (window as any).__municipalFirestoreSyncStarted = true;
   initializeRealtimeDataSync();
 }
 

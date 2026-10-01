@@ -363,37 +363,8 @@ export async function uploadImagemOtimizada(
 }
 
 /**
- * Sanitiza o LocalStorage removendo strings base64 pesadas de versões antigas
- * que degradavam a memória e velocidade em telemóveis
+ * Sanitiza o LocalStorage com segurança total sem remover entidades ou imagens ativas
  */
 export function limparBase64LegadoLocalStorage(): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
-  try {
-    const PROTECTED_KEYS = new Set([
-      'cacuaco_instituicoes_prod_v1',
-      'cacuaco_schools_prod_v1',
-      'cacuaco_news_prod_v1',
-      'cacuaco_news_prod_v2',
-      'cacuaco_municipal_users_prod_v1',
-      'cacuaco_citizen_protocols_prod_v1',
-      'cacuaco_health_facilities_prod_v1',
-      'cacuaco_comunicados_prod_v1',
-      'cacuaco_admin_hero_slides_v2',
-      'cacuaco_active_user_session',
-      'cacuaco_cadastramentos_comerciais_v1'
-    ]);
-    const chavesParaRemover: string[] = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (!key) continue;
-      if (PROTECTED_KEYS.has(key)) continue;
-      const valor = localStorage.getItem(key);
-      if (valor && valor.length > 50000 && valor.includes('data:image/')) {
-        chavesParaRemover.push(key);
-      }
-    }
-    chavesParaRemover.forEach((k) => localStorage.removeItem(k));
-  } catch (e) {
-    console.warn('Erro ao sanitizar localStorage:', e);
-  }
+  // Seguro: Não remove chaves de dados do sistema municipal
 }

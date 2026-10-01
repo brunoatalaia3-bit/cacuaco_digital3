@@ -19,17 +19,21 @@ import {
 import { addProtocolo, CitizenProtocol } from '../data/municipalStore';
 import { comprimirArquivoParaDataUrl } from '../utils/imageOptimizer';
 import { apiData } from '../services/apiData';
+import { usePagination } from '../hooks/usePagination';
+import { PaginationControls } from './common/PaginationControls';
 
 interface DirecaoExplorerPadraoProps {
   config: DirecaoConfig;
   userRole?: string;
   isReadOnly?: boolean;
+  isPainelAdmin?: boolean;
 }
 
 export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
   config,
   userRole = 'publico',
-  isReadOnly = false
+  isReadOnly = false,
+  isPainelAdmin = false
 }) => {
   const [entidades, setEntidades] = useState<DirecaoEntidade[]>(() => 
     getStoredDirecaoEntidades(config.dirId)
@@ -172,6 +176,18 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
       return matchesSearch && matchesCategoria;
     });
   }, [entidades, searchQuery, activeCategoria]);
+
+  const {
+    currentPage,
+    setCurrentPage,
+    pageSize,
+    setPageSize,
+    totalItems,
+    totalPages,
+    paginatedItems: entidadesPaginadas,
+    startIndex,
+    endIndex
+  } = usePagination(filteredEntidades, { initialPageSize: 8 });
 
   const handleInfraFotoUpload = async (slot: 1 | 2 | 3, e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -521,12 +537,14 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
 
       {/* 4. LISTA (ENTIDADES / INSTITUIÇÕES CADASTRADAS LOGO ABAIXO) */}
       <div className="space-y-3" id={`direcao-list-${config.dirId}`}>
-        {filteredEntidades.length > 0 ? (
-          filteredEntidades.map((entidade) => {
+        {entidadesPaginadas.length > 0 ? (
+          entidadesPaginadas.map((entidade) => {
             const directorFoto = entidade.director?.fotoUrl || entidade.responsavelFoto || entidade.fotoUrl || getDefaultDirectorPhoto();
             const directorNome = entidade.director?.nome || entidade.responsavelNome || 'Director da Instituição';
             const directorCargo = entidade.director?.cargo || entidade.responsavelCargo || 'Director';
-            const infraPhotos = (entidade.infrastructurePhotos && entidade.infrastructurePhotos.length >= 2)
+            const infraPhotos = (entidade.imagens && entidade.imagens.length > 0)
+              ? entidade.imagens
+              : (entidade.infrastructurePhotos && entidade.infrastructurePhotos.length > 0)
               ? entidade.infrastructurePhotos
               : getDefaultDirecaoPhotos(entidade.categoria, config.dirId);
 
@@ -631,7 +649,7 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
                       <ChevronRight className="w-3 h-3" />
                     </button>
 
-                    {(!isReadOnly && (userRole === 'gestor_direcao' || userRole === 'gestor_institucional')) && (
+                    {(isPainelAdmin && !isReadOnly && (userRole === 'gestor_direcao' || userRole === 'gestor_institucional')) && (
                       <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
                         <button
                           type="button"
@@ -678,6 +696,24 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
             )}
           </div>
         )}
+
+        {filteredEntidades.length > 0 && (
+          <div className="pt-2">
+            <PaginationControls
+              currentPage={currentPage}
+              totalPages={totalPages}
+              totalItems={totalItems}
+              startIndex={startIndex}
+              endIndex={endIndex}
+              pageSize={pageSize}
+              onPageChange={setCurrentPage}
+              onPageSizeChange={setPageSize}
+              pageSizeOptions={[6, 8, 12, 24]}
+              scrollToId={`direcao-list-${config.dirId}`}
+              itemName="entidades"
+            />
+          </div>
+        )}
       </div>
 
       {/* 5. DETALHES (MODAL DE FICHA TÉCNICA DA ENTIDADE) */}
@@ -689,7 +725,7 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
             <div className="bg-gradient-to-r from-slate-900 to-[#1054A3] p-5 text-white flex items-start justify-between gap-4">
               <div className="space-y-1">
                 <span className="inline-block text-[10px] font-black uppercase tracking-wider bg-white/20 px-2 py-0.5 rounded">
-                  {selectedEntidade.categoriaLabel} • {selectedEntidade.status}
+                  {selectedEntidade.categoriaLabel}
                 </span>
                 <h2 className="text-lg font-black">{selectedEntidade.nome}</h2>
                 <p className="text-xs text-blue-100 flex items-center gap-1">
@@ -770,13 +806,6 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
                       {selectedEntidade.detalhesTexto || 'Entidade homologada sob responsabilidade municipal.'}
                     </p>
                   </div>
-
-                  {selectedEntidade.nifOuAlvara && (
-                    <div className="flex items-center gap-2 text-slate-600 bg-slate-100/70 p-2.5 rounded-lg">
-                      <FileText className="w-4 h-4 text-slate-500" />
-                      <span>Alvará / Licença Municipal: <strong className="font-mono text-slate-800">{selectedEntidade.nifOuAlvara}</strong></span>
-                    </div>
-                  )}
                 </div>
               )}
 
@@ -789,10 +818,10 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
                       <span>Galeria de Infraestrutura Local (Instalações, Mercados, Espaços)</span>
                     </span>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {((selectedEntidade.infrastructurePhotos && selectedEntidade.infrastructurePhotos.length >= 2)
-                        ? selectedEntidade.infrastructurePhotos
-                        : (selectedEntidade.imagens && selectedEntidade.imagens.length >= 2)
+                      {((selectedEntidade.imagens && selectedEntidade.imagens.length > 0)
                         ? selectedEntidade.imagens
+                        : (selectedEntidade.infrastructurePhotos && selectedEntidade.infrastructurePhotos.length > 0)
+                        ? selectedEntidade.infrastructurePhotos
                         : getDefaultDirecaoPhotos(selectedEntidade.categoria, config.dirId)
                       ).map((fotoUrl, fIdx) => (
                         <div key={fIdx} className="group relative rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shadow-2xs aspect-video">

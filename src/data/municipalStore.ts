@@ -619,7 +619,31 @@ export const sincronizarInstituicoesComFirestore = async (): Promise<Instituicao
 
 export const sincronizarInstituicoesComMySQL = sincronizarInstituicoesComFirestore;
 
+// In-Memory Caches para performance extrema (0ms render ao trocar de abas)
+let _memoryCachedInstituicoes: InstituicaoMunicipal[] | null = null;
+let _memoryCachedSchools: Escola[] | null = null;
+let _memoryCachedHealth: HealthFacility[] | null = null;
+let _memoryCachedHeroSlides: AdminHeroSlide[] | null = null;
+
+export const invalidateMunicipalStoreCache = (): void => {
+  _memoryCachedInstituicoes = null;
+  _memoryCachedSchools = null;
+  _memoryCachedHealth = null;
+  _memoryCachedHeroSlides = null;
+};
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', invalidateMunicipalStoreCache);
+  window.addEventListener('municipal_instituicoes_changed', () => { _memoryCachedInstituicoes = null; _memoryCachedSchools = null; _memoryCachedHealth = null; });
+  window.addEventListener('municipal_schools_changed', () => { _memoryCachedSchools = null; });
+  window.addEventListener('cacuaco_hero_slides_changed', () => { _memoryCachedHeroSlides = null; });
+}
+
 export const getStoredInstituicoes = (): InstituicaoMunicipal[] => {
+  if (_memoryCachedInstituicoes && _memoryCachedInstituicoes.length > 0) {
+    return _memoryCachedInstituicoes;
+  }
+
   const ensureMinPhotos = (list: InstituicaoMunicipal[]): InstituicaoMunicipal[] => {
     return list.map(inst => {
       const defaultPhotos = getDefaultCategoryPhotos(inst.categoria);
@@ -638,14 +662,15 @@ export const getStoredInstituicoes = (): InstituicaoMunicipal[] => {
     if (stored) {
       const parsed = JSON.parse(stored);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return ensureMinPhotos(parsed);
+        const result = ensureMinPhotos(parsed);
+        _memoryCachedInstituicoes = result;
+        return result;
       }
     }
   } catch (err) {
     console.error('Erro ao ler instituições unificadas:', err);
   }
 
-  // Fallback se localStorage estiver vazio
   const initialList: InstituicaoMunicipal[] = ESCOLAS_INICIAIS.map(e => ({
     id: e.id,
     categoria: 'escola',
@@ -678,7 +703,9 @@ export const getStoredInstituicoes = (): InstituicaoMunicipal[] => {
     approval_status: 'Publicado'
   }));
 
-  return ensureMinPhotos(initialList.length > 0 ? initialList : INSTITUICOES_INICIAIS);
+  const fallback = ensureMinPhotos(initialList.length > 0 ? initialList : INSTITUICOES_INICIAIS);
+  _memoryCachedInstituicoes = fallback;
+  return fallback;
 };
 
 export const saveInstituicoesList = (list: InstituicaoMunicipal[]): void => {
@@ -702,7 +729,14 @@ export const saveInstituicoesList = (list: InstituicaoMunicipal[]): void => {
       oldItem.localizacao?.bairro !== item.localizacao?.bairro ||
       oldItem.localizacao?.rua !== item.localizacao?.rua ||
       oldItem.foto_url !== item.foto_url ||
-      oldItem.status_operacional !== item.status_operacional
+      oldItem.status_operacional !== item.status_operacional ||
+      oldItem.approval_status !== item.approval_status ||
+      JSON.stringify(oldItem.imagens) !== JSON.stringify(item.imagens) ||
+      JSON.stringify(oldItem.coordenadores) !== JSON.stringify(item.coordenadores) ||
+      JSON.stringify(oldItem.contactos) !== JSON.stringify(item.contactos) ||
+      JSON.stringify(oldItem.cursos_ou_servicos) !== JSON.stringify(item.cursos_ou_servicos) ||
+      JSON.stringify(oldItem.infraestruturas) !== JSON.stringify(item.infraestruturas) ||
+      JSON.stringify(oldItem.estatisticas) !== JSON.stringify(item.estatisticas)
     ) {
       // Editada
       apiEditarInstituicao(item).catch(e => console.warn('Erro ao editar instituição remota:', e));
@@ -717,6 +751,7 @@ export const saveInstituicoesList = (list: InstituicaoMunicipal[]): void => {
   });
 
   try {
+    _memoryCachedInstituicoes = list;
     localStorage.setItem(LOCALSTORAGE_KEY_INSTITUICOES, JSON.stringify(list));
     window.dispatchEvent(new Event('municipal_instituicoes_changed'));
 
@@ -814,6 +849,10 @@ export const normalizeEscola = (raw: any): Escola => {
 };
 
 export const getStoredSchools = (): Escola[] => {
+  if (_memoryCachedSchools && _memoryCachedSchools.length > 0) {
+    return _memoryCachedSchools;
+  }
+
   const map = new Map<string, Escola>();
 
   // 1. ESCOLAS_INICIAIS
@@ -843,7 +882,9 @@ export const getStoredSchools = (): Escola[] => {
   } catch {}
 
   const merged = Array.from(map.values());
-  return merged.length > 0 ? merged : ESCOLAS_INICIAIS.map(normalizeEscola);
+  const finalSchools = merged.length > 0 ? merged : ESCOLAS_INICIAIS.map(normalizeEscola);
+  _memoryCachedSchools = finalSchools;
+  return finalSchools;
 };
 
 export const saveSchoolsList = (list: Escola[]): void => {
@@ -886,6 +927,7 @@ export const saveSchoolsList = (list: Escola[]): void => {
   saveInstituicoesList([...schoolInstituicoes, ...nonSchools]);
 
   try {
+    _memoryCachedSchools = list;
     localStorage.setItem(LOCALSTORAGE_KEY_SCHOOLS, JSON.stringify(list));
     window.dispatchEvent(new Event('municipal_schools_changed'));
   } catch (err) {
@@ -2172,12 +2214,16 @@ export const INITIAL_HERO_SLIDES: AdminHeroSlide[] = [
 ];
 
 export const getStoredHeroSlides = (): AdminHeroSlide[] => {
+  if (_memoryCachedHeroSlides && _memoryCachedHeroSlides.length > 0) {
+    return _memoryCachedHeroSlides;
+  }
+
   try {
     const stored = localStorage.getItem(LOCALSTORAGE_KEY_HERO_SLIDES);
     if (stored) {
       const parsed: AdminHeroSlide[] = JSON.parse(stored);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed
+        const result = parsed
           .map(slide => {
             let imgUrl = sanitizarUrlImagem(slide.image, '/IMG-20260703-WA0032.jpg');
             if (slide.id === 'lideranca-adm' && (imgUrl.includes('fernando_francisco_joao.webp') || imgUrl.includes('fernando_francisco_joao.jpg') || imgUrl.includes('/src/assets/images/'))) {
@@ -2193,12 +2239,16 @@ export const getStoredHeroSlides = (): AdminHeroSlide[] => {
             };
           })
           .sort((a, b) => (a.ordem || 0) - (b.ordem || 0));
+        _memoryCachedHeroSlides = result;
+        return result;
       }
     }
   } catch (err) {
     console.error('Erro ao ler slides do carrossel:', err);
   }
-  return [...INITIAL_HERO_SLIDES];
+  const fallback = [...INITIAL_HERO_SLIDES];
+  _memoryCachedHeroSlides = fallback;
+  return fallback;
 };
 
 export const saveStoredHeroSlides = (slides: AdminHeroSlide[]): void => {
@@ -2207,6 +2257,7 @@ export const saveStoredHeroSlides = (slides: AdminHeroSlide[]): void => {
       ...s,
       image: sanitizarUrlImagem(s.image, '/IMG-20260703-WA0032.jpg')
     }));
+    _memoryCachedHeroSlides = limpos;
     localStorage.setItem(LOCALSTORAGE_KEY_HERO_SLIDES, JSON.stringify(limpos));
     window.dispatchEvent(new Event('cacuaco_hero_slides_changed'));
     // Sincronizar em tempo real com o Cloud Firestore

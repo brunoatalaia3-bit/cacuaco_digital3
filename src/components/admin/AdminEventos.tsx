@@ -7,6 +7,8 @@ import {
 import { uploadImagemOtimizada, sanitizarUrlImagem } from '../../utils/imageOptimizer';
 import { ImageDropzoneUploader } from '../common/ImageDropzoneUploader';
 import { StoredEventItem, getStoredEvents, saveEventsList } from '../../data/municipalStore';
+import { usePagination } from '../../hooks/usePagination';
+import { PaginationControls } from '../common/PaginationControls';
 
 /**
  * MÓDULO DE GESTÃO DE EVENTOS MUNICIPAIS
@@ -267,6 +269,18 @@ export const AdminEventos: React.FC<AdminEventosProps> = ({ onShowFeedback, user
     }
     return matchSearch && matchCat;
   });
+
+  const {
+    currentPage,
+    setCurrentPage,
+    pageSize,
+    setPageSize,
+    totalItems,
+    totalPages,
+    paginatedItems: eventosPaginados,
+    startIndex,
+    endIndex
+  } = usePagination(filteredEventos, { initialPageSize: 9 });
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
@@ -745,8 +759,9 @@ export const AdminEventos: React.FC<AdminEventosProps> = ({ onShowFeedback, user
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredEventos.map((item) => (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {eventosPaginados.map((item) => (
             <div 
               key={item.id} 
               className={`bg-white border rounded-2xl overflow-hidden shadow-xs flex flex-col justify-between transition-all ${
@@ -898,6 +913,24 @@ export const AdminEventos: React.FC<AdminEventosProps> = ({ onShowFeedback, user
               </div>
             </div>
           ))}
+          </div>
+
+          {filteredEventos.length > 0 && (
+            <div className="pt-2">
+              <PaginationControls
+                currentPage={currentPage}
+                totalPages={totalPages}
+                totalItems={totalItems}
+                startIndex={startIndex}
+                endIndex={endIndex}
+                pageSize={pageSize}
+                onPageChange={setCurrentPage}
+                onPageSizeChange={setPageSize}
+                pageSizeOptions={[6, 9, 18, 36]}
+                itemName="eventos"
+              />
+            </div>
+          )}
         </div>
       )}
 

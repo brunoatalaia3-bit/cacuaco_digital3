@@ -592,8 +592,7 @@ export const INITIAL_DIRECAO_ENTIDADES: Record<string, DirecaoEntidade[]> = {
       indicadorSecundario: { valor: 180, rotulo: 'Viagens Diárias' },
       servicos: ['Embarque e Desembarque Coletivo', 'Bilheteira Integrada', 'Fiscalização de Tacógrafos e Lotação'],
       infraestruturas: ['Plataformas Cobertas', 'Sala de Espera Climatizada', 'Posto Policial Municipal', 'Sanitários Públicos'],
-      detalhesTexto: 'Nó central de mobilidade ligando Cacuaco a Luanda, Viana, Cazenga e províncias a norte.',
-      nifOuAlvara: 'TERM-MUN-2024-01'
+      detalhesTexto: 'Nó central de mobilidade ligando Cacuaco a Luanda, Viana, Cazenga e províncias a norte.'
     },
     {
       id: 'trans-2',

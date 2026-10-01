@@ -26,6 +26,8 @@ import { CursoSelectorField } from './CursoSelectorField';
 import { fsSubscreverInstituicoes } from '../services/firestoreService';
 import { FotoUploadField } from './common/FotoUploadField';
 import { getDefaultDirectorPhoto, getDefaultDirecaoPhotos } from '../data/direcoesEntidadesData';
+import { usePagination } from '../hooks/usePagination';
+import { PaginationControls } from './common/PaginationControls';
 export type { Escola };
 
 // Lista inicial de escolas do município de Cacuaco
@@ -336,32 +338,10 @@ export const SchoolsExplorer: React.FC = () => {
 
   useEffect(() => {
     const syncSchools = () => setEscolas(getStoredSchools());
-    syncSchools();
-    sincronizarInstituicoesComFirestore().then(() => syncSchools()).catch(() => {});
-
-    // Subscrição em Tempo Real direta ao Cloud Firestore
-    const unsub = fsSubscreverInstituicoes((items) => {
-      if (Array.isArray(items) && items.length > 0) {
-        const schoolDocs = items.filter(i => 
-          i.categoria === 'escola' || 
-          (i.area_setorial && i.area_setorial.toLowerCase().includes('educa'))
-        );
-        if (schoolDocs.length > 0) {
-          const mapped = schoolDocs.map(normalizeEscola);
-          setEscolas(mapped);
-          try {
-            localStorage.setItem('cacuaco_schools_data_prod_v1', JSON.stringify(mapped));
-          } catch {}
-          return;
-        }
-      }
-      syncSchools();
-    });
-
+    
     window.addEventListener('municipal_schools_changed', syncSchools);
     window.addEventListener('municipal_instituicoes_changed', syncSchools);
     return () => {
-      unsub();
       window.removeEventListener('municipal_schools_changed', syncSchools);
       window.removeEventListener('municipal_instituicoes_changed', syncSchools);
     };
@@ -463,6 +443,18 @@ export const SchoolsExplorer: React.FC = () => {
 
     return Boolean(correspondePesquisa && correspondeTipo && correspondeNivel);
   });
+
+  const {
+    currentPage,
+    setCurrentPage,
+    pageSize,
+    setPageSize,
+    totalItems,
+    totalPages,
+    paginatedItems: escolasPaginadas,
+    startIndex,
+    endIndex
+  } = usePagination(escolasFiltradas, { initialPageSize: 8 });
 
   const handleSubmitRequerimentoEscola = (e: React.FormEvent) => {
     e.preventDefault();
@@ -727,8 +719,8 @@ export const SchoolsExplorer: React.FC = () => {
 
       {/* SCHOOLS LIST CONTAINER */}
       <div className="space-y-3" id="schools-list-container">
-        {escolasFiltradas.length > 0 ? (
-          escolasFiltradas.map((escola) => (
+        {escolasPaginadas.length > 0 ? (
+          escolasPaginadas.map((escola) => (
             <div
               id={`school-item-${escola.id}`}
               key={escola.id}
@@ -835,6 +827,24 @@ export const SchoolsExplorer: React.FC = () => {
             <p className="text-xs text-[#5C677D] max-w-sm mx-auto leading-relaxed">
               Tente reajustar a pesquisa ou os filtros de nível de ensino e rede pública/privada.
             </p>
+          </div>
+        )}
+
+        {escolasFiltradas.length > 0 && (
+          <div className="pt-2">
+            <PaginationControls
+              currentPage={currentPage}
+              totalPages={totalPages}
+              totalItems={totalItems}
+              startIndex={startIndex}
+              endIndex={endIndex}
+              pageSize={pageSize}
+              onPageChange={setCurrentPage}
+              onPageSizeChange={setPageSize}
+              pageSizeOptions={[6, 8, 12, 24]}
+              scrollToId="schools-list-container"
+              itemName="escolas"
+            />
           </div>
         )}
       </div>

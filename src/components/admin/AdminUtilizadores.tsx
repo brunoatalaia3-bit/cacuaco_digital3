@@ -18,6 +18,8 @@ import {
 import { apiCriarUtilizador, apiListarUtilizadores, apiEliminarUtilizador } from '../../services/apiConfig';
 import { fsSubscreverUtilizadores } from '../../services/firestoreService';
 import { apiData } from '../../services/apiData';
+import { usePagination } from '../../hooks/usePagination';
+import { PaginationControls } from '../common/PaginationControls';
 import { 
   LISTA_DIRECOES_MUNICIPAIS, 
   LISTA_PERMISSOES_BASICAS, 
@@ -721,6 +723,18 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
     return matchesSearch && matchesNivel && matchesAmbito && matchesStatus;
   });
 
+  const {
+    currentPage,
+    setCurrentPage,
+    pageSize,
+    setPageSize,
+    totalItems,
+    totalPages,
+    paginatedItems: utilizadoresPaginados,
+    startIndex,
+    endIndex
+  } = usePagination(filteredUtilizadores, { initialPageSize: 10 });
+
   // Modal para Parametrização de Acesso do Visualizador pelo Gestor de Direção
   const [visualizadorConfigModal, setVisualizadorConfigModal] = useState<UserAccountItem | null>(null);
   const [tempModulosAutorizados, setTempModulosAutorizados] = useState<string[]>([]);
@@ -1402,7 +1416,7 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
-            {filteredUtilizadores.length === 0 ? (
+            {utilizadoresPaginados.length === 0 ? (
               <tr>
                 <td colSpan={4} className="p-8 text-center text-slate-500">
                   <Users className="w-8 h-8 text-slate-300 mx-auto mb-2" />
@@ -1411,7 +1425,7 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
                 </td>
               </tr>
             ) : (
-              filteredUtilizadores.map((u) => (
+              utilizadoresPaginados.map((u) => (
                 <tr key={u.id} className="hover:bg-slate-50/80 transition-colors">
                   {/* Nome e Cargo */}
                   <td className="p-3.5">
@@ -1585,6 +1599,23 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
           </tbody>
         </table>
       </div>
+
+      {filteredUtilizadores.length > 0 && (
+        <div className="pt-2">
+          <PaginationControls
+            currentPage={currentPage}
+            totalPages={totalPages}
+            totalItems={totalItems}
+            startIndex={startIndex}
+            endIndex={endIndex}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={setPageSize}
+            pageSizeOptions={[5, 10, 20, 50]}
+            itemName="utilizadores"
+          />
+        </div>
+      )}
 
       {/* MODAL DE PARAMETRIZAÇÃO DE CONSULTA DO VISUALIZADOR (N8) PELO GESTOR DE DIREÇÃO (N3) */}
       {visualizadorConfigModal && (

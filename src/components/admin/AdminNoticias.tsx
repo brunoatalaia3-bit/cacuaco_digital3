@@ -24,6 +24,8 @@ import {
 import { uploadImagemOtimizada, sanitizarUrlImagem } from '../../utils/imageOptimizer';
 import { apiCriarNoticia, apiListarNoticias, apiUploadImagem, USE_PHP_BACKEND } from '../../services/apiConfig';
 import { ImageDropzoneUploader } from '../common/ImageDropzoneUploader';
+import { usePagination } from '../../hooks/usePagination';
+import { PaginationControls } from '../common/PaginationControls';
 
 interface AdminNoticiasProps {
   onShowFeedback: (msg: string) => void;
@@ -242,6 +244,18 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
   const pendingProposals = newsList.filter(n => n.status === 'Em Revisão' || n.status === 'Rascunho');
   const activePublishedCount = publishedNews.filter(n => n.status !== 'Expirado').length;
   const isNewsLimitReached = activePublishedCount >= MAX_SIMULTANEOUS_NEWS;
+
+  const {
+    currentPage: pubPage,
+    setCurrentPage: setPubPage,
+    pageSize: pubPageSize,
+    setPageSize: setPubPageSize,
+    totalItems: pubTotalItems,
+    totalPages: pubTotalPages,
+    paginatedItems: publishedNewsPaginadas,
+    startIndex: pubStartIndex,
+    endIndex: pubEndIndex
+  } = usePagination(publishedNews, { initialPageSize: 6 });
 
   // Filtragem das pautas da Direção ou Instituição do utilizador
   const myDirectionProposals = newsList.filter(n => {
@@ -1151,14 +1165,15 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {publishedNews.map((item) => (
-              <div 
-                key={item.id} 
-                className={`bg-white border rounded-2xl p-4 shadow-xs flex flex-col justify-between space-y-3 transition-all ${
-                  item.status === 'Expirado' ? 'border-rose-200 bg-rose-50/30 opacity-75' : 'border-slate-200 hover:border-blue-400'
-                }`}
-              >
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {publishedNewsPaginadas.map((item) => (
+                <div 
+                  key={item.id} 
+                  className={`bg-white border rounded-2xl p-4 shadow-xs flex flex-col justify-between space-y-3 transition-all ${
+                    item.status === 'Expirado' ? 'border-rose-200 bg-rose-50/30 opacity-75' : 'border-slate-200 hover:border-blue-400'
+                  }`}
+                >
                 <div className="space-y-2.5">
                   <div className="relative h-44 rounded-xl overflow-hidden bg-slate-100 border border-slate-200">
                     <img 
@@ -1230,6 +1245,24 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
                 </div>
               </div>
             ))}
+            </div>
+
+            {publishedNews.length > 0 && (
+              <div className="pt-2">
+                <PaginationControls
+                  currentPage={pubPage}
+                  totalPages={pubTotalPages}
+                  totalItems={pubTotalItems}
+                  startIndex={pubStartIndex}
+                  endIndex={pubEndIndex}
+                  pageSize={pubPageSize}
+                  onPageChange={setPubPage}
+                  onPageSizeChange={setPubPageSize}
+                  pageSizeOptions={[4, 6, 12, 24]}
+                  itemName="notícias publicadas"
+                />
+              </div>
+            )}
             </div>
           )}
         </div>

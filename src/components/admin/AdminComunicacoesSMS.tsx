@@ -18,6 +18,8 @@ import {
   CitizenProtocol
 } from '../../data/municipalStore';
 import { LISTA_DIRECOES_MUNICIPAIS } from '../../utils/rbac';
+import { usePagination } from '../../hooks/usePagination';
+import { PaginationControls } from '../common/PaginationControls';
 
 interface AdminComunicacoesSMSProps {
   direcaoFiltroId?: string;
@@ -537,6 +539,18 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
     return true;
   });
 
+  const {
+    currentPage,
+    setCurrentPage,
+    pageSize,
+    setPageSize,
+    totalItems,
+    totalPages,
+    paginatedItems: displayedItemsPaginados,
+    startIndex,
+    endIndex
+  } = usePagination(displayedItems, { initialPageSize: 8 });
+
   // Limpeza de título de Documento Interno
   const cleanInternalTitle = (t: string) => {
     return t.replace(/^DOCUMENTO INTERNO\s*[-—–]\s*/i, '').trim();
@@ -806,7 +820,7 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
       </div>
 
       {/* LISTAGEM COM AS NOVAS CAIXAS ENXUTAS */}
-      {displayedItems.length === 0 ? (
+      {displayedItemsPaginados.length === 0 ? (
         <div className="bg-white rounded-xl p-8 text-center border border-slate-200/80 space-y-2">
           <FileText className="w-8 h-8 text-slate-300 mx-auto" />
           <h3 className="text-xs font-bold text-slate-700">Nenhum registo encontrado</h3>
@@ -815,8 +829,9 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
           </p>
         </div>
       ) : (
-        <div className="bg-white rounded-xl border border-slate-200/80 divide-y divide-slate-100 shadow-2xs overflow-hidden">
-          {displayedItems.map((item) => {
+        <div className="space-y-3">
+          <div className="bg-white rounded-xl border border-slate-200/80 divide-y divide-slate-100 shadow-2xs overflow-hidden">
+            {displayedItemsPaginados.map((item) => {
             const isExpanded = !!expandedNotes[item.id];
             
             // Badge de status enxuta
@@ -993,6 +1008,24 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
               </div>
             );
           })}
+        </div>
+
+        {displayedItems.length > 0 && (
+          <div className="pt-1">
+            <PaginationControls
+              currentPage={currentPage}
+              totalPages={totalPages}
+              totalItems={totalItems}
+              startIndex={startIndex}
+              endIndex={endIndex}
+              pageSize={pageSize}
+              onPageChange={setCurrentPage}
+              onPageSizeChange={setPageSize}
+              pageSizeOptions={[5, 8, 16, 32]}
+              itemName="documentos"
+            />
+          </div>
+        )}
         </div>
       )}
 

@@ -18,7 +18,14 @@ import {
 
 export const AdminHeroSlider: React.FC = () => {
   const navigate = useNavigate();
-  const [slides, setSlides] = useState<AdminHeroSlide[]>(INITIAL_HERO_SLIDES);
+  const [slides, setSlides] = useState<AdminHeroSlide[]>(() => {
+    try {
+      const stored = getStoredHeroSlides();
+      const active = stored.filter(s => s.ativo !== false);
+      if (active.length > 0) return active;
+    } catch {}
+    return INITIAL_HERO_SLIDES;
+  });
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);
   const [touchStartX, setTouchStartX] = useState<number | null>(null);

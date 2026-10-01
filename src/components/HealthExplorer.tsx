@@ -28,6 +28,8 @@ import { addProtocolo, CitizenProtocol, getStoredHealthFacilities, saveHealthFac
 import { fsSubscreverInstituicoes } from '../services/firestoreService';
 import { FotoUploadField } from './common/FotoUploadField';
 import { getDefaultDirectorPhoto, getDefaultDirecaoPhotos } from '../data/direcoesEntidadesData';
+import { usePagination } from '../hooks/usePagination';
+import { PaginationControls } from './common/PaginationControls';
 
 const INITIAL_FACILITIES: HealthFacility[] = [
   {
@@ -286,34 +288,10 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
     const handleHealthChanged = () => {
       setFacilities(getStoredHealthFacilities());
     };
-    handleHealthChanged();
-    sincronizarInstituicoesComFirestore().then(() => handleHealthChanged()).catch(() => {});
-
-    // Subscrição em Tempo Real direta ao Cloud Firestore para Saúde
-    const unsub = fsSubscreverInstituicoes((items) => {
-      if (Array.isArray(items) && items.length > 0) {
-        const healthDocs = items.filter(i => 
-          i.categoria === 'hospital' || 
-          i.categoria === 'centro_saude' || 
-          i.categoria === 'posto_saude' || 
-          (i.area_setorial && i.area_setorial.toLowerCase().includes('saúd'))
-        );
-        if (healthDocs.length > 0) {
-          const mapped = healthDocs.map(normalizeHealthFacility);
-          setFacilities(mapped);
-          try {
-            localStorage.setItem('cacuaco_health_facilities_prod_v1', JSON.stringify(mapped));
-          } catch {}
-          return;
-        }
-      }
-      handleHealthChanged();
-    });
 
     window.addEventListener('municipal_health_changed', handleHealthChanged);
     window.addEventListener('municipal_instituicoes_changed', handleHealthChanged);
     return () => {
-      unsub();
       window.removeEventListener('municipal_health_changed', handleHealthChanged);
       window.removeEventListener('municipal_instituicoes_changed', handleHealthChanged);
     };
@@ -541,6 +519,18 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
 
     return matchesSearch && matchesType;
   });
+
+  const {
+    currentPage,
+    setCurrentPage,
+    pageSize,
+    setPageSize,
+    totalItems,
+    totalPages,
+    paginatedItems: facilitiesPaginadas,
+    startIndex,
+    endIndex
+  } = usePagination(filteredFacilities, { initialPageSize: 8 });
 
   // Estatísticas globais da rede de saúde (Dashboard) - Apenas unidades ativas
   const activeFacilities = facilities.filter(f => (f as any).status !== 'Inativa' && (f as any).status !== 'Inativo' && (f as any).ativo !== false && (f as any).ativo !== 0);
@@ -927,8 +917,8 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
 
       {/* FACILITIES LIST (LIST LAYOUT AS REQUESTED) */}
       <div className="space-y-3" id="facilities-list-container">
-        {filteredFacilities.length > 0 ? (
-          filteredFacilities.map((facility) => (
+        {facilitiesPaginadas.length > 0 ? (
+          facilitiesPaginadas.map((facility) => (
             <div
               key={facility.id}
               onClick={() => { setSelectedFacility(facility); setActiveTab('loc'); }}
@@ -1032,6 +1022,24 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
             <p className="text-xs text-[#5C677D] max-w-sm mx-auto">
               Experimente ajustar o termo de pesquisa ou filtre por rede pública / privada.
             </p>
+          </div>
+        )}
+
+        {filteredFacilities.length > 0 && (
+          <div className="pt-2">
+            <PaginationControls
+              currentPage={currentPage}
+              totalPages={totalPages}
+              totalItems={totalItems}
+              startIndex={startIndex}
+              endIndex={endIndex}
+              pageSize={pageSize}
+              onPageChange={setCurrentPage}
+              onPageSizeChange={setPageSize}
+              pageSizeOptions={[6, 8, 12, 24]}
+              scrollToId="facilities-list-container"
+              itemName="unidades de saúde"
+            />
           </div>
         )}
       </div>
