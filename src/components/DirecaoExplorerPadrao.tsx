@@ -546,16 +546,6 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
                     }`}>
                       {entidade.categoriaLabel} • {entidade.tipoGestao === 'publica' ? 'Pública' : entidade.tipoGestao === 'privada' ? 'Privada' : 'Comunitária'}
                     </span>
-
-                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50/70 px-2 py-0.5 rounded">
-                      <CheckCircle2 className="w-3 h-3 text-emerald-600" /> {entidade.status}
-                    </span>
-
-                    {entidade.nifOuAlvara && (
-                      <span className="text-[10px] font-mono text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">
-                        {entidade.nifOuAlvara}
-                      </span>
-                    )}
                   </div>
 
                   <h3 className="text-sm md:text-base font-black text-[#212529] group-hover:text-[#1054A3] transition-colors truncate">
@@ -641,7 +631,7 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
                       <ChevronRight className="w-3 h-3" />
                     </button>
 
-                    {(!isReadOnly || userRole === 'gestor_direcao' || userRole === 'gestor_institucional' || userRole === 'admin_geral') && (
+                    {(!isReadOnly && (userRole === 'gestor_direcao' || userRole === 'gestor_institucional')) && (
                       <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
                         <button
                           type="button"

@@ -963,7 +963,7 @@ export const Administration: React.FC = () => {
                         ) : DIRECAO_CONFIGS[dir.id] ? (
                           <div className="space-y-6 animate-in fade-in duration-200">
                             {/* Componente Padronizado: DASHBOARD → CATEGORIAS → QUANTIDADES → LISTA → DETALHES → CADASTRO */}
-                            <DirecaoExplorerPadrao config={DIRECAO_CONFIGS[dir.id]} />
+                            <DirecaoExplorerPadrao config={DIRECAO_CONFIGS[dir.id]} isReadOnly={true} userRole="publico" />
 
                             {/* Na Direção de Promoção do Desenvolvimento Económico, manter também acessível a Ficha Cadastral Avançada */}
                             {dir.id === 'promocao' && (
