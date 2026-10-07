@@ -194,7 +194,7 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const { dataUrl, reducaoPercentual } = await comprimirArquivoParaDataUrl(file, 1200, 800, 0.82);
+      const { dataUrl, reducaoPercentual } = await comprimirArquivoParaDataUrl(file, 850, 550, 0.70);
       if (slot === 1) setFoto1(dataUrl);
       else if (slot === 2) setFoto2(dataUrl);
       else setFoto3(dataUrl);

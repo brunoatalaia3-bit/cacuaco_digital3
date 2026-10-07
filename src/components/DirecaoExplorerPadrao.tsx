@@ -193,7 +193,7 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const { dataUrl } = await comprimirArquivoParaDataUrl(file, 1200, 800, 0.82);
+      const { dataUrl } = await comprimirArquivoParaDataUrl(file, 850, 550, 0.70);
       if (slot === 1) setNovaInfraFoto1(dataUrl);
       else if (slot === 2) setNovaInfraFoto2(dataUrl);
       else setNovaInfraFoto3(dataUrl);

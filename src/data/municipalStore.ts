@@ -68,6 +68,7 @@ import {
   USE_PHP_BACKEND, 
   isPhpEnvironmentActive 
 } from '../services/apiConfig';
+import { fsSalvarConfiguracao, fsSubscreverConfiguracao } from '../services/firestoreService';
 import { sanitizarUrlImagem } from '../utils/imageOptimizer';
 
 export interface GovMemberData {
@@ -1552,34 +1553,34 @@ export const getAdministrationData = (): AdministrationData => {
     const stored = localStorage.getItem(LOCALSTORAGE_KEY_ADMINISTRATION);
     if (stored) {
       const parsed: AdministrationData = JSON.parse(stored);
-      // Ensure the official portrait of Fernando Francisco João is used
+      // Ensure the official portrait of Fernando Francisco João is used as fallback only
       if (!parsed.administradorPrincipal?.photo || 
           parsed.administradorPrincipal.photo.includes('photo-1507003211169') || 
           parsed.administradorPrincipal.photo.includes('adm_fernando_joao_1783077231745')) {
         parsed.administradorPrincipal.photo = '/fernando_francisco_joao.jpg';
       }
-      parsed.administradorPrincipal.name = "Fernando Francisco João";
-      parsed.administradorPrincipal.role = "Administrador Municipal de Cacuaco";
+      parsed.administradorPrincipal.name = parsed.administradorPrincipal.name || "Fernando Francisco João";
+      parsed.administradorPrincipal.role = parsed.administradorPrincipal.role || "Administrador Municipal de Cacuaco";
 
-      // If cached data has older adjuntos list or needs photo update
+      // If cached data has older adjuntos list or needs initialization
       if (!parsed.adjuntos || parsed.adjuntos.length < 3 || parsed.adjuntos.some(a => a.name.includes('Domingos Francisco') || a.name.includes('Teresa de Almeida'))) {
         parsed.adjuntos = DEFAULT_ADMINISTRATION_DATA.adjuntos;
         localStorage.setItem(LOCALSTORAGE_KEY_ADMINISTRATION, JSON.stringify(parsed));
       } else {
-        // Enforce official photo paths and roles for the 3 official deputies
+        // Enforce official roles and only assign fallback photo if no photo was uploaded/defined
         parsed.adjuntos.forEach((adj) => {
           if (adj.name.toLowerCase().includes('alcrésia') || adj.role.toLowerCase().includes('política') || adj.role.toLowerCase().includes('social')) {
-            adj.name = "Alcrésia dos Santos Silva Fernando Cavala";
-            adj.role = "Administradora Adjunta para a Área Política, Social e da Comunidade de Cacuaco";
-            adj.photo = '/alcresia_cavala.jpg';
+            adj.name = adj.name || "Alcrésia dos Santos Silva Fernando Cavala";
+            adj.role = adj.role || "Administradora Adjunta para a Área Política, Social e da Comunidade de Cacuaco";
+            if (!adj.photo) adj.photo = '/alcresia_cavala.jpg';
           } else if (adj.name.toLowerCase().includes('almeida') || adj.role.toLowerCase().includes('económ')) {
-            adj.name = "Almeida José Inácio";
-            adj.role = "Administrador Adjunto para a Área Económica e Financeira de Cacuaco";
-            adj.photo = '/almeida_inacio.jpg';
+            adj.name = adj.name || "Almeida José Inácio";
+            adj.role = adj.role || "Administrador Adjunto para a Área Económica e Financeira de Cacuaco";
+            if (!adj.photo) adj.photo = '/almeida_inacio.jpg';
           } else if (adj.name.toLowerCase().includes('evandro') || adj.role.toLowerCase().includes('técnic')) {
-            adj.name = "Evandro Massaki Matias Paim";
-            adj.role = "Administrador Adjunto para a Área Técnica, Infra-estruturas e Serviços Comunitários de Cacuaco";
-            adj.photo = '/evandro_paim.jpg';
+            adj.name = adj.name || "Evandro Massaki Matias Paim";
+            adj.role = adj.role || "Administrador Adjunto para a Área Técnica, Infra-estruturas e Serviços Comunitários de Cacuaco";
+            if (!adj.photo) adj.photo = '/evandro_paim.jpg';
           }
         });
         localStorage.setItem(LOCALSTORAGE_KEY_ADMINISTRATION, JSON.stringify(parsed));
@@ -1596,6 +1597,8 @@ export const saveAdministrationData = (data: AdministrationData): void => {
   try {
     localStorage.setItem(LOCALSTORAGE_KEY_ADMINISTRATION, JSON.stringify(data));
     window.dispatchEvent(new Event('municipal_data_changed'));
+    // Sincronizar em tempo real com o Cloud Firestore
+    fsSalvarConfiguracao('administracao', data).catch(e => console.warn('Aviso ao sincronizar administração no Firestore:', e));
   } catch (err) {
     console.error('Erro ao guardar dados da administração:', err);
   }

@@ -15,6 +15,7 @@ import {
   getStoredHeroSlides, 
   INITIAL_HERO_SLIDES 
 } from '../data/municipalStore';
+import { fsSubscreverHeroSlides } from '../services/firestoreService';
 
 export const AdminHeroSlider: React.FC = () => {
   const navigate = useNavigate();
@@ -51,8 +52,20 @@ export const AdminHeroSlider: React.FC = () => {
   useEffect(() => {
     loadSlides();
     window.addEventListener('cacuaco_hero_slides_changed', loadSlides);
+
+    // Subscrição em tempo real ao Firestore
+    const unsub = fsSubscreverHeroSlides((firestoreSlides) => {
+      if (firestoreSlides && Array.isArray(firestoreSlides) && firestoreSlides.length > 0) {
+        const active = firestoreSlides.filter((s: any) => s.ativo !== false);
+        if (active.length > 0) {
+          setSlides(active as any);
+        }
+      }
+    });
+
     return () => {
       window.removeEventListener('cacuaco_hero_slides_changed', loadSlides);
+      unsub();
     };
   }, [loadSlides]);
 

@@ -51,6 +51,8 @@ import {
   FirestoreEvento
 } from './firestoreService';
 
+import { uploadImagemOtimizada } from '../utils/imageOptimizer';
+
 export {
   fsSubscreverProtocolos,
   fsSubscreverNoticias,
@@ -289,19 +291,28 @@ export async function apiEliminarNoticia(id: string | number): Promise<{ success
 }
 
 export async function apiUploadImagem(file: File, _preset = 'noticia'): Promise<{ sucesso: boolean; caminho: string; url: string }> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = reader.result as string;
-      resolve({
-        sucesso: true,
-        caminho: dataUrl,
-        url: dataUrl
-      });
+  try {
+    const res = await uploadImagemOtimizada(file, _preset as any);
+    return {
+      sucesso: true,
+      caminho: res.url,
+      url: res.url
     };
-    reader.onerror = () => reject(new Error('Erro ao converter imagem para base64'));
-    reader.readAsDataURL(file);
-  });
+  } catch (err: any) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = reader.result as string;
+        resolve({
+          sucesso: true,
+          caminho: dataUrl,
+          url: dataUrl
+        });
+      };
+      reader.onerror = () => reject(new Error('Erro ao processar imagem: ' + (err?.message || 'falha no leitor')));
+      reader.readAsDataURL(file);
+    });
+  }
 }
 
 /**

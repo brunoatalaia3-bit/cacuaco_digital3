@@ -51,28 +51,28 @@ const INSTITUTIONAL_PORTAL_PHOTOS = [
     id: 'site-photo-1',
     titulo: 'Hospital Geral de Cacuaco Heróis de Kibando — Fachada & Bloco Central',
     categoria: 'Saúde',
-    url: '/src/assets/images/hospital_geral_cacuaco_1783077288761.jpg',
+    url: '/hospital_geral_cacuaco_1783077288761.jpg',
     origem: 'Rede Hospitalar do Município'
   },
   {
     id: 'site-photo-2',
     titulo: 'Nova Infraestrutura Escolar Moderna de Cacuaco — Educação',
     categoria: 'Educação',
-    url: '/src/assets/images/escola_moderna_1783077275597.jpg',
+    url: '/escola_moderna_1783077275597.jpg',
     origem: 'Direção Municipal da Educação'
   },
   {
     id: 'site-photo-3',
     titulo: 'Complexo Escolar Ndala Muleba — Salas Climatizadas',
     categoria: 'Educação',
-    url: '/src/assets/images/escola_ndala_muleba_1783077246437.jpg',
+    url: '/escola_ndala_muleba_1783077246437.jpg',
     origem: 'Rede Escolar Cacuaco'
   },
   {
     id: 'site-photo-4',
     titulo: 'Visita de Trabalho e Inspeção às Instalações Escolares',
     categoria: 'Educação',
-    url: '/src/assets/images/escola_visita_1783077261303.jpg',
+    url: '/escola_visita_1783077261303.jpg',
     origem: 'Gabinete de Inspeção'
   },
   {
@@ -192,7 +192,7 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
       if (apiRes && apiRes.itens && Array.isArray(apiRes.itens) && apiRes.itens.length > 0) {
         const mapped: ExtendedNewsItem[] = apiRes.itens.map((n: any) => {
           let img = n.imagem || '';
-          if (img && !img.startsWith('http') && !img.startsWith('/')) {
+          if (img && !img.startsWith('http') && !img.startsWith('/') && !img.startsWith('data:')) {
             img = `https://cacuaco.gt.tc/${img.replace(/^\/+/, '')}`;
           }
           return {
@@ -278,7 +278,7 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
       ? currentUser.areaSetorial.replace('Direção Municipal de ', '').replace('Direção Municipal da ', '') 
       : (currentUser?.instituicaoDesignada ? 'Educação' : 'Geral');
     setNewsCategory(defaultCat);
-    setNewsImage('/src/assets/images/escola_moderna_1783077275597.jpg');
+    setNewsImage('/escola_moderna_1783077275597.jpg');
     setNewsDurationHours(168);
     setNewsOrigemDirecaoId(currentUser?.direcaoId || 'educacao');
     setNewsOrigemDirecaoNome(currentUser?.instituicaoDesignada || currentUser?.areaSetorial || 'Instituição Municipal de Cacuaco');
@@ -294,7 +294,7 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
     setNewsSummary(item.summary);
     setNewsContent(item.content || item.summary);
     setNewsCategory(item.category);
-    setNewsImage(item.image || '/src/assets/images/hospital_geral_cacuaco_1783077288761.jpg');
+    setNewsImage(item.image || '/hospital_geral_cacuaco_1783077288761.jpg');
     setNewsDurationHours(item.displayDurationHours || 168);
     setNewsOrigemDirecaoId(item.origemDirecaoId || 'educacao');
     setNewsOrigemDirecaoNome(item.origemDirecaoNome || 'Direção Municipal da Educação');
@@ -303,7 +303,7 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
     setShowNewsModal(true);
   };
 
-  // Upload direto de imagem para /upload.php
+  // Upload direto de imagem com compressão automática WebP
   const handleDirectImageUpload = async (file: File) => {
     if (!file.type.startsWith('image/')) {
       alert('Por favor selecione um ficheiro de imagem válido (JPG, PNG, WebP).');
@@ -311,19 +311,12 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
     }
 
     try {
-      const res = await apiUploadImagem(file, 'noticia');
+      const res = await uploadImagemOtimizada(file, 'noticia');
       setNewsImage(res.url);
-      onShowFeedback(`Fotografia carregada com sucesso no servidor PHP (/upload.php)!`);
+      onShowFeedback(`Fotografia otimizada em WebP (${res.reducaoPercentual}% menor e pronta para publicação)!`);
     } catch (err) {
-      console.warn('Falha no upload direto, utilizando compressão otimizada:', err);
-      try {
-        const res = await uploadImagemOtimizada(file, 'noticias', 1200, 800);
-        setNewsImage(res.url);
-        onShowFeedback(`Fotografia otimizada em WebP (${res.reducaoPercentual}% menor)!`);
-      } catch (e) {
-        console.error(e);
-        onShowFeedback('Erro ao processar e comprimir imagem.');
-      }
+      console.error(err);
+      onShowFeedback('Erro ao processar e comprimir imagem.');
     }
   };
 

@@ -123,20 +123,22 @@ export const AdminConfiguracoes: React.FC<AdminConfiguracoesProps> = ({
   const principalFileInputRef = useRef<HTMLInputElement>(null);
   const adjuntoFileInputRef = useRef<HTMLInputElement>(null);
 
-  // Upload otimizado de imagens sem gravar Base64 no LocalStorage
+  // Upload otimizado de imagens com gravação imediata
   const handlePrincipalFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const res = await uploadImagemOtimizada(file, 'geral', 800, 1000);
-      setAdminOrg(prev => ({
-        ...prev,
+      const res = await uploadImagemOtimizada(file, 'avatar', 500, 500);
+      const updatedOrg: AdministrationData = {
+        ...adminOrg,
         administradorPrincipal: {
-          ...prev.administradorPrincipal,
+          ...adminOrg.administradorPrincipal,
           photo: res.url
         }
-      }));
-      onShowFeedback(`Fotografia do Administrador otimizada em WebP (${res.reducaoPercentual}% menor). Clique em Guardar para confirmar.`);
+      };
+      setAdminOrg(updatedOrg);
+      saveAdministrationData(updatedOrg);
+      onShowFeedback(`Fotografia do Administrador atualizada e otimizada (${res.reducaoPercentual}% menor). Já visível no portal público!`);
     } catch (err) {
       console.error(err);
       onShowFeedback('Erro ao carregar a imagem. Tente novamente.');
@@ -265,39 +267,47 @@ export const AdminConfiguracoes: React.FC<AdminConfiguracoesProps> = ({
       return;
     }
 
+    let updatedOrg: AdministrationData;
     if (editingAdjuntoId) {
-      setAdminOrg(prev => ({
-        ...prev,
-        adjuntos: prev.adjuntos.map(a => a.id === editingAdjuntoId ? {
+      updatedOrg = {
+        ...adminOrg,
+        adjuntos: adminOrg.adjuntos.map(a => a.id === editingAdjuntoId ? {
           id: editingAdjuntoId,
-          name: adjuntoName,
-          role: adjuntoRole,
-          bio: adjuntoBio,
-          photo: adjuntoPhoto
+          name: adjuntoName.trim(),
+          role: adjuntoRole.trim(),
+          bio: adjuntoBio.trim(),
+          photo: adjuntoPhoto || a.photo
         } : a)
-      }));
+      };
     } else {
       const newAdj: GovMemberData = {
         id: 'adj-' + Date.now(),
-        name: adjuntoName,
-        role: adjuntoRole,
-        bio: adjuntoBio,
-        photo: adjuntoPhoto
+        name: adjuntoName.trim(),
+        role: adjuntoRole.trim(),
+        bio: adjuntoBio.trim(),
+        photo: adjuntoPhoto || '/alcresia_cavala.jpg'
       };
-      setAdminOrg(prev => ({
-        ...prev,
-        adjuntos: [...prev.adjuntos, newAdj]
-      }));
+      updatedOrg = {
+        ...adminOrg,
+        adjuntos: [...adminOrg.adjuntos, newAdj]
+      };
     }
+
+    setAdminOrg(updatedOrg);
+    saveAdministrationData(updatedOrg);
+    onShowFeedback('Fotografia e dados do Administrador Adjunto atualizados com sucesso no portal público!');
     setShowAdjuntoModal(false);
   };
 
   const handleDeleteAdjunto = (id: string) => {
     if (window.confirm('Tem a certeza que deseja remover este responsável do Órgão de Direção?')) {
-      setAdminOrg(prev => ({
-        ...prev,
-        adjuntos: prev.adjuntos.filter(a => a.id !== id)
-      }));
+      const updatedOrg: AdministrationData = {
+        ...adminOrg,
+        adjuntos: adminOrg.adjuntos.filter(a => a.id !== id)
+      };
+      setAdminOrg(updatedOrg);
+      saveAdministrationData(updatedOrg);
+      onShowFeedback('Responsável removido do Órgão de Direção.');
     }
   };
 

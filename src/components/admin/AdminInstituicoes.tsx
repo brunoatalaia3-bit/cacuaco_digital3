@@ -278,7 +278,7 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
     if (!file) return;
     try {
       // Otimização e compressão para WebP leve
-      const { dataUrl, reducaoPercentual } = await comprimirArquivoParaDataUrl(file, 1200, 800, 0.82);
+      const { dataUrl, reducaoPercentual } = await comprimirArquivoParaDataUrl(file, 850, 550, 0.70);
       if (slot === 1) setFoto1(dataUrl);
       else if (slot === 2) setFoto2(dataUrl);
       else setFoto3(dataUrl);

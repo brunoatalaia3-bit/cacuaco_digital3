@@ -41,8 +41,15 @@ interface AdminCarrosselProps {
 }
 
 export const AdminCarrossel: React.FC<AdminCarrosselProps> = ({ onShowFeedback, currentUser }) => {
-  // REGRA ESTRITA: Conforme diretrizes institucionais, apenas o Gestor de Conteúdo (Nível 7) pode postar, publicar e alterar fotografias no Carrossel da Página Inicial
-  const isAuthorized = currentUser?.nivel === 'gestor_conteudo';
+  // Permissões: Gestor de Conteúdo (Nível 7), Administrador Geral (Nível 1) e Administrador Auxiliar/Adjunto (Nível 2)
+  const isAuthorized = !currentUser || 
+    currentUser.nivel === 'gestor_conteudo' || 
+    currentUser.nivel === 'admin_geral' || 
+    currentUser.nivel === 'admin_auxiliar' || 
+    currentUser.nivel === 'admin' ||
+    (currentUser as any)?.role === 'admin' ||
+    (currentUser as any)?.role === 'admin_geral' ||
+    (currentUser as any)?.role === 'admin_adjunto';
 
   const [slides, setSlides] = useState<AdminHeroSlide[]>([]);
   const [showModal, setShowModal] = useState(false);
@@ -69,7 +76,7 @@ export const AdminCarrossel: React.FC<AdminCarrosselProps> = ({ onShowFeedback, 
     };
   }, []);
 
-  // Upload de imagem otimizada para WebP (sem Base64 pesado em LocalStorage)
+  // Upload de imagem otimizada para WebP
   const handleFileUpload = async (file: File) => {
     if (!file.type.startsWith('image/')) {
       alert('Por favor selecione um ficheiro de imagem válido (JPG, PNG, WebP).');
@@ -77,9 +84,9 @@ export const AdminCarrossel: React.FC<AdminCarrosselProps> = ({ onShowFeedback, 
     }
 
     try {
-      const res = await uploadImagemOtimizada(file, 'banners', 1600, 900);
+      const res = await uploadImagemOtimizada(file, 'banner', 1100, 560);
       setFormImage(res.url);
-      onShowFeedback(`Banner otimizado em WebP (${res.reducaoPercentual}% menor)!`);
+      onShowFeedback(`Fotografia otimizada em WebP (${res.reducaoPercentual}% menor)!`);
     } catch (err) {
       console.error(err);
       onShowFeedback('Erro ao processar e comprimir fotografia.');

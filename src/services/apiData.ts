@@ -221,7 +221,7 @@ export function initializeRealtimeDataSync(): () => void {
           summary: data.summary || data.resumo || '',
           content: data.content || data.conteudo || '',
           category: data.category || data.categoria || 'Institucional',
-          image: img || '/src/assets/images/adm_fernando_joao_1783077231745.webp',
+          image: img || '/adm_fernando_joao_1783077231745.webp',
           imageUrl: img,
           date: data.date || data.data_publicacao || new Date().toISOString().split('T')[0],
           featured: Boolean(data.featured || data.destaque),

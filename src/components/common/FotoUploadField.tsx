@@ -64,9 +64,9 @@ export const FotoUploadField: React.FC<FotoUploadFieldProps> = ({
 
     setIsProcessando(true);
     try {
-      const maxW = isPerfil ? 600 : 1200;
-      const maxH = isPerfil ? 600 : 800;
-      const { dataUrl } = await comprimirArquivoParaDataUrl(file, maxW, maxH, 0.82);
+      const maxW = isPerfil ? 400 : 850;
+      const maxH = isPerfil ? 400 : 550;
+      const { dataUrl } = await comprimirArquivoParaDataUrl(file, maxW, maxH, isPerfil ? 0.72 : 0.68);
       onChange(dataUrl);
       setInputUrlVal(dataUrl);
     } catch (err: any) {

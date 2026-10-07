@@ -29,6 +29,7 @@ import {
   AdministrationData,
   CitizenProtocol 
 } from '../data/municipalStore';
+import { fsSubscreverConfiguracao } from '../services/firestoreService';
 
 export const Administration: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -42,8 +43,18 @@ export const Administration: React.FC = () => {
       setAdminData(getAdministrationData());
     };
     window.addEventListener('municipal_data_changed', handleDataChanged);
+
+    // Subscrição em tempo real ao Firestore para o Órgão de Direção
+    const unsub = fsSubscreverConfiguracao('administracao', (dados) => {
+      if (dados && dados.administradorPrincipal && dados.adjuntos) {
+        localStorage.setItem('cacuaco_admin_org_data_v2', JSON.stringify(dados));
+        setAdminData(dados);
+      }
+    });
+
     return () => {
       window.removeEventListener('municipal_data_changed', handleDataChanged);
+      unsub();
     };
   }, []);
 
@@ -129,15 +140,20 @@ export const Administration: React.FC = () => {
 
 
 
-  // 1. ÓRGÃOS DE DIREÇÃO
+  // 1. ÓRGÃOS DE DIREÇÃO (Sincronizado dinamicamente com adminData)
+  const admPrincipal = adminData.administradorPrincipal || ({} as any);
+  const adjSoc = adminData.adjuntos?.find(a => a.role.toLowerCase().includes('política') || a.role.toLowerCase().includes('social')) || adminData.adjuntos?.[0];
+  const adjEcon = adminData.adjuntos?.find(a => a.role.toLowerCase().includes('económ') || a.role.toLowerCase().includes('finan')) || adminData.adjuntos?.[1];
+  const adjTec = adminData.adjuntos?.find(a => a.role.toLowerCase().includes('técnic') || a.role.toLowerCase().includes('infra')) || adminData.adjuntos?.[2];
+
   const leadershipMembers = [
     {
       id: 'adm-principal',
-      name: govMembersList[0]?.name || 'Fernando Francisco João',
-      role: 'Administrador Municipal de Cacuaco',
+      name: admPrincipal.name || 'Fernando Francisco João',
+      role: admPrincipal.role || 'Administrador Municipal de Cacuaco',
       badge: 'Chefe do Executivo Municipal',
-      photo: govMembersList[0]?.photo || '/fernando_francisco_joao.jpg',
-      bio: govMembersList[0]?.bio || 'Responsável máximo pela governação local, focado no planeamento estratégico, modernização administrativa, proximidade ao cidadão e desenvolvimento sustentável das infraestruturas de Cacuaco.',
+      photo: admPrincipal.photo || '/fernando_francisco_joao.jpg',
+      bio: admPrincipal.bio || 'Responsável máximo pela governação local, focado no planeamento estratégico, modernização administrativa, proximidade ao cidadão e desenvolvimento sustentável das infraestruturas de Cacuaco.',
       competencias: [
         'Representar o Estado e o Executivo Municipal no território de Cacuaco;',
         'Dirigir, coordenar e fiscalizar a atividade de todos os órgãos e serviços da Administração Municipal;',
@@ -149,12 +165,12 @@ export const Administration: React.FC = () => {
       atendimento: 'Segunda a Sexta-feira, das 08h00 às 15h00 (Edifício Sede da Administração Municipal).'
     },
     {
-      id: 'adm-adj-soc',
-      name: govMembersList[1]?.name || 'Alcrésia dos Santos Silva Fernando Cavala',
-      role: 'Administradora Adjunta para Área Política, Social e da Comunidade',
+      id: adjSoc?.id || 'adm-adj-soc',
+      name: adjSoc?.name || 'Alcrésia dos Santos Silva Fernando Cavala',
+      role: adjSoc?.role || 'Administradora Adjunta para Área Política, Social e da Comunidade',
       badge: 'Pelouro Político, Social & Comunitário',
-      photo: govMembersList[1]?.photo || '/alcresia_cavala.jpg',
-      bio: govMembersList[1]?.bio || 'Coordena e supervisiona as políticas públicas municipais de saúde, educação, assistência social, juventude e desporto, cultura e o diálogo permanente com as comissões de moradores e organizações comunitárias de Cacuaco.',
+      photo: adjSoc?.photo || '/alcresia_cavala.jpg',
+      bio: adjSoc?.bio || 'Coordena e supervisiona as políticas públicas municipais de saúde, educação, assistência social, juventude e desporto, cultura e o diálogo permanente com as comissões de moradores e organizações comunitárias de Cacuaco.',
       competencias: [
         'Supervisionar as políticas públicas municipais de Educação e Saúde primária;',
         'Coordenar ações de assistência social, igualdade de género, juventude e infância;',
@@ -165,12 +181,12 @@ export const Administration: React.FC = () => {
       atendimento: 'Segundas e Sextas-feiras, das 09h00 às 13h00.'
     },
     {
-      id: 'adm-adj-econ',
-      name: govMembersList[2]?.name || 'Almeida José Inácio',
-      role: 'Administrador Adjunto para Área Económica e Financeira',
+      id: adjEcon?.id || 'adm-adj-econ',
+      name: adjEcon?.name || 'Almeida José Inácio',
+      role: adjEcon?.role || 'Administrador Adjunto para Área Económica e Financeira',
       badge: 'Pelouro Económico & Financeiro',
-      photo: govMembersList[2]?.photo || '/almeida_inacio.jpg',
-      bio: govMembersList[2]?.bio || 'Supervisiona a gestão orçamental e financeira do Município, arrecadação de receitas municipais, fomento ao comércio, indústria, agricultura e pescas de Cacuaco.',
+      photo: adjEcon?.photo || '/almeida_inacio.jpg',
+      bio: adjEcon?.bio || 'Supervisiona a gestão orçamental e financeira do Município, arrecadação de receitas municipais, fomento ao comércio, indústria, agricultura e pescas de Cacuaco.',
       competencias: [
         'Supervisionar a execução orçamental, financeira e patrimonial do Município;',
         'Coordenar o fomento ao comércio, indústria, agricultura e pescas;',
@@ -181,12 +197,12 @@ export const Administration: React.FC = () => {
       atendimento: 'Terças e Quintas-feiras, das 09h00 às 13h00.'
     },
     {
-      id: 'adm-adj-tec',
-      name: govMembersList[3]?.name || 'Evandro Massaki Matias Paim',
-      role: 'Administrador Adjunto para Área Técnica, Infra-estruturas e Serviços Comunitários',
+      id: adjTec?.id || 'adm-adj-tec',
+      name: adjTec?.name || 'Evandro Massaki Matias Paim',
+      role: adjTec?.role || 'Administrador Adjunto para Área Técnica, Infra-estruturas e Serviços Comunitários',
       badge: 'Pelouro Técnico & Infra-estruturas',
-      photo: govMembersList[3]?.photo || '/evandro_paim.jpg',
-      bio: govMembersList[3]?.bio || 'Supervisiona o planeamento e execução de obras públicas municipais, ordenamento urbano, saneamento básico, vias de comunicação, iluminação pública e serviços comunitários essenciais de Cacuaco.',
+      photo: adjTec?.photo || '/evandro_paim.jpg',
+      bio: adjTec?.bio || 'Supervisiona o planeamento e execução de obras públicas municipais, ordenamento urbano, saneamento básico, vias de comunicação, iluminação pública e serviços comunitários essenciais de Cacuaco.',
       competencias: [
         'Supervisionar os projetos de obras públicas, reabilitação de vias e iluminação;',
         'Coordenar os planos de saneamento básico, drenagem pluvial e recolha de resíduos;',
@@ -588,13 +604,14 @@ export const Administration: React.FC = () => {
                   {/* Fotografia Oficial do Administrador Adjunto */}
                   <div className="w-full sm:w-28 h-44 sm:h-36 rounded-xl overflow-hidden shrink-0 shadow-xs border border-slate-200 bg-slate-100 relative group">
                     <img 
-                      src={adj.photo} 
+                      src={adj.photo || (isPoliticaSocial ? '/alcresia_cavala.jpg' : isEconomica ? '/almeida_inacio.jpg' : '/evandro_paim.jpg')} 
                       alt={adj.name} 
                       loading="lazy"
                       decoding="async"
                       className="w-full h-full object-cover object-top transition-transform duration-500 group-hover:scale-105"
                       onError={(e) => {
                         const target = e.currentTarget;
+                        target.onerror = null;
                         if (isPoliticaSocial) {
                           target.src = '/alcresia_cavala.jpg';
                         } else if (isEconomica) {

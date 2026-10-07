@@ -38,7 +38,7 @@ export const Home: React.FC = () => {
       if (res && res.itens && Array.isArray(res.itens) && res.itens.length > 0) {
         const mapped: ExtendedNewsItem[] = res.itens.map((n: any) => {
           let img = n.imagem || '';
-          if (img && !img.startsWith('http') && !img.startsWith('/')) {
+          if (img && !img.startsWith('http') && !img.startsWith('/') && !img.startsWith('data:')) {
             img = `https://cacuaco.gt.tc/${img.replace(/^\/+/, '')}`;
           }
           return {
@@ -47,7 +47,7 @@ export const Home: React.FC = () => {
             summary: n.resumo || '',
             content: n.conteudo || n.resumo || '',
             category: n.categoria || 'Institucional',
-            image: img || '/src/assets/images/adm_fernando_joao_1783077231745.webp',
+            image: img || '/adm_fernando_joao_1783077231745.webp',
             imageUrl: img,
             date: n.data_publicacao || new Date().toISOString().split('T')[0],
             featured: Boolean(n.destaque),

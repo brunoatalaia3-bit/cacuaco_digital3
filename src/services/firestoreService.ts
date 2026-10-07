@@ -662,3 +662,21 @@ export function fsSubscreverHeroSlides(callback: (slides: FirestoreHeroSlide[]) 
   });
 }
 
+export async function fsSalvarConfiguracao(chave: string, dados: any): Promise<void> {
+  const dRef = doc(db, 'configuracoes', chave);
+  await setDoc(dRef, {
+    dados,
+    updatedAt: serverTimestamp()
+  }, { merge: true });
+}
+
+export function fsSubscreverConfiguracao(chave: string, callback: (dados: any) => void): Unsubscribe {
+  return onSnapshot(doc(db, 'configuracoes', chave), (snapshot) => {
+    if (snapshot.exists() && snapshot.data()?.dados) {
+      callback(snapshot.data().dados);
+    }
+  }, (error) => {
+    console.warn(`Erro ao escutar configuracao ${chave} do Firestore:`, error);
+  });
+}
+

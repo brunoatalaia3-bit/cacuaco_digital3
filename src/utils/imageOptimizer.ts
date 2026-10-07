@@ -32,68 +32,68 @@ export interface ImagePresetConfig {
 
 export const IMAGE_PRESETS: Record<ImagePresetType, ImagePresetConfig> = {
   noticia: {
-    maxWidth: 1280,
-    maxHeight: 800,
-    qualidade: 0.82,
+    maxWidth: 900,
+    maxHeight: 560,
+    qualidade: 0.70,
     subpasta: 'noticias',
     descricao: 'Artigos, comunicados oficiais e destaques municipais',
-    rotulo: 'Notícia / Artigo (1280×800 WebP)'
+    rotulo: 'Notícia / Artigo (900×560 WebP)'
   },
   banner: {
-    maxWidth: 1920,
-    maxHeight: 900,
-    qualidade: 0.82,
+    maxWidth: 1100,
+    maxHeight: 560,
+    qualidade: 0.70,
     subpasta: 'banners',
     descricao: 'Carrossel principal da página inicial e cabeçalhos panorâmicos',
-    rotulo: 'Banner Panorâmico (1920×900 WebP)'
+    rotulo: 'Banner Panorâmico (1100×560 WebP)'
   },
   galeria: {
-    maxWidth: 1600,
-    maxHeight: 1060,
-    qualidade: 0.85,
+    maxWidth: 1000,
+    maxHeight: 650,
+    qualidade: 0.70,
     subpasta: 'galeria',
     descricao: 'Galeria fotográfica de alta fidelidade e registos de eventos',
-    rotulo: 'Galeria de Alta Qualidade (1600×1060 WebP)'
+    rotulo: 'Galeria de Alta Qualidade (1000×650 WebP)'
   },
   instituicao: {
-    maxWidth: 1024,
-    maxHeight: 768,
-    qualidade: 0.82,
+    maxWidth: 800,
+    maxHeight: 550,
+    qualidade: 0.68,
     subpasta: 'instituicoes',
     descricao: 'Escolas, centros de saúde, cantinas e infraestruturas',
-    rotulo: 'Instituição / Fachada (1024×768 WebP)'
+    rotulo: 'Instituição / Fachada (800×550 WebP)'
   },
   avatar: {
-    maxWidth: 600,
-    maxHeight: 600,
-    qualidade: 0.85,
+    maxWidth: 380,
+    maxHeight: 380,
+    qualidade: 0.72,
     subpasta: 'perfis',
     descricao: 'Fotografias oficiais de dirigentes, diretores e técnicos',
-    rotulo: 'Foto de Perfil / Retrato (600×600 WebP)'
+    rotulo: 'Foto de Perfil / Retrato (380×380 WebP)'
   },
   evento: {
-    maxWidth: 1200,
-    maxHeight: 800,
-    qualidade: 0.82,
+    maxWidth: 900,
+    maxHeight: 560,
+    qualidade: 0.70,
     subpasta: 'eventos',
     descricao: 'Feiras, atos públicos, sessões e conferências',
-    rotulo: 'Evento Municipal (1200×800 WebP)'
+    rotulo: 'Evento Municipal (900×560 WebP)'
   },
   documento: {
-    maxWidth: 1600,
-    maxHeight: 1600,
-    qualidade: 0.80,
+    maxWidth: 1000,
+    maxHeight: 1000,
+    qualidade: 0.72,
     subpasta: 'documentos',
     descricao: 'Comprovativos, alvarás e ofícios digitalizados legíveis',
-    rotulo: 'Documento Digitalizado (1600×1600 WebP)'
+    rotulo: 'Documento Digitalizado (1000×1000 WebP)'
   },
   geral: {
-    maxWidth: 1200,
-    maxHeight: 800,
-    qualidade: 0.82,
+    maxWidth: 800,
+    maxHeight: 550,
+    qualidade: 0.68,
     subpasta: 'geral',
     descricao: 'Otimização padrão balanceada para uso geral',
-    rotulo: 'Padrão Balanceado (1200×800 WebP)'
+    rotulo: 'Padrão Balanceado (800×550 WebP)'
   }
 };
 
@@ -255,6 +255,13 @@ export function sanitizarUrlImagem(url: string | undefined | null, fallback = '/
   if (limpa.startsWith('data:image/') || limpa.startsWith('http://') || limpa.startsWith('https://')) {
     return limpa;
   }
+  // Corrigir referências legadas a /src/assets/images/ ou src/assets/images/
+  if (limpa.startsWith('/src/assets/images/')) {
+    return limpa.replace('/src/assets/images/', '/');
+  }
+  if (limpa.startsWith('src/assets/images/')) {
+    return '/' + limpa.replace('src/assets/images/', '');
+  }
   // Se for caminho em uploads/ sem barra inicial, adicionar a barra / para não quebrar em rotas aninhadas
   if (limpa.startsWith('uploads/')) {
     return '/' + limpa;
@@ -267,8 +274,8 @@ export function sanitizarUrlImagem(url: string | undefined | null, fallback = '/
 }
 
 /**
- * Realiza upload seguro da imagem otimizada para o servidor PHP/Node
- * e retorna URL persistente (URL do servidor ou DataURL WebP ultra-leve de 25KB)
+ * Realiza upload seguro da imagem otimizada no cliente
+ * e retorna URL persistente (DataURL WebP ultra-leve de 15-35KB)
  * NUNCA retorna URL do tipo "blob:" que expira após fechar a aba!
  */
 export async function uploadImagemOtimizada(
@@ -285,72 +292,25 @@ export async function uploadImagemOtimizada(
     ? IMAGE_PRESETS[presetOrSubpasta as ImagePresetType]
     : IMAGE_PRESETS.geral;
 
-  const subpasta = isKnownPreset ? config.subpasta : presetOrSubpasta;
   const maxWidth = customMaxWidth || config.maxWidth;
   const maxHeight = customMaxHeight || config.maxHeight;
   const qualidade = config.qualidade;
 
-  // 1. Otimização rápida no cliente (reduz de Megabytes para ~25-50KB antes do envio)
+  // 1. Otimização instantânea no cliente (reduz de Megabytes para ~20-35KB)
   const { blob, largura, altura } = await comprimirParaWebP(file, maxWidth, maxHeight, qualidade);
   const tamanhoOtimizado = blob.size;
   const reducaoPercentual = tamanhoOriginal > 0 
     ? Math.max(0, Math.round(((tamanhoOriginal - tamanhoOtimizado) / tamanhoOriginal) * 100))
     : 0;
 
-  // Converte para DataURL permanente leve (funciona 100% no InfinityFree e sem quebrar no F5)
+  // Converte para DataURL permanente leve (funciona 100% offline, em qualquer domínio e sem quebrar)
   const dataUrl = await blobToDataUrl(blob);
 
-  // Nome do arquivo limpo sem caracteres perigosos
-  const timestamp = Date.now();
-  const nomeLimpo = file.name
-    .toLowerCase()
-    .replace(/\.[^/.]+$/, '')
-    .replace(/[^a-z0-9_-]/g, '_')
-    .slice(0, 25);
-  const nomeArquivoWebp = `${nomeLimpo || 'img'}_${timestamp}.webp`;
-  const caminhoFallback = `uploads/${subpasta}/${nomeArquivoWebp}`;
-
-  // 2. Tentar enviar para o endpoint de upload no servidor PHP/Node (se configurado)
-  try {
-    const formData = new FormData();
-    formData.append('imagem', blob, nomeArquivoWebp);
-    formData.append('pasta', subpasta);
-    formData.append('preset', presetOrSubpasta);
-    formData.append('maxWidth', String(maxWidth));
-    formData.append('maxHeight', String(maxHeight));
-    formData.append('qualidade', String(Math.round(qualidade * 100)));
-
-    const res = await fetch(`${API_BASE_URL}/upload.php`, {
-      method: 'POST',
-      body: formData,
-    });
-
-    if (res.ok) {
-      const data = await res.json();
-      if (data.sucesso && data.caminho) {
-        return {
-          url: data.url || `/${data.caminho}`,
-          caminho: data.caminho,
-          largura: data.largura || largura,
-          altura: data.altura || altura,
-          tamanhoOriginal,
-          tamanhoOtimizado: data.tamanho || tamanhoOtimizado,
-          reducaoPercentual: data.reducaoPercentual ?? reducaoPercentual,
-          formato: data.formato || 'webp',
-          blob,
-          dataUrl
-        };
-      }
-    }
-  } catch {
-    // Se o upload remoto falhar ou no InfinityFree onde POST direto para upload.php possa falhar
-  }
-
-  // IMPORTANTE: Retorna a DataURL WebP leve e permanente (25KB).
-  // JAMAIS retorna URL efêmera "blob:" que causa imagens quebradas ao recarregar ou publicar!
+  // IMPORTANTE: Retorna a DataURL WebP leve e permanente tanto em 'url' como em 'caminho'.
+  // Garante que o componente nunca tente carregar um caminho inexistente 404!
   return {
     url: dataUrl,
-    caminho: caminhoFallback,
+    caminho: dataUrl,
     largura,
     altura,
     tamanhoOriginal,
