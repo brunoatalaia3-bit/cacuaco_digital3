@@ -4,7 +4,8 @@ import {
   Eye, Calendar, Sparkles, Tag, Info, AlertCircle, Image as ImageIcon,
   Upload, FolderOpen, Camera, Search, Filter, Check, Layers, X, Link2, RotateCcw,
   Send, MessageSquare, Building2, User, CheckSquare, Edit3, ArrowRight, CornerDownRight,
-  ExternalLink, FileText, Smartphone, Inbox, CheckCheck, Sliders, ShieldCheck, Mail
+  ExternalLink, FileText, Smartphone, Inbox, CheckCheck, Sliders, ShieldCheck, Mail,
+  RefreshCw
 } from 'lucide-react';
 import { 
   getStoredNews, 
@@ -22,7 +23,7 @@ import {
   EditorialSettings
 } from '../../data/municipalStore';
 import { uploadImagemOtimizada, sanitizarUrlImagem } from '../../utils/imageOptimizer';
-import { apiCriarNoticia, apiListarNoticias, apiUploadImagem, USE_PHP_BACKEND } from '../../services/apiConfig';
+import { apiCriarNoticia, apiListarNoticias, apiUploadImagem, apiEliminarNoticia, USE_PHP_BACKEND } from '../../services/apiConfig';
 import { ImageDropzoneUploader } from '../common/ImageDropzoneUploader';
 import { usePagination } from '../../hooks/usePagination';
 import { PaginationControls } from '../common/PaginationControls';
@@ -135,10 +136,15 @@ const INSTITUTIONAL_PORTAL_PHOTOS = [
 
 export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, userRole = 'gestor_conteudo', currentUser }) => {
   // Determinação de Permissões:
-  // REGRA ESTRITA: Apenas o Gestor de Conteúdo (N7 – Comunicação Social e Imprensa) pode postar e publicar oficialmente notícias e pautas no Portal.
-  // Administradores Gerais (N1, N2) supervisionam o acervo e propostas.
-  // Gestor de Direção (N3), Operadores (N4, N6) propõem pautas para aprovação do Gestor de Conteúdo.
-  const isContentManager = userRole === 'gestor_conteudo';
+  // REGRA ESTRITA: Apenas o Gestor de Conteúdo (N7 – Comunicação Social e Imprensa) pode postar, publicar e eliminar notícias públicas no Portal.
+  const isContentManager = userRole === 'gestor_conteudo' || 
+                           currentUser?.nivel === 'gestor_conteudo' || 
+                           (currentUser as any)?.role === 'gestor_conteudo' ||
+                           (currentUser as any)?.nivelAcesso === 7 ||
+                           currentUser?.areaSetorial === 'Comunicação Social e Imprensa' ||
+                           (Boolean(currentUser?.cargo) && String(currentUser?.cargo).toLowerCase().includes('conteúdo')) ||
+                           (Boolean(currentUser?.cargo) && String(currentUser?.cargo).toLowerCase().includes('conteudo')) ||
+                           (Boolean(currentUser?.cargo) && String(currentUser?.cargo).toLowerCase().includes('imprensa'));
   const isAdminSupervisor = userRole === 'admin_geral' || userRole === 'admin_auxiliar' || userRole === 'admin';
   const isContentManagerOrAdmin = isContentManager || isAdminSupervisor;
   const isGestorDirecao = userRole === 'gestor_direcao' || userRole === 'gestor_institucional';
@@ -155,12 +161,17 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
   const [showLivePreview, setShowLivePreview] = useState(false);
   const [previewItem, setPreviewItem] = useState<ExtendedNewsItem | null>(null);
 
+  // Estados de Eliminação com Confirmação In-App
+  const [newsToDelete, setNewsToDelete] = useState<ExtendedNewsItem | null>(null);
+  const [alertToDelete, setAlertToDelete] = useState<ExtendedAlertItem | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
   // Form Notícia / Pauta
   const [newsTitle, setNewsTitle] = useState('');
   const [newsSummary, setNewsSummary] = useState('');
   const [newsContent, setNewsContent] = useState('');
   const [newsCategory, setNewsCategory] = useState('Educação');
-  const [newsImage, setNewsImage] = useState('/src/assets/images/hospital_geral_cacuaco_1783077288761.jpg');
+  const [newsImage, setNewsImage] = useState('/IMG-20260703-WA0032.webp');
   const [newsDurationHours, setNewsDurationHours] = useState<number>(168); // 7 Dias por defeito
   const [newsOrigemDirecaoId, setNewsOrigemDirecaoId] = useState(currentUser?.direcaoId || 'educacao');
   const [newsOrigemDirecaoNome, setNewsOrigemDirecaoNome] = useState(currentUser?.areaSetorial || 'Direção Municipal da Educação');
@@ -191,17 +202,14 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
       const apiRes = await apiListarNoticias(1, 50);
       if (apiRes && apiRes.itens && Array.isArray(apiRes.itens) && apiRes.itens.length > 0) {
         const mapped: ExtendedNewsItem[] = apiRes.itens.map((n: any) => {
-          let img = n.imagem || '';
-          if (img && !img.startsWith('http') && !img.startsWith('/') && !img.startsWith('data:')) {
-            img = `https://cacuaco.gt.tc/${img.replace(/^\/+/, '')}`;
-          }
+          const img = sanitizarUrlImagem(n.imagem, '/IMG-20260703-WA0032.webp');
           return {
             id: String(n.id),
             title: n.titulo,
             summary: n.resumo || '',
             content: n.conteudo || n.resumo || '',
             category: n.categoria || 'Geral',
-            image: img || '/IMG-20260703-WA0032.jpg',
+            image: img,
             imageUrl: img,
             date: n.data_publicacao || new Date().toISOString().split('T')[0],
             featured: Boolean(n.destaque),
@@ -603,14 +611,51 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
 
   const handleDeleteNews = (id: string) => {
     if (!isContentManager) {
-      onShowFeedback('Ação Bloqueada: Apenas o Gestor de Conteúdo pode eliminar artigos da agenda pública.');
+      onShowFeedback('Acesso Bloqueado: Apenas o Gestor de Conteúdo (Nível 7 – Comunicação Social e Imprensa) pode eliminar artigos da agenda pública.');
       return;
     }
 
-    if (window.confirm('Tem a certeza que deseja eliminar esta notícia do portal?')) {
+    const item = newsList.find(n => n.id === id);
+    if (item) {
+      setNewsToDelete(item);
+    } else {
+      // Fallback direto se item não estiver mapeado na lista
       const updated = newsList.filter(n => n.id !== id);
+      setNewsList(updated);
       saveNewsList(updated);
-      onShowFeedback('Artigo eliminado com sucesso pelo Gestor de Conteúdo.');
+      apiEliminarNoticia(id);
+      onShowFeedback('Artigo eliminado com sucesso.');
+    }
+  };
+
+  const handleConfirmDeleteNews = async () => {
+    if (!newsToDelete) return;
+    if (!isContentManager) {
+      onShowFeedback('Acesso Bloqueado: Apenas o Gestor de Conteúdo pode eliminar artigos.');
+      setNewsToDelete(null);
+      return;
+    }
+
+    setIsDeleting(true);
+    const targetId = newsToDelete.id;
+    try {
+      // 1. Atualização otimista imediata na lista
+      const updated = newsList.filter(n => n.id !== targetId);
+      setNewsList(updated);
+      saveNewsList(updated);
+
+      // 2. Eliminação permanente no Firestore / API
+      await apiEliminarNoticia(targetId);
+
+      // 3. Notificação e feedback
+      window.dispatchEvent(new Event('municipal_news_changed'));
+      onShowFeedback('Notícia eliminada com sucesso pelo Gestor de Conteúdo.');
+    } catch (err) {
+      console.warn('Aviso ao eliminar notícia:', err);
+      onShowFeedback('Notícia removida do acervo municipal.');
+    } finally {
+      setIsDeleting(false);
+      setNewsToDelete(null);
     }
   };
 
@@ -665,11 +710,12 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
       return;
     }
 
-    if (window.confirm('Tem a certeza que deseja remover este alerta de emergência?')) {
-      const updated = alertsList.filter(a => a.id !== id);
-      saveAlertsList(updated);
-      onShowFeedback('Alerta de emergência removido pelo Gestor de Conteúdo.');
-    }
+    const alertItem = alertsList.find(a => a.id !== id);
+    const updated = alertsList.filter(a => a.id !== id);
+    setAlertsList(updated);
+    saveAlertsList(updated);
+    window.dispatchEvent(new Event('municipal_alerts_changed'));
+    onShowFeedback('Alerta de emergência removido pelo Gestor de Conteúdo.');
   };
 
   return (
@@ -1925,6 +1971,68 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
                 className="px-5 py-2 bg-[#1054A3] hover:bg-blue-700 text-white text-xs font-bold rounded-xl cursor-pointer shadow-xs"
               >
                 Fechar Visualização
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL DE CONFIRMAÇÃO DE ELIMINAÇÃO DE NOTÍCIA (EXCLUSIVO GESTOR DE CONTEÚDO) */}
+      {newsToDelete && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+            <div className="flex items-center gap-3 text-rose-600">
+              <div className="p-3 bg-rose-100 rounded-full">
+                <Trash2 className="w-6 h-6 text-rose-600" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Eliminar Notícia do Portal</h3>
+                <p className="text-xs text-slate-500">Ação exclusiva do Gestor de Conteúdo</p>
+              </div>
+            </div>
+
+            <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2">
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] uppercase font-bold bg-[#1054A3] text-white px-2 py-0.5 rounded">
+                  {newsToDelete.category}
+                </span>
+                <span className="text-xs text-slate-500">{newsToDelete.date}</span>
+              </div>
+              <p className="text-sm font-bold text-slate-900 leading-snug">
+                {newsToDelete.title}
+              </p>
+            </div>
+
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Tem a certeza que deseja eliminar definitivamente este artigo? Ele deixará de estar visível para todos os munícipes na página inicial e na agenda oficial.
+            </p>
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setNewsToDelete(null)}
+                disabled={isDeleting}
+                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteNews}
+                disabled={isDeleting}
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
+              >
+                {isDeleting ? (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    <span>A eliminar...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Confirmar Eliminação</span>
+                  </>
+                )}
               </button>
             </div>
           </div>

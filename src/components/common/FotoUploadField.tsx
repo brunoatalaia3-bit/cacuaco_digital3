@@ -207,6 +207,10 @@ export const FotoUploadField: React.FC<FotoUploadFieldProps> = ({
                 onClick={() => {
                   onChange('');
                   setInputUrlVal('');
+                  setErro(null);
+                  if (fileInputRef.current) {
+                    fileInputRef.current.value = '';
+                  }
                 }}
                 className="text-[11px] font-bold text-red-600 hover:underline inline-flex items-center gap-1 cursor-pointer bg-white px-2 py-0.5 rounded border border-red-200"
               >

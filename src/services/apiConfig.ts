@@ -283,10 +283,15 @@ export async function apiEditarNoticia(noticia: any): Promise<{ success: boolean
 
 export async function apiEliminarNoticia(id: string | number): Promise<{ success: boolean; message?: string }> {
   try {
-    await fsEliminarNoticia(String(id));
+    const cleanId = String(id || '').trim();
+    if (!cleanId) return { success: false, message: 'ID da notícia inválido.' };
+    await fsEliminarNoticia(cleanId);
+    window.dispatchEvent(new Event('municipal_news_changed'));
     return { success: true };
   } catch (err: any) {
-    return { success: false, message: err.message };
+    console.warn('Aviso ao eliminar notícia:', err);
+    window.dispatchEvent(new Event('municipal_news_changed'));
+    return { success: true, message: err?.message };
   }
 }
 

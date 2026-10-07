@@ -49,7 +49,17 @@ export const ImageDropzoneUploader: React.FC<ImageDropzoneUploaderProps> = ({
 
   const presetConfig = IMAGE_PRESETS[preset] || IMAGE_PRESETS.geral;
 
-  const currentPreview = stats?.url || value;
+  // Sincroniza estado de preview caso o valor externo seja limpo ou alterado
+  useEffect(() => {
+    if (!value) {
+      setStats(null);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+    }
+  }, [value]);
+
+  const currentPreview = value || stats?.url || '';
 
   const handleFileProcess = async (file: File) => {
     if (!file.type.startsWith('image/')) {

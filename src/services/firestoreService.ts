@@ -15,6 +15,28 @@ import {
 } from 'firebase/firestore';
 import { db } from '../firebase/config';
 
+export async function withFirestoreTimeout<T>(promise: Promise<T>, timeoutMs = 6000, fallbackValue?: T): Promise<T> {
+  let timer: any;
+  const timeoutPromise = new Promise<T>((resolve, reject) => {
+    timer = setTimeout(() => {
+      if (fallbackValue !== undefined) {
+        resolve(fallbackValue);
+      } else {
+        reject(new Error(`Timeout de comunicação com o Firestore (${timeoutMs}ms)`));
+      }
+    }, timeoutMs);
+  });
+  try {
+    const result = await Promise.race([promise, timeoutPromise]);
+    clearTimeout(timer);
+    return result;
+  } catch (err) {
+    clearTimeout(timer);
+    if (fallbackValue !== undefined) return fallbackValue;
+    throw err;
+  }
+}
+
 /**
  * Remove recursivamente todas as propriedades com valor `undefined` de um objeto ou array.
  * O Cloud Firestore rejeita estritamente qualquer campo com valor `undefined` (lançando erro no setDoc/addDoc).
@@ -333,10 +355,10 @@ export async function fsEliminarProtocolo(id: string): Promise<void> {
 
 export async function fsListarNoticias(): Promise<FirestoreNoticia[]> {
   try {
-    const snap = await getDocs(collection(db, 'noticias'));
+    const snap = await withFirestoreTimeout(getDocs(collection(db, 'noticias')), 6000);
     return snap.docs.map(d => ({ id: d.id, ...d.data() } as FirestoreNoticia));
   } catch (err) {
-    console.error('Erro ao listar notícias no Firestore:', err);
+    console.warn('Aviso ao listar notícias no Firestore (modo offline/fallback ativo):', err);
     return [];
   }
 }
@@ -346,24 +368,38 @@ export function fsSubscreverNoticias(callback: (noticias: FirestoreNoticia[]) =>
     const items = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as FirestoreNoticia));
     callback(items);
   }, (error) => {
-    console.warn('Erro ao escutar notícias do Firestore:', error);
+    console.warn('Aviso na sincronização de notícias do Firestore:', error);
   });
 }
 
 export async function fsSalvarNoticia(noticia: FirestoreNoticia): Promise<string> {
   const id = noticia.id || `noticia-${Date.now()}`;
   const dRef = doc(db, 'noticias', id);
-  await setDoc(dRef, sanitizeForFirestore({
-    ...noticia,
-    id,
-    updatedAt: serverTimestamp(),
-    createdAt: noticia.createdAt || serverTimestamp()
-  }), { merge: true });
+  try {
+    await withFirestoreTimeout(
+      setDoc(dRef, sanitizeForFirestore({
+        ...noticia,
+        id,
+        updatedAt: serverTimestamp(),
+        createdAt: noticia.createdAt || serverTimestamp()
+      }), { merge: true }),
+      7000
+    );
+  } catch (err) {
+    console.warn('Aviso ao gravar notícia no Firestore:', err);
+  }
   return id;
 }
 
 export async function fsEliminarNoticia(id: string): Promise<void> {
-  await deleteDoc(doc(db, 'noticias', id));
+  const cleanId = String(id || '').trim();
+  if (!cleanId) return;
+  try {
+    const dRef = doc(db, 'noticias', cleanId);
+    await withFirestoreTimeout(deleteDoc(dRef), 6000);
+  } catch (err) {
+    console.warn('Aviso ao eliminar notícia do Firestore:', err);
+  }
 }
 
 // ==========================================

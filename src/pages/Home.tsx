@@ -8,6 +8,7 @@ import { SectionTitle } from '../components/SectionTitle';
 import { getStoredAlerts, getStoredNews, ExtendedNewsItem, ExtendedAlertItem, syncStatisticsFromApi } from '../data/municipalStore';
 import { apiListarNoticias, apiGetEstatisticas } from '../services/apiConfig';
 import { useMunicipalStats } from '../services/apiData';
+import { sanitizarUrlImagem } from '../utils/imageOptimizer';
 import { StatisticItem } from '../types';
 
 export const Home: React.FC = () => {
@@ -37,17 +38,14 @@ export const Home: React.FC = () => {
       const res = await apiListarNoticias(1, 20);
       if (res && res.itens && Array.isArray(res.itens) && res.itens.length > 0) {
         const mapped: ExtendedNewsItem[] = res.itens.map((n: any) => {
-          let img = n.imagem || '';
-          if (img && !img.startsWith('http') && !img.startsWith('/') && !img.startsWith('data:')) {
-            img = `https://cacuaco.gt.tc/${img.replace(/^\/+/, '')}`;
-          }
+          const img = sanitizarUrlImagem(n.imagem, '/IMG-20260703-WA0032.webp');
           return {
             id: String(n.id),
             title: n.titulo,
             summary: n.resumo || '',
             content: n.conteudo || n.resumo || '',
             category: n.categoria || 'Institucional',
-            image: img || '/adm_fernando_joao_1783077231745.webp',
+            image: img,
             imageUrl: img,
             date: n.data_publicacao || new Date().toISOString().split('T')[0],
             featured: Boolean(n.destaque),
