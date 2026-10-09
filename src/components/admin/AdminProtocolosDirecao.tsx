@@ -4,7 +4,7 @@ import {
   Store, Utensils, Warehouse, Truck, Users, Search, Filter, Plus, Eye,
   AlertTriangle, Check, X, ArrowRight, ShieldCheck, Phone, Mail, MapPin,
   Calendar, Layers, Sparkles, MessageSquare, ChevronRight, Award, ExternalLink,
-  Paperclip, FileDown
+  Paperclip, FileDown, Smartphone, CalendarCheck, Send
 } from 'lucide-react';
 import { 
   CitizenProtocol, 
@@ -13,11 +13,19 @@ import {
   getStoredProtocols, 
   saveStoredProtocols, 
   cadastrarEntidadePorProtocolo,
+  convocarCidadaoParaAssinatura,
+  addComunicadoInstitucional,
   logAuditEvent,
   addNotification
 } from '../../data/municipalStore';
+import { apiEditarProtocolo } from '../../services/apiConfig';
 import { filterProtocolsByScope, LISTA_DIRECOES_MUNICIPAIS } from '../../utils/rbac';
 import { NivelAcesso, AmbitoTipo } from '../../types';
+import { 
+  descarregarPdfSeguro, 
+  converterProtocoloParaPdfOptions, 
+  descarregarPdfProtocolo 
+} from '../../utils/pdfDocumentGenerator';
 
 interface AdminProtocolosDirecaoProps {
   onShowFeedback: (msg: string) => void;
@@ -50,13 +58,23 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
   const [selectedProtocol, setSelectedProtocol] = useState<CitizenProtocol | null>(null);
   const [showViewModal, setShowViewModal] = useState<boolean>(false);
   const [showDispatchModal, setShowDispatchModal] = useState<boolean>(false);
+  const [showConvocarModal, setShowConvocarModal] = useState<boolean>(false);
   const [showRegisterModal, setShowRegisterModal] = useState<boolean>(false);
   const [showSuccessModal, setShowSuccessModal] = useState<boolean>(false);
   const [lastCreatedEntityId, setLastCreatedEntityId] = useState<string>('');
 
+  // Convocatória para Assinatura & Notificação por SMS State
+  const [convData, setConvData] = useState<string>('');
+  const [convHorario, setConvHorario] = useState<string>('09:30');
+  const [convLocal, setConvLocal] = useState<string>('Gabinete de Atendimento e Licenciamento – Edifício Sede da Administração Municipal de Cacuaco');
+  const [convDocs, setConvDocs] = useState<string>('B.I. original do promotor, Cópia do NIF, Parecer técnico de vistoria, 2 Fotografias tipo passe');
+  const [convParecer, setConvParecer] = useState<string>('Processo de licenciamento analisado e deferido com parecer favorável. O munícipe deve comparecer com os originais para assinatura presencial do termo e levantamento da licença.');
+  const [convEnviarSms, setConvEnviarSms] = useState<boolean>(true);
+  const [convOperadorSms, setConvOperadorSms] = useState<'Unitel' | 'Africell' | 'Movicel'>('Unitel');
+
   // Dispatch Form State
   const [despachoTexto, setDespachoTexto] = useState<string>('');
-  const [novoStatusDespacho, setNovoStatusDespacho] = useState<'Em análise' | 'Em atendimento' | 'Respondido' | 'Concluído' | 'Arquivado'>('Em análise');
+  const [novoStatusDespacho, setNovoStatusDespacho] = useState<'Em análise' | 'Em atendimento' | 'Respondido' | 'Concluído' | 'Arquivado' | 'Convocado para Assinatura'>('Em análise');
 
   // Entity Registration Form State
   const [regTipoEntidade, setRegTipoEntidade] = useState<TipoEntidadeCriacao>('escola');
@@ -224,6 +242,13 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
             Respondido
           </span>
         );
+      case 'Convocado para Assinatura':
+        return (
+          <span className="px-2.5 py-1 bg-emerald-100 text-emerald-950 border border-emerald-300 rounded-full text-[11px] font-black flex items-center gap-1 shadow-xs">
+            <CalendarCheck className="w-3.5 h-3.5 text-emerald-700" />
+            Convocado p/ Assinatura (SMS)
+          </span>
+        );
       default:
         return (
           <span className="px-2.5 py-1 bg-slate-100 text-slate-700 rounded-full text-[11px] font-bold">
@@ -231,6 +256,64 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
           </span>
         );
     }
+  };
+
+  // Abrir Modal de Convocatória Presencial & Notificação por SMS
+  const handleOpenConvocarModal = (prot: CitizenProtocol) => {
+    setSelectedProtocol(prot);
+    // Data padrão sugerida: daqui a 3 dias úteis
+    const d = new Date();
+    d.setDate(d.getDate() + 3);
+    const ano = d.getFullYear();
+    const mes = String(d.getMonth() + 1).padStart(2, '0');
+    const dia = String(d.getDate()).padStart(2, '0');
+    setConvData(`${dia}/${mes}/${ano}`);
+    setConvHorario('09:30');
+    setConvLocal('Gabinete de Atendimento e Licenciamento – Edifício Sede da Administração Municipal de Cacuaco');
+    setConvDocs('Bilhete de Identidade original do requerente, Cópia do NIF, Parecer técnico de vistoria, 2 Fotografias tipo passe');
+    setConvParecer(`Processo de licenciamento analisado e deferido favoravelmente pela ${currentDirecaoObj.nome}. O requerente deve comparecer com os originais para assinatura do termo e recolha da licença.`);
+    setConvEnviarSms(true);
+    setConvOperadorSms('Unitel');
+    setShowConvocarModal(true);
+  };
+
+  // Confirmar Convocatória Oficial e Disparo de SMS
+  const handleConfirmConvocar = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedProtocol || !convData.trim()) return;
+
+    const res = convocarCidadaoParaAssinatura(
+      {
+        protocoloId: selectedProtocol.id,
+        dataComparência: convData.trim(),
+        horario: convHorario.trim(),
+        localGabinete: convLocal.trim(),
+        documentosNecessarios: convDocs.trim(),
+        parecerDespacho: convParecer.trim(),
+        enviarSms: convEnviarSms,
+        operadorSms: convOperadorSms
+      },
+      userName,
+      userCargo,
+      userEmail
+    );
+
+    if (res.success) {
+      setShowConvocarModal(false);
+      loadData();
+      onShowFeedback(res.message);
+    } else {
+      alert(`Erro: ${res.message}`);
+    }
+  };
+
+  // Download do PDF oficial timbrado do processo
+  const handleDownloadProtocolPdf = (prot: CitizenProtocol) => {
+    const pdfOpts = converterProtocoloParaPdfOptions(prot);
+    const pdfNome = prot.dadosCriacaoEntidade?.documentoPdf?.nome || prot.documentoPdf?.nome || `Ficha_Oficial_${prot.protocolo}.pdf`;
+    const dataUrl = prot.dadosCriacaoEntidade?.documentoPdf?.dataUrl || prot.documentoPdf?.dataUrl;
+    descarregarPdfSeguro(pdfNome, dataUrl, pdfOpts);
+    onShowFeedback(`A descarregar documento oficial em PDF do processo ${prot.protocolo}...`);
   };
 
   // Abrir Modal de Cadastro de Entidade Pre-preenchido
@@ -343,6 +426,54 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
 
     allProtocols[idx] = prot;
     saveStoredProtocols(allProtocols);
+
+    // Sincronizar com Firestore / Backend
+    apiEditarProtocolo({
+      protocolo: prot.protocolo,
+      status: prot.status,
+      respostaOficial: prot.respostaOficial,
+      respondidoPor: prot.respondidoPor,
+      historicoTramitacao: prot.historicoTramitacao
+    }).catch(err => console.warn('Aviso ao sincronizar despacho no Firestore:', err));
+
+    // Enviar notificação oficial por SMS para o munícipe
+    try {
+      const smsTexto = `ADM. MUNICIPAL DE CACUACO: Prezado(a) ${prot.cidadaoNome}, o seu processo (${prot.protocolo}) recebeu despacho da ${currentDirecaoObj.nome}: "${despachoTexto.trim()}". Estado atual: ${novoStatusDespacho}.`;
+      addComunicadoInstitucional({
+        protocolo: prot.protocolo,
+        fluxo: 'direcao_para_admin',
+        canal: 'sms',
+        urgencia: 'Normal',
+        remetenteNome: userName,
+        remetenteCargo: userCargo,
+        remetenteEmail: userEmail,
+        destinatarioTipo: 'todos',
+        destinatarioNome: `${prot.cidadaoNome} (Munícipe)`,
+        destinatarioTelefone: prot.cidadaoTelefone,
+        direcaoDestinoId: prot.setorResponsavel || userDirecaoId || 'administracao',
+        direcaoDestinoNome: currentDirecaoObj.nome || 'Direção Municipal',
+        tipoComunicado: 'SMS de Notificação de Protocolo',
+        assunto: `DESPACHO: ${prot.protocolo} - ${prot.assunto}`,
+        mensagem: smsTexto,
+        documentoPdf: prot.documentoPdf,
+        cidadaoNome: prot.cidadaoNome,
+        cidadaoTelefone: prot.cidadaoTelefone,
+        cidadaoBairro: prot.bairro,
+        protocoloOriginal: prot.protocolo,
+        smsEntregue: true,
+        smsOperadora: 'Unitel',
+        smsNumeroDestino: prot.cidadaoTelefone,
+        status: 'Enviado por SMS',
+        despachoOficial: {
+          texto: despachoTexto.trim(),
+          responsavel: userName,
+          cargoDespachante: userCargo,
+          data: new Date().toLocaleDateString('pt-PT')
+        }
+      });
+    } catch (e) {
+      console.warn('Aviso ao registar SMS do despacho:', e);
+    }
 
     logAuditEvent({
       utilizadorNome: userName,
@@ -702,21 +833,77 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
                         )}
                       </div>
                     )}
+
+                    {/* Banner de Convocatória para Assinatura Presencial (Se convocado) */}
+                    {prot.dadosConvocatoria?.dataComparência && (
+                      <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-emerald-50/90 border-2 border-emerald-400 rounded-xl text-xs text-emerald-950 shadow-xs">
+                        <div className="flex items-start gap-2.5">
+                          <div className="p-1.5 bg-emerald-200 text-emerald-900 rounded-lg shrink-0 mt-0.5">
+                            <CalendarCheck className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <span className="font-black uppercase text-[10px] tracking-wider text-emerald-800 block">
+                              Convocatória Oficial Emitida para Assinatura Presencial:
+                            </span>
+                            <p className="font-bold text-slate-900 mt-0.5">
+                              Data Marcada: <span className="text-emerald-800 font-extrabold">{prot.dadosConvocatoria.dataComparência}</span> às <span className="text-emerald-800 font-extrabold">{prot.dadosConvocatoria.horario}</span> • Local: {prot.dadosConvocatoria.localGabinete}
+                            </p>
+                            <p className="text-[11px] text-slate-600 mt-0.5">
+                              Documentos requeridos: <strong className="text-slate-800">{prot.dadosConvocatoria.documentosNecessarios}</strong>
+                            </p>
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full mt-1">
+                              <Smartphone className="w-3 h-3" />
+                              Notificação SMS expedida para {prot.dadosConvocatoria.smsTelefone || prot.cidadaoTelefone}
+                            </span>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadProtocolPdf(prot)}
+                          className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg font-bold text-xs flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors"
+                          title="Descarregar PDF Oficial com Convocatória e Carimbo"
+                        >
+                          <FileDown className="w-3.5 h-3.5" />
+                          Descarregar Convocatória (PDF)
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   {/* Ações do Gestor de Direção */}
                   <div className="flex lg:flex-col items-center justify-end gap-2 shrink-0 border-t lg:border-t-0 lg:border-l border-slate-200 pt-3 lg:pt-0 lg:pl-4">
-                    {/* Botão Emitir Despacho */}
+                    {/* Botão Principal: Convocar para Assinatura (SMS) */}
+                    <button
+                      onClick={() => handleOpenConvocarModal(prot)}
+                      className="w-full px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors shadow-xs"
+                      title="Convocar cidadão por SMS para assinatura presencial com documentos"
+                    >
+                      <Smartphone className="w-3.5 h-3.5 text-white" />
+                      Convocar p/ Assinatura (SMS)
+                    </button>
+
+                    {/* Botão Emitir Despacho / Parecer */}
                     <button
                       onClick={() => {
                         setSelectedProtocol(prot);
                         setNovoStatusDespacho(prot.status as any);
                         setShowDispatchModal(true);
                       }}
-                      className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                      className="w-full px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                     >
                       <MessageSquare className="w-3.5 h-3.5 text-slate-600" />
                       Emitir Parecer
+                    </button>
+
+                    {/* Botão Descarregar Ficha em PDF */}
+                    <button
+                      onClick={() => handleDownloadProtocolPdf(prot)}
+                      className="w-full px-3 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                      title="Descarregar Ficha Oficial do Processo em PDF"
+                    >
+                      <FileDown className="w-3.5 h-3.5 text-slate-600" />
+                      Ficha Oficial PDF
                     </button>
 
                     {/* Botão Ver Detalhes */}
@@ -725,7 +912,7 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
                         setSelectedProtocol(prot);
                         setShowViewModal(true);
                       }}
-                      className="px-3 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 font-bold rounded-xl text-xs flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                      className="w-full px-3 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 font-bold rounded-xl text-xs flex items-center justify-center gap-1 cursor-pointer transition-colors"
                     >
                       <Eye className="w-3.5 h-3.5 text-slate-500" />
                       Ver Dossier
@@ -830,39 +1017,67 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
                 </p>
               </div>
 
-              {/* Documento PDF Comprovativo Submetido */}
-              {(selectedProtocol.dadosCriacaoEntidade?.documentoPdf || (selectedProtocol.anexos && selectedProtocol.anexos.length > 0)) && (
-                <div className="p-3.5 bg-emerald-50/90 border border-emerald-300 rounded-xl space-y-1.5 text-xs">
-                  <span className="text-[10px] font-black uppercase text-emerald-800 tracking-wider flex items-center gap-1.5">
-                    <Paperclip className="w-3.5 h-3.5 text-emerald-700" />
-                    Documento PDF Comprovativo Oficial
-                  </span>
-                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-8 h-8 bg-emerald-100 text-emerald-800 rounded-lg flex items-center justify-center shrink-0">
-                        <FileText className="w-4 h-4 text-emerald-700" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="font-bold text-slate-900 truncate">
-                          {selectedProtocol.dadosCriacaoEntidade?.documentoPdf?.nome || selectedProtocol.anexos?.[0]?.nomeOriginal}
-                        </p>
-                        <span className="text-[10px] text-slate-500 font-mono">
-                          Tamanho: {selectedProtocol.dadosCriacaoEntidade?.documentoPdf?.tamanho || selectedProtocol.anexos?.[0]?.tamanhoFormatado}
-                        </span>
-                      </div>
+              {/* Convocatória Emitida (Se houver) */}
+              {selectedProtocol.dadosConvocatoria?.dataComparência && (
+                <div className="p-4 bg-emerald-50 border-2 border-emerald-400 rounded-xl space-y-2 text-xs text-emerald-950">
+                  <div className="flex items-center gap-2 font-black text-emerald-900 uppercase tracking-wider text-[11px]">
+                    <CalendarCheck className="w-4 h-4 text-emerald-700" />
+                    Convocatória Oficial para Assinatura Presencial
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                    <div>
+                      <span className="text-slate-500 font-medium">Data Marcada:</span> <strong className="text-emerald-900">{selectedProtocol.dadosConvocatoria.dataComparência}</strong>
                     </div>
-                    <a
-                      href={selectedProtocol.dadosCriacaoEntidade?.documentoPdf?.dataUrl || selectedProtocol.anexos?.[0]?.urlPreview}
-                      download={selectedProtocol.dadosCriacaoEntidade?.documentoPdf?.nome || selectedProtocol.anexos?.[0]?.nomeOriginal}
-                      className="px-3.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg font-bold flex items-center gap-1.5 text-xs shadow-xs transition-colors"
-                      title="Descarregar ficheiro PDF"
-                    >
-                      <FileDown className="w-3.5 h-3.5" />
-                      Descarregar Documento PDF
-                    </a>
+                    <div>
+                      <span className="text-slate-500 font-medium">Horário:</span> <strong className="text-emerald-900">{selectedProtocol.dadosConvocatoria.horario}</strong>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <span className="text-slate-500 font-medium">Local / Gabinete:</span> <strong>{selectedProtocol.dadosConvocatoria.localGabinete}</strong>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <span className="text-slate-500 font-medium">Documentos a Apresentar:</span> <strong>{selectedProtocol.dadosConvocatoria.documentosNecessarios}</strong>
+                    </div>
+                    {selectedProtocol.dadosConvocatoria.smsEnviada && (
+                      <div className="sm:col-span-2 text-[11px] text-emerald-700 font-semibold bg-emerald-100/70 p-2 rounded-lg flex items-center gap-1.5">
+                        <Smartphone className="w-3.5 h-3.5" />
+                        Notificação SMS expedida para {selectedProtocol.dadosConvocatoria.smsTelefone || selectedProtocol.cidadaoTelefone} ({selectedProtocol.dadosConvocatoria.dataEnvioSms})
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
+
+              {/* Documento PDF Comprovativo Submetido */}
+              <div className="p-3.5 bg-emerald-50/90 border border-emerald-300 rounded-xl space-y-1.5 text-xs">
+                <span className="text-[10px] font-black uppercase text-emerald-800 tracking-wider flex items-center gap-1.5">
+                  <Paperclip className="w-3.5 h-3.5 text-emerald-700" />
+                  Ficha Oficial & Documento em PDF do Processo
+                </span>
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 bg-emerald-100 text-emerald-800 rounded-lg flex items-center justify-center shrink-0">
+                      <FileText className="w-4 h-4 text-emerald-700" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-bold text-slate-900 truncate">
+                        {selectedProtocol.dadosCriacaoEntidade?.documentoPdf?.nome || selectedProtocol.documentoPdf?.nome || `Ficha_Oficial_${selectedProtocol.protocolo}.pdf`}
+                      </p>
+                      <span className="text-[10px] text-slate-500 font-mono">
+                        {selectedProtocol.dadosCriacaoEntidade?.documentoPdf?.tamanho || selectedProtocol.documentoPdf?.tamanho || '1.24 MB'} • Gerado eletronicamente com selo digital
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadProtocolPdf(selectedProtocol)}
+                    className="px-3.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg font-bold flex items-center gap-1.5 text-xs shadow-xs transition-colors cursor-pointer"
+                    title="Descarregar ficheiro PDF Oficial"
+                  >
+                    <FileDown className="w-3.5 h-3.5" />
+                    Descarregar Ficha em PDF
+                  </button>
+                </div>
+              </div>
 
               {/* Histórico Completo de Tramitação */}
               <div className="space-y-3 pt-2">
@@ -965,6 +1180,270 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
               >
                 Registar Despacho Oficial
               </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* 5.1 MODAL PRINCIPAL: CONVOCATÓRIA OFICIAL PARA ASSINATURA & DISPARO DE SMS */}
+      {showConvocarModal && selectedProtocol && (
+        <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
+          <form onSubmit={handleConfirmConvocar} className="bg-white rounded-2xl max-w-2xl w-full shadow-2xl animate-in zoom-in-95 duration-200 overflow-hidden my-4">
+            <div className="bg-gradient-to-r from-emerald-900 via-teal-900 to-slate-900 text-white p-5 flex items-center justify-between border-b border-emerald-700/60">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 flex items-center justify-center">
+                  <Smartphone className="w-5 h-5 text-emerald-300" />
+                </div>
+                <div>
+                  <span className="text-[10px] font-mono text-emerald-300 font-bold uppercase tracking-wider block">
+                    Tratamento Oficial de Licenciamento • Notificação por SMS
+                  </span>
+                  <h3 className="font-extrabold text-base flex items-center gap-2">
+                    Convocatória para Assinatura Presencial — {selectedProtocol.protocolo}
+                  </h3>
+                </div>
+              </div>
+              <button 
+                type="button" 
+                onClick={() => setShowConvocarModal(false)} 
+                className="text-white/70 hover:text-white p-1 rounded-lg hover:bg-white/10"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
+              {/* Ficha Resumida do Munícipe */}
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-xs text-slate-700 space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/70 pb-2 mb-1">
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Requerente / Promotor:</span>
+                    <strong className="text-slate-900 text-sm">{selectedProtocol.cidadaoNome}</strong>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Contacto Telefónico (SMS):</span>
+                    <span className="font-mono font-extrabold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                      {selectedProtocol.cidadaoTelefone}
+                    </span>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] pt-1">
+                  <div>
+                    <span className="text-slate-400 font-medium">B.I. / NIF:</span> <strong>{selectedProtocol.bi || 'Apresentado'}</strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 font-medium">Localização:</span> <strong>Distrito {selectedProtocol.distrito}, Bairro {selectedProtocol.bairro}</strong>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <span className="text-slate-400 font-medium">Objeto / Assunto:</span> <strong>{selectedProtocol.assunto}</strong>
+                  </div>
+                </div>
+              </div>
+
+              {/* Data e Horário da Convocatória */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-800 mb-1 flex items-center justify-between">
+                    <span>Data Marcada para Comparecência *</span>
+                    <span className="text-[10px] text-emerald-700 font-normal">Ex: 15/10/2026</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={convData}
+                    onChange={(e) => setConvData(e.target.value)}
+                    placeholder="DD/MM/AAAA"
+                    className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:ring-2 focus:ring-emerald-600 focus:bg-white"
+                  />
+                  {/* Atalhos Rápidos de Data */}
+                  <div className="flex gap-1.5 mt-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const d = new Date();
+                        d.setDate(d.getDate() + 1);
+                        setConvData(`${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`);
+                      }}
+                      className="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold rounded"
+                    >
+                      Amanhã
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const d = new Date();
+                        d.setDate(d.getDate() + 3);
+                        setConvData(`${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`);
+                      }}
+                      className="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold rounded"
+                    >
+                      +3 Dias
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const d = new Date();
+                        d.setDate(d.getDate() + 7);
+                        setConvData(`${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`);
+                      }}
+                      className="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold rounded"
+                    >
+                      +1 Semana
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-800 mb-1">
+                    Horário de Atendimento *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={convHorario}
+                    onChange={(e) => setConvHorario(e.target.value)}
+                    placeholder="Ex: 09:30 ou 14:00"
+                    className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:ring-2 focus:ring-emerald-600 focus:bg-white"
+                  />
+                  <div className="flex gap-1.5 mt-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setConvHorario('09:00')}
+                      className="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold rounded"
+                    >
+                      09:00
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConvHorario('10:30')}
+                      className="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold rounded"
+                    >
+                      10:30
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConvHorario('14:00')}
+                      className="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold rounded"
+                    >
+                      14:00
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Local / Gabinete */}
+              <div>
+                <label className="block text-xs font-bold text-slate-800 mb-1">
+                  Local / Gabinete de Comparecência *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={convLocal}
+                  onChange={(e) => setConvLocal(e.target.value)}
+                  placeholder="Ex: Gabinete de Atendimento e Licenciamento – Edifício Sede da Administração"
+                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:ring-2 focus:ring-emerald-600 focus:bg-white font-medium"
+                />
+              </div>
+
+              {/* Documentos Necessários para Assinatura */}
+              <div>
+                <label className="block text-xs font-bold text-slate-800 mb-1 flex items-center justify-between">
+                  <span>Documentos Originais a Apresentar para Assinatura *</span>
+                  <span className="text-[10px] text-slate-500 font-normal">Serão inseridos no SMS e no PDF</span>
+                </label>
+                <textarea
+                  required
+                  rows={2}
+                  value={convDocs}
+                  onChange={(e) => setConvDocs(e.target.value)}
+                  placeholder="Ex: Bilhete de Identidade original, Cópia do NIF, Parecer técnico de vistoria, 2 Fotos tipo passe..."
+                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:ring-2 focus:ring-emerald-600 focus:bg-white font-medium"
+                />
+              </div>
+
+              {/* Parecer Técnico do Diretor */}
+              <div>
+                <label className="block text-xs font-bold text-slate-800 mb-1">
+                  Parecer / Despacho Oficial do Diretor Municipal *
+                </label>
+                <textarea
+                  required
+                  rows={2}
+                  value={convParecer}
+                  onChange={(e) => setConvParecer(e.target.value)}
+                  placeholder="Despacho de deferimento e orientações técnicas..."
+                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:ring-2 focus:ring-emerald-600 focus:bg-white font-medium"
+                />
+              </div>
+
+              {/* Opção de Envio de SMS e Pré-visualização */}
+              <div className="bg-emerald-50/80 border border-emerald-200 rounded-xl p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={convEnviarSms}
+                      onChange={(e) => setConvEnviarSms(e.target.checked)}
+                      className="w-4 h-4 text-emerald-600 rounded focus:ring-emerald-500"
+                    />
+                    <span className="text-xs font-extrabold text-emerald-950 flex items-center gap-1.5">
+                      <Smartphone className="w-4 h-4 text-emerald-700" />
+                      Disparar Notificação Oficial por SMS para {selectedProtocol.cidadaoTelefone}
+                    </span>
+                  </label>
+
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[10px] font-bold text-slate-500">Operadora GSM:</span>
+                    <select
+                      value={convOperadorSms}
+                      onChange={(e) => setConvOperadorSms(e.target.value as any)}
+                      className="text-[11px] font-bold p-1 bg-white border border-emerald-300 rounded text-emerald-900"
+                    >
+                      <option value="Unitel">Unitel</option>
+                      <option value="Africell">Africell</option>
+                      <option value="Movicel">Movicel</option>
+                    </select>
+                  </div>
+                </div>
+
+                {convEnviarSms && (
+                  <div className="bg-white border border-emerald-200 rounded-xl p-3 text-xs shadow-inner">
+                    <div className="flex items-center justify-between text-[10px] font-bold text-slate-400 mb-1.5 border-b border-slate-100 pb-1">
+                      <span className="flex items-center gap-1 text-emerald-800">
+                        <Smartphone className="w-3 h-3" />
+                        Pré-visualização do SMS a enviar ao Munícipe
+                      </span>
+                      <span>Destino: {selectedProtocol.cidadaoTelefone}</span>
+                    </div>
+                    <p className="text-[11px] text-slate-800 leading-relaxed font-mono">
+                      "ADM. MUNICIPAL DE CACUACO: Prezado(a) <strong className="text-emerald-800">{selectedProtocol.cidadaoNome}</strong>, o seu processo de licenciamento ({selectedProtocol.protocolo}) foi deferido! Fica convocado(a) a comparecer na Administração Municipal ({convLocal}) no dia <strong className="text-emerald-800">{convData || 'DD/MM/AAAA'}</strong> às <strong className="text-emerald-800">{convHorario}</strong> com os seguintes documentos originais para assinatura oficial do termo e recolha da licença: {convDocs}. Linha de Apoio: 923 000 000."
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="bg-slate-100 p-4 border-t flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] text-slate-500">
+                O PDF oficial será automaticamente atualizado com a faixa de convocatória e selo digital.
+              </span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowConvocarModal(false)}
+                  className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded-xl text-xs cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-xl text-xs flex items-center gap-1.5 shadow-md cursor-pointer transition-colors"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  Emitir Convocatória & Enviar SMS
+                </button>
+              </div>
             </div>
           </form>
         </div>

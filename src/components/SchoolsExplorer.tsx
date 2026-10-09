@@ -22,6 +22,7 @@ import {
   FileDown
 } from 'lucide-react';
 import { Escola, getStoredSchools, saveSchoolsList, addProtocolo, CitizenProtocol, sincronizarInstituicoesComFirestore, normalizeEscola } from '../data/municipalStore';
+import { descarregarPdfSeguro, converterProtocoloParaPdfOptions } from '../utils/pdfDocumentGenerator';
 import { CursoSelectorField } from './CursoSelectorField';
 import { fsSubscreverInstituicoes } from '../services/firestoreService';
 import { FotoUploadField } from './common/FotoUploadField';
@@ -1755,20 +1756,24 @@ export const SchoolsExplorer: React.FC = () => {
                   <span className="text-slate-500 font-bold">Localização:</span>
                   <span className="font-medium text-slate-800">Distrito do {protocoloGerado.distrito}, Bairro {protocoloGerado.bairro}</span>
                 </div>
-                {protocoloGerado.dadosCriacaoEntidade?.documentoPdf && (
-                  <div className="flex items-center justify-between border-b pb-1.5 bg-emerald-50/70 -mx-4 px-4 py-1">
-                    <span className="text-emerald-800 font-bold flex items-center gap-1.5">
+                {(protocoloGerado.dadosCriacaoEntidade?.documentoPdf || protocoloGerado.documentoPdf) && (
+                  <div className="flex flex-wrap items-center justify-between border-b pb-1.5 bg-emerald-50/80 -mx-4 px-4 py-2 gap-2">
+                    <span className="text-emerald-800 font-bold flex items-center gap-1.5 text-xs">
                       <Paperclip className="w-3.5 h-3.5 text-emerald-700" />
-                      Documento PDF Anexo:
+                      Ficha Oficial de Licenciamento Escolar (PDF):
                     </span>
-                    <a
-                      href={protocoloGerado.dadosCriacaoEntidade.documentoPdf.dataUrl}
-                      download={protocoloGerado.dadosCriacaoEntidade.documentoPdf.nome}
-                      className="font-bold text-emerald-800 hover:text-emerald-950 underline flex items-center gap-1"
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const opts = converterProtocoloParaPdfOptions(protocoloGerado);
+                        const doc = protocoloGerado.dadosCriacaoEntidade?.documentoPdf || protocoloGerado.documentoPdf;
+                        descarregarPdfSeguro(doc?.nome || `Ficha_Oficial_${protocoloGerado.protocolo}.pdf`, doc?.dataUrl, opts);
+                      }}
+                      className="font-bold text-white bg-emerald-700 hover:bg-emerald-800 px-3 py-1.5 rounded-lg flex items-center gap-1 text-xs cursor-pointer shadow-xs transition-colors"
                     >
                       <FileDown className="w-3.5 h-3.5" />
-                      {protocoloGerado.dadosCriacaoEntidade.documentoPdf.nome} ({protocoloGerado.dadosCriacaoEntidade.documentoPdf.tamanho})
-                    </a>
+                      Descarregar Ficha Oficial (PDF)
+                    </button>
                   </div>
                 )}
                 <div className="flex justify-between pt-0.5">

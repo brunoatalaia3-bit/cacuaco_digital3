@@ -16,7 +16,9 @@ import {
   X, 
   Filter, 
   ShieldCheck, 
-  RefreshCw
+  RefreshCw,
+  Smartphone,
+  Calendar
 } from 'lucide-react';
 import { 
   getStoredProtocols, 
@@ -28,6 +30,7 @@ import {
   addNotification
 } from '../../data/municipalStore';
 import { LISTA_DIRECOES_MUNICIPAIS } from '../../utils/rbac';
+import { descarregarPdfSeguro, converterProtocoloParaPdfOptions } from '../../utils/pdfDocumentGenerator';
 import { ComunicadoInstitucional } from '../../types';
 
 interface AdminAtendenteBalcaoProps {
@@ -225,40 +228,40 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
       saveStoredProtocols(updatedList);
       setProtocolos(updatedList);
 
-      // Se encaminhado para o Administrador Geral, sincronizar aviso/comunicado oficial institucional
-      if (destinoId === 'admin_geral') {
-        try {
-          addComunicadoInstitucional({
-            protocolo: protocol.protocolo,
-            horaEnvio: new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }),
-            fluxo: 'atendente_para_admin',
-            canal: 'sms',
-            urgencia: protocol.prioridade === 'Urgente' ? 'Urgente (Alerta SMS Imediato)' : 'Prioritária',
-            remetenteNome: `${userNome}`,
-            remetenteCargo: `${userCargo}`,
-            remetenteTelefone: '+244 923 000 771',
-            destinatarioTipo: 'admin_geral',
-            destinatarioNome: 'Gabinete do Administrador Geral',
-            destinatarioTelefone: '+244 923 112 233',
-            direcaoDestinoId: 'admin_geral',
-            direcaoDestinoNome: 'Administração Municipal (Gabinete do Administrador Geral)',
-            tipoComunicado: 'SMS Munícipe Redirecionada',
-            assunto: `[${protocol.tipoPedido.toUpperCase()}] ${protocol.assunto}`,
-            mensagem: `Encaminhamento de requerimento do munícipe ${protocol.cidadaoNome} (${protocol.cidadaoTelefone}) do Bairro ${protocol.bairro || 'Cacuaco'}. Detalhes: ${protocol.mensagem}`,
-            cidadaoNome: protocol.cidadaoNome,
-            cidadaoTelefone: protocol.cidadaoTelefone,
-            cidadaoBairro: protocol.bairro || 'Cacuaco',
-            protocoloOriginal: protocol.protocolo,
-            atendenteOrigemNome: userNome,
-            smsEntregue: true,
-            smsOperadora: 'Unitel',
-            smsNumeroDestino: '+244 923 112 233',
-            smsDataEntrega: nowStr,
-            status: 'Recebido'
-          });
-        } catch (e) {
-          console.error('Falha ao sincronizar comunicado institucional:', e);
-        }
+      // Sincronizar aviso/comunicado oficial institucional para a Direção ou Administração
+      try {
+        const destTipo = destinoId === 'admin_geral' ? 'admin_geral' : 'direcao';
+        addComunicadoInstitucional({
+          protocolo: protocol.protocolo,
+          horaEnvio: new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }),
+          fluxo: 'atendente_para_admin',
+          canal: 'sms',
+          urgencia: protocol.prioridade === 'Urgente' ? 'Urgente (Alerta SMS Imediato)' : 'Prioritária',
+          remetenteNome: `${userNome}`,
+          remetenteCargo: `${userCargo}`,
+          remetenteTelefone: '+244 923 000 771',
+          destinatarioTipo: destTipo,
+          destinatarioNome: destinoNome,
+          destinatarioTelefone: '+244 923 112 233',
+          direcaoDestinoId: destinoId,
+          direcaoDestinoNome: destinoNome,
+          tipoComunicado: 'SMS Munícipe Redirecionada',
+          assunto: `[${protocol.tipoPedido.toUpperCase()}] ${protocol.assunto}`,
+          mensagem: `Encaminhamento de requerimento do munícipe ${protocol.cidadaoNome} (${protocol.cidadaoTelefone}) do Bairro ${protocol.bairro || 'Cacuaco'}. Detalhes: ${protocol.mensagem}`,
+          cidadaoNome: protocol.cidadaoNome,
+          cidadaoTelefone: protocol.cidadaoTelefone,
+          cidadaoBairro: protocol.bairro || 'Cacuaco',
+          protocoloOriginal: protocol.protocolo,
+          atendenteOrigemNome: userNome,
+          documentoPdf: protocol.dadosCriacaoEntidade?.documentoPdf || protocol.documentoPdf,
+          smsEntregue: true,
+          smsOperadora: 'Unitel',
+          smsNumeroDestino: '+244 923 112 233',
+          smsDataEntrega: nowStr,
+          status: 'Recebido'
+        });
+      } catch (e) {
+        console.error('Falha ao sincronizar comunicado institucional:', e);
       }
 
       // Registar auditoria
@@ -647,7 +650,12 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
                         )}
 
                         {/* Estado */}
-                        {isForwarded ? (
+                        {protocol.status === 'Convocado para Assinatura' || protocol.dadosConvocatoria?.dataComparência ? (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center gap-1">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
+                            Convocado p/ Assinatura ({protocol.dadosConvocatoria?.dataComparência || 'Marcado'})
+                          </span>
+                        ) : isForwarded ? (
                           <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1">
                             <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                             Encaminhado
@@ -720,6 +728,58 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
                         )}
                       </div>
                     </div>
+
+                    {/* Botão de Download do PDF Oficial */}
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                      <div className="flex items-center gap-1.5 text-xs text-slate-500 min-w-0">
+                        <FileText className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span className="truncate">Documento: {protocol.documentoPdf?.nome || `Ficha_Oficial_${protocol.protocolo}.pdf`}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const opts = converterProtocoloParaPdfOptions(protocol);
+                          const nome = protocol.dadosCriacaoEntidade?.documentoPdf?.nome || protocol.documentoPdf?.nome || `Ficha_Oficial_${protocol.protocolo}.pdf`;
+                          const dataUrl = protocol.dadosCriacaoEntidade?.documentoPdf?.dataUrl || protocol.documentoPdf?.dataUrl;
+                          descarregarPdfSeguro(nome, dataUrl, opts);
+                        }}
+                        className="px-2.5 py-1 text-[11px] font-bold text-[#1054A3] bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md transition-colors flex items-center gap-1.5 cursor-pointer shrink-0"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Descarregar PDF</span>
+                      </button>
+                    </div>
+
+                    {/* BANNER DE CONVOCATÓRIA PARA ASSINATURA (SE EMITIDA) */}
+                    {(protocol.dadosConvocatoria?.dataComparência || protocol.status === 'Convocado para Assinatura') && (
+                      <div className="bg-emerald-50 border border-emerald-300 rounded-lg p-2.5 text-xs text-emerald-950 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-2xs">
+                        <div className="flex items-center gap-2">
+                          <Smartphone className="w-4 h-4 text-emerald-700 shrink-0" />
+                          <div>
+                            <div className="font-bold text-emerald-900 flex items-center gap-1.5">
+                              <span>Convocado p/ Assinatura Presencial (SMS Emitida)</span>
+                            </div>
+                            <div className="text-[11px] text-emerald-800 mt-0.5">
+                              Comparecer em: <strong>{protocol.dadosConvocatoria?.dataComparência || 'Data marcada'} às {protocol.dadosConvocatoria?.horario || '09:30'}</strong> em <em>{protocol.dadosConvocatoria?.localGabinete || 'Administração Municipal'}</em>
+                            </div>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const opts = converterProtocoloParaPdfOptions(protocol);
+                            const nome = `Convocatoria_${protocol.protocolo.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
+                            const dataUrl = protocol.dadosCriacaoEntidade?.documentoPdf?.dataUrl || protocol.documentoPdf?.dataUrl;
+                            descarregarPdfSeguro(nome, dataUrl, opts);
+                          }}
+                          className="px-2.5 py-1 text-[11px] font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-md transition-colors flex items-center gap-1.5 cursor-pointer shrink-0 shadow-2xs"
+                        >
+                          <Download className="w-3 h-3 text-white" />
+                          <span>PDF Convocatória</span>
+                        </button>
+                      </div>
+                    )}
 
                     {/* Banner de Estado ou Encaminhamento Efetuado */}
                     {isForwarded ? (
@@ -1022,14 +1082,14 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
                 <p className="text-[11px] text-slate-500 mt-0.5">Documento emitido pelos Serviços Municipais de Cacuaco</p>
               </div>
               <div>
-                <a
-                  href={selectedPdfModal.dataUrl}
-                  download={selectedPdfModal.nome}
-                  className="inline-flex items-center gap-2 px-4 py-2 bg-[#1054A3] hover:bg-[#0D4485] text-white text-xs font-bold rounded-lg transition-colors shadow-xs"
+                <button
+                  type="button"
+                  onClick={() => descarregarPdfSeguro(selectedPdfModal.nome, selectedPdfModal.dataUrl)}
+                  className="inline-flex items-center gap-2 px-4 py-2 bg-[#1054A3] hover:bg-[#0D4485] text-white text-xs font-bold rounded-lg transition-colors shadow-xs cursor-pointer"
                 >
                   <Download className="w-4 h-4" />
                   <span>Descarregar Ficheiro PDF</span>
-                </a>
+                </button>
               </div>
             </div>
 

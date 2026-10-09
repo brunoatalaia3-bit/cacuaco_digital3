@@ -4,7 +4,7 @@ import {
   Phone, Mail, Clock, MapPin, CheckCircle2, MessageSquare, AlertTriangle, 
   ShieldCheck, Upload, X, Users, Scale, ShieldAlert, Search, FileText, 
   Send, ArrowRight, HelpCircle, AlertCircle, FileCheck, Info, Flame, CloudRain, Car, Radio, Shield, HeartHandshake, Building2, Calendar,
-  Store, RotateCcw, Check
+  Store, RotateCcw, Check, Download, Smartphone
 } from 'lucide-react';
 import { Breadcrumb } from '../components/Breadcrumb';
 import { FileUpload, UploadedFileMock } from '../components/common/FileUpload';
@@ -13,6 +13,7 @@ import {
   getStoredProtocols, CitizenProtocol 
 } from '../data/municipalStore';
 import { apiCriarProtocolo, apiConsultarProtocolo } from '../services/apiConfig';
+import { descarregarPdfSeguro, converterProtocoloParaPdfOptions } from '../utils/pdfDocumentGenerator';
 
 /**
  * MÓDULO PÚBLICO: FALE CONNOSCO / ATENDIMENTO AO MUNÍCIPE (CAPÍTULO 8)
@@ -492,6 +493,76 @@ export const Contactos: React.FC = () => {
                             </p>
                           </div>
                         </div>
+
+                        {/* BARRA DE DOCUMENTO OFICIAL EM PDF */}
+                        <div className="p-4 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                          <div className="flex items-center gap-2 text-xs text-slate-700 min-w-0">
+                            <FileText className="w-4 h-4 text-[#1054A3] shrink-0" />
+                            <span className="truncate">Documento Oficial Registado: <strong>{foundProtocol.documentoPdf?.nome || `Ficha_Oficial_${foundProtocol.protocolo}.pdf`}</strong></span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const opts = converterProtocoloParaPdfOptions(foundProtocol);
+                              const nome = foundProtocol.dadosCriacaoEntidade?.documentoPdf?.nome || foundProtocol.documentoPdf?.nome || `Ficha_Oficial_${foundProtocol.protocolo}.pdf`;
+                              const dataUrl = foundProtocol.dadosCriacaoEntidade?.documentoPdf?.dataUrl || foundProtocol.documentoPdf?.dataUrl;
+                              descarregarPdfSeguro(nome, dataUrl, opts);
+                            }}
+                            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs flex items-center gap-2 cursor-pointer shadow-xs transition-colors shrink-0"
+                          >
+                            <Download className="w-4 h-4" />
+                            <span>Descarregar Ficha / Convocatória (PDF)</span>
+                          </button>
+                        </div>
+
+                        {/* BANNER DE CONVOCATÓRIA OFICIAL POR SMS */}
+                        {foundProtocol.dadosConvocatoria && foundProtocol.dadosConvocatoria.dataComparência && (
+                          <div className="p-6 bg-emerald-50/90 border-b-2 border-emerald-400 space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2.5">
+                                <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center font-bold shadow-2xs">
+                                  <Smartphone className="w-4 h-4" />
+                                </div>
+                                <div>
+                                  <span className="text-[10px] font-mono text-emerald-800 font-bold uppercase tracking-wider block">
+                                    Convocatória Oficial da Administração Municipal • Notificação SMS
+                                  </span>
+                                  <h4 className="text-sm font-extrabold text-emerald-950">
+                                    Comparecência Presencial para Assinatura do Processo
+                                  </h4>
+                                </div>
+                              </div>
+                              <span className="text-xs bg-emerald-100 text-emerald-800 font-bold px-2.5 py-1 rounded-full border border-emerald-300">
+                                SMS Emitida
+                              </span>
+                            </div>
+
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 bg-white p-4 rounded-xl border border-emerald-200 text-xs text-emerald-950">
+                              <div>
+                                <span className="text-[10px] font-bold text-slate-400 uppercase block">Data Marcada:</span>
+                                <strong className="text-sm text-emerald-900">{foundProtocol.dadosConvocatoria.dataComparência} às {foundProtocol.dadosConvocatoria.horario || '09:30'}</strong>
+                              </div>
+                              <div>
+                                <span className="text-[10px] font-bold text-slate-400 uppercase block">Local de Atendimento:</span>
+                                <strong className="text-xs text-slate-800">{foundProtocol.dadosConvocatoria.localGabinete}</strong>
+                              </div>
+                              <div>
+                                <span className="text-[10px] font-bold text-slate-400 uppercase block">Contacto Notificado:</span>
+                                <span className="font-mono font-bold text-slate-800">{foundProtocol.cidadaoTelefone}</span>
+                              </div>
+                              <div className="md:col-span-3 pt-2 border-t border-slate-100">
+                                <span className="text-[10px] font-bold text-slate-400 uppercase block">Documentos Originais a Apresentar para Assinatura:</span>
+                                <strong className="text-xs text-slate-900">{foundProtocol.dadosConvocatoria.documentosNecessarios}</strong>
+                              </div>
+                            </div>
+
+                            {foundProtocol.dadosConvocatoria.observacoes && (
+                              <p className="text-xs text-emerald-900 italic bg-white/70 p-3 rounded-lg border border-emerald-200">
+                                "{foundProtocol.dadosConvocatoria.observacoes}"
+                              </p>
+                            )}
+                          </div>
+                        )}
 
                         {foundProtocol.respostaOficial && (
                           <div className="p-6 bg-emerald-50/60 border-b border-emerald-200">

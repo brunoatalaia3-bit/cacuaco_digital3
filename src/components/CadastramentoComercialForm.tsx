@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Store, CheckCircle2, Send, RotateCcw } from 'lucide-react';
+import { Store, CheckCircle2, Send, RotateCcw, Download, Smartphone, FileText, ArrowRight } from 'lucide-react';
 import { 
   createNewProtocol, 
   ProtocolItem, 
@@ -8,6 +8,10 @@ import {
 } from '../data/municipalStore';
 import { addDirecaoEntidade } from '../data/direcoesEntidadesData';
 import { apiCriarInstituicao } from '../services/apiConfig';
+import { 
+  descarregarPdfSeguro, 
+  converterProtocoloParaPdfOptions 
+} from '../utils/pdfDocumentGenerator';
 
 interface CadastramentoComercialFormProps {
   onCancel?: () => void;
@@ -61,32 +65,7 @@ export const CadastramentoComercialForm: React.FC<CadastramentoComercialFormProp
       return;
     }
 
-    const created = createNewProtocol({
-      cidadaoNome: cadResponsavel,
-      cidadaoEmail: cadEmail || undefined,
-      cidadaoTelefone: cadTelefone,
-      distrito: cadDistrito,
-      bairro: cadBairro || 'N/A',
-      tipoPedido: 'Pedido de Serviço',
-      categoria: 'Direção de Promoção do Desenvolvimento Económico Integrado',
-      prioridade: 'Média',
-      assunto: `Cadastramento Comercial: ${cadDenominacao}`,
-      mensagem: `FICHA DE CADASTRAMENTO DE ESTABELECIMENTO COMERCIAL:
-- Denominação Comercial: ${cadDenominacao}
-- NIF: ${cadNif}
-- Objecto Social: ${cadObjectoSocial}
-- Início de Actividade: ${cadInicioActividade}
-- Imóvel: ${cadTipoImovel || 'N/D'}
-- Imposto Predial: ${cadPagaIp || 'N/D'}
-- EPAL (Água): ${cadEpal || 'N/D'}
-- ENDE (Energia): ${cadEnde || 'N/D'}
-- Recolha de Lixo: ${cadRecolhaLixo || 'N/D'} ${cadEmpresaLixo ? `(${cadEmpresaLixo})` : ''}
-- Localização: ${cadDistrito}, Bairro ${cadBairro}, Rua/Ref: ${cadRua}
-- Responsável: ${cadResponsavel} (${cadTelefone} / ${cadEmail || 'Sem email'})`,
-      consentimentoDados: true
-    });
-
-    // Determinar categoria aproximada
+    // Determinar categoria do estabelecimento
     const objLower = (cadObjectoSocial + ' ' + cadTipoImovel + ' ' + cadDenominacao).toLowerCase();
     const cat = 
       objLower.includes('mercado') ? 'mercado' :
@@ -97,11 +76,73 @@ export const CadastramentoComercialForm: React.FC<CadastramentoComercialFormProp
       objLower.includes('igreja') ? 'igreja' :
       objLower.includes('empresa') ? 'empresa' : 'loja';
 
+    const catLabel = cat === 'mercado' ? 'Mercado Municipal' : cat === 'cantina' ? 'Cantina' : cat === 'armazem' ? 'Armazém' : cat === 'restaurante' ? 'Restaurante' : cat === 'igreja' ? 'Igreja' : 'Loja Comercial';
+
+    const dadosCriacaoEntidade = {
+      tipoEntidade: cat as any,
+      nomeEntidade: cadDenominacao,
+      sigla: cadDenominacao.slice(0, 8).toUpperCase(),
+      distrito: cadDistrito,
+      bairro: cadBairro || 'Vila Sede',
+      rua: cadRua,
+      responsavelNome: cadResponsavel,
+      responsavelCargo: 'Titular / Gerente Comercial',
+      telefone: cadTelefone,
+      email: cadEmail || undefined,
+      categoria: catLabel,
+      ramoAtividade: cadObjectoSocial || 'Comércio Retalhista',
+      nif: cadNif,
+      inicioActividade: cadInicioActividade || 'Imediato',
+      tipoImovel: cadTipoImovel || 'Imóvel Comercial',
+      pagaIp: cadPagaIp || 'Declarado',
+      epal: cadEpal || 'Sim',
+      ende: cadEnde || 'Sim',
+      recolhaLixo: cadRecolhaLixo || 'Sim',
+      empresaLixo: cadEmpresaLixo,
+      tipoGestao: 'privada' as const,
+      cursosOuServicos: [cadObjectoSocial || 'Comércio Retalhista', `Início de Actividade: ${cadInicioActividade || 'N/D'}`],
+      infraestruturas: [
+        `Imóvel: ${cadTipoImovel || 'Comercial'}`,
+        `Imposto Predial (IP): ${cadPagaIp || 'Declarado'}`,
+        `Água EPAL: ${cadEpal || 'Sim'}`,
+        `Energia ENDE: ${cadEnde || 'Sim'}`,
+        `Recolha de Resíduos: ${cadRecolhaLixo || 'Sim'}${cadEmpresaLixo ? ` (${cadEmpresaLixo})` : ''}`
+      ],
+      observacoesTecnicas: `Ficha cadastral de estabelecimento comercial sob NIF ${cadNif}. Actividade: ${cadObjectoSocial || 'Comércio'}. Requerente: ${cadResponsavel} (${cadTelefone} / ${cadEmail || 'Sem email'}).`
+    };
+
+    const created = createNewProtocol({
+      cidadaoNome: cadResponsavel,
+      cidadaoEmail: cadEmail || undefined,
+      cidadaoTelefone: cadTelefone,
+      bi: cadNif,
+      distrito: cadDistrito,
+      bairro: cadBairro || 'N/A',
+      tipoPedido: 'Pedido de Serviço',
+      categoria: 'Direção de Promoção do Desenvolvimento Económico Integrado',
+      prioridade: 'Alta',
+      assunto: `Cadastramento & Licenciamento Comercial: ${cadDenominacao}`,
+      mensagem: `FICHA DE CADASTRAMENTO DE ESTABELECIMENTO COMERCIAL:
+- Denominação Comercial: ${cadDenominacao}
+- NIF: ${cadNif}
+- Objecto Social: ${cadObjectoSocial}
+- Início de Actividade: ${cadInicioActividade || 'Não especificado'}
+- Imóvel: ${cadTipoImovel || 'N/D'}
+- Imposto Predial: ${cadPagaIp || 'N/D'}
+- EPAL (Água): ${cadEpal || 'N/D'}
+- ENDE (Energia): ${cadEnde || 'N/D'}
+- Recolha de Lixo: ${cadRecolhaLixo || 'N/D'} ${cadEmpresaLixo ? `(${cadEmpresaLixo})` : ''}
+- Localização: ${cadDistrito}, Bairro ${cadBairro || 'Vila Sede'}, Rua/Ref: ${cadRua || 'Principal'}
+- Responsável: ${cadResponsavel} (${cadTelefone} / ${cadEmail || 'Sem email'})`,
+      dadosCriacaoEntidade,
+      consentimentoDados: true
+    });
+
     addDirecaoEntidade('promocao', {
       dirId: 'promocao',
       nome: cadDenominacao,
       categoria: cat,
-      categoriaLabel: cat === 'mercado' ? 'Mercado Municipal' : cat === 'cantina' ? 'Cantina' : cat === 'armazem' ? 'Armazém' : cat === 'restaurante' ? 'Restaurante' : cat === 'igreja' ? 'Igreja' : 'Loja Comercial',
+      categoriaLabel: catLabel,
       tipoGestao: 'privada',
       distrito: cadDistrito,
       bairro: cadBairro || 'Vila Sede',
@@ -121,7 +162,7 @@ export const CadastramentoComercialForm: React.FC<CadastramentoComercialFormProp
       nifOuAlvara: cadNif
     });
 
-    // 1. Guardar no Firestore na coleção de cadastramentos_comerciais (tempo real multi-dispositivo)
+    // 1. Guardar no Firestore na coleção de cadastramentos_comerciais
     saveCadastramentoComercial({
       id: `cad-${Date.now()}`,
       protocolo: created.protocolo,
@@ -140,7 +181,7 @@ export const CadastramentoComercialForm: React.FC<CadastramentoComercialFormProp
       dataSubmissao: new Date().toLocaleDateString('pt-PT')
     });
 
-    // 2. Registar também no catálogo unificado de instituições Firestore
+    // 2. Registar no catálogo unificado
     apiCriarInstituicao({
       id: `inst-com-${Date.now()}`,
       nome: cadDenominacao,
@@ -160,11 +201,12 @@ export const CadastramentoComercialForm: React.FC<CadastramentoComercialFormProp
       approval_status: 'Pendente'
     }).catch(() => {});
 
-    // 3. Emitir comunicação por SMS institucional para o Painel da Direção de Promoção Económica e Gabinete do Administrador
+    // 3. Emitir comunicação por SMS institucional COM O PDF ANEXADO
     addComunicadoInstitucional({
+      protocolo: created.protocolo,
       fluxo: 'instituicao_para_direcao',
       canal: 'sms',
-      urgencia: 'Normal',
+      urgencia: 'Prioritária',
       remetenteNome: cadResponsavel,
       remetenteCargo: 'Titular / Gerente Comercial',
       remetenteTelefone: cadTelefone,
@@ -175,9 +217,15 @@ export const CadastramentoComercialForm: React.FC<CadastramentoComercialFormProp
       direcaoDestinoNome: 'Direção Municipal de Promoção Económica',
       tipoComunicado: 'SMS de Cadastramento Comercial',
       assunto: `Novo Cadastramento: ${cadDenominacao} (${cat.toUpperCase()})`,
-      mensagem: `Estabelecimento "${cadDenominacao}" (NIF: ${cadNif}) submeteu ficha cadastral para o distrito ${cadDistrito}, Bairro ${cadBairro}. Protocolo oficial gerado: ${created.protocolo}.`,
+      mensagem: `Estabelecimento "${cadDenominacao}" (NIF: ${cadNif}) submeteu ficha cadastral para o distrito ${cadDistrito}, Bairro ${cadBairro}. Protocolo oficial: ${created.protocolo}.`,
+      documentoPdf: created.documentoPdf,
+      cidadaoNome: cadResponsavel,
+      cidadaoTelefone: cadTelefone,
+      cidadaoBairro: cadBairro || 'Cacuaco',
+      protocoloOriginal: created.protocolo,
       smsEntregue: true,
-      smsOperadora: 'Unitel'
+      smsOperadora: 'Unitel',
+      smsNumeroDestino: cadTelefone
     });
 
     setGeneratedProtocol(created);
@@ -185,32 +233,95 @@ export const CadastramentoComercialForm: React.FC<CadastramentoComercialFormProp
   };
 
   if (submitted && generatedProtocol) {
+    const handleDownloadPdf = () => {
+      const pdfOpts = converterProtocoloParaPdfOptions(generatedProtocol);
+      const pdfNome = generatedProtocol.documentoPdf?.nome || `Ficha_Oficial_${generatedProtocol.protocolo}.pdf`;
+      const pdfDataUrl = generatedProtocol.documentoPdf?.dataUrl;
+      descarregarPdfSeguro(pdfNome, pdfDataUrl, pdfOpts);
+    };
+
     return (
-      <div className="bg-white border border-slate-200 rounded-2xl p-8 shadow-sm text-center space-y-4 max-w-2xl mx-auto my-4 animate-in fade-in duration-300">
-        <div className="w-16 h-16 bg-emerald-100 text-emerald-700 rounded-full flex items-center justify-center mx-auto">
+      <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-sm text-center space-y-5 max-w-2xl mx-auto my-4 animate-in fade-in duration-300">
+        <div className="w-16 h-16 bg-emerald-100 text-emerald-700 rounded-2xl flex items-center justify-center mx-auto shadow-xs">
           <CheckCircle2 className="w-10 h-10" />
         </div>
-        <h3 className="text-xl font-black text-slate-900">
-          Cadastramento Comercial Submetido com Sucesso!
-        </h3>
-        <p className="text-xs text-slate-600 leading-relaxed max-w-lg mx-auto">
-          A ficha de cadastramento do seu estabelecimento comercial foi registada na Direcção Municipal de Promoção do Desenvolvimento Económico Integrado.
-        </p>
-        <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 font-mono font-bold text-[#0F52BA] text-sm">
-          Nº de Protocolo: {generatedProtocol.protocolo}
+
+        <div className="space-y-1">
+          <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
+            Registo Efetuado • Ficha Oficial Emitida
+          </span>
+          <h3 className="text-xl sm:text-2xl font-black text-slate-900">
+            Cadastramento Comercial Submetido com Sucesso!
+          </h3>
+          <p className="text-xs text-slate-600 leading-relaxed max-w-lg mx-auto">
+            A ficha de cadastramento do estabelecimento <strong className="text-slate-900">{cadDenominacao}</strong> deu entrada formal na Direcção Municipal de Promoção do Desenvolvimento Económico Integrado.
+          </p>
         </div>
-        <p className="text-[11px] text-slate-500">
-          Guarde este código para acompanhar a vistoria técnica e a emissão da Ficha Oficial.
-        </p>
-        <div className="flex justify-center gap-3 pt-2">
+
+        {/* CÓDIGO DO PROTOCOLO */}
+        <div className="bg-slate-50 border-2 border-dashed border-[#0F52BA]/30 rounded-xl p-4 space-y-1">
+          <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
+            Número Oficial de Protocolo
+          </span>
+          <div className="font-mono font-black text-[#0F52BA] text-xl sm:text-2xl tracking-wide">
+            {generatedProtocol.protocolo}
+          </div>
+          <p className="text-[11px] text-slate-500">
+            Guarde este código para acompanhar o processo presencialmente ou na consulta de protocolos do portal.
+          </p>
+        </div>
+
+        {/* ALERTA DE NOTIFICAÇÃO SMS */}
+        <div className="bg-emerald-50/80 border border-emerald-200 rounded-xl p-3.5 text-left text-xs text-emerald-900 flex items-start gap-3">
+          <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0 mt-0.5 shadow-2xs">
+            <Smartphone className="w-4 h-4" />
+          </div>
+          <div className="space-y-1 flex-1">
+            <div className="flex items-center justify-between">
+              <strong className="font-extrabold text-emerald-950">Notificação por SMS Emitida</strong>
+              <span className="text-[10px] font-mono bg-white px-2 py-0.2 rounded text-emerald-700 font-bold border border-emerald-200">
+                Unitel • Entregue
+              </span>
+            </div>
+            <p className="text-[11px] leading-relaxed text-emerald-800">
+              Uma mensagem SMS de confirmação com os dados da ficha e o número de protocolo foi enviada para o seu contacto <strong className="font-mono text-emerald-950">{cadTelefone}</strong>.
+            </p>
+          </div>
+        </div>
+
+        {/* TRATAMENTO E ORIENTAÇÃO AO MUNÍCIPE */}
+        <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-left text-xs text-slate-700 space-y-2">
+          <strong className="font-extrabold text-slate-900 block flex items-center gap-1.5 text-xs">
+            <Store className="w-4 h-4 text-[#0F52BA]" />
+            Próximos Passos & Tratamento Administrativo:
+          </strong>
+          <p className="text-[11px] text-slate-600 leading-relaxed">
+            1. A Direção Municipal de Promoção Económica procederá à verificação da conformidade do NIF e da morada informada.<br/>
+            2. Após deferimento pelo Diretor Municipal, <strong className="text-slate-900">receberá uma nova SMS oficial com a data e horário agendados</strong> para comparecer na Administração Municipal com os documentos necessários para a assinatura do termo e levantamento da licença.
+          </p>
+        </div>
+
+        {/* BOTÕES DE AÇÃO: DOWNLOAD PDF E NOVO CADASTRAMENTO */}
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
           <button
+            type="button"
+            onClick={handleDownloadPdf}
+            className="w-full sm:w-auto px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-xl text-xs transition-all cursor-pointer shadow-md flex items-center justify-center gap-2"
+          >
+            <Download className="w-4 h-4" />
+            Descarregar Ficha Oficial (PDF)
+          </button>
+
+          <button
+            type="button"
             onClick={() => {
               setSubmitted(false);
               setGeneratedProtocol(null);
               handleResetCadastramento();
             }}
-            className="px-6 py-2.5 bg-[#0F52BA] text-white font-bold rounded-xl text-xs hover:bg-[#0b3d88] transition-all cursor-pointer shadow-xs"
+            className="w-full sm:w-auto px-6 py-3 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl text-xs transition-all cursor-pointer flex items-center justify-center gap-2"
           >
+            <RotateCcw className="w-4 h-4 text-slate-600" />
             Novo Cadastramento
           </button>
         </div>

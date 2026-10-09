@@ -327,7 +327,8 @@ export interface ComunicadoInstitucional {
   documentoPdf?: {
     nome: string;
     tamanho: string;
-    dataUrl: string;
+    dataUrl?: string;
+    dataUpload?: string;
   };
 
   status: 'Recebido' | 'Em Análise' | 'Despachado' | 'Arquivado' | 'Enviado por SMS';

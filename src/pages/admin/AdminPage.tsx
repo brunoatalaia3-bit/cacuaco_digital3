@@ -3286,6 +3286,7 @@ export const AdminPage: React.FC = () => {
                           userEmail={userSession.email}
                           userNome={userSession.nome}
                           userCargo={userSession.cargo}
+                          initialTab={gestorDirecaoTab === 'protocolos' ? 'protocolos' : 'interno'}
                         />
                       ) : (
                         (() => {
@@ -4281,6 +4282,7 @@ export const AdminPage: React.FC = () => {
                   userEmail={userSession.email}
                   userNome={userSession.nome}
                   userCargo={userSession.cargo}
+                  initialTab="protocolos"
                 />
               )}
             </div>

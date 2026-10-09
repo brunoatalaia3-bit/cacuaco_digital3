@@ -435,9 +435,13 @@ export async function apiEditarProtocolo(dados: {
   numero_protocolo?: string;
   protocolo?: string;
   estado?: string;
+  status?: string;
   resposta_admin?: string;
   respostaOficial?: string;
   respondidoPor?: string;
+  dadosConvocatoria?: any;
+  documentoPdf?: any;
+  historicoTramitacao?: any[];
 }): Promise<{ success: boolean; message?: string }> {
   try {
     const list = await fsListarProtocolos();
@@ -448,10 +452,13 @@ export async function apiEditarProtocolo(dados: {
     );
     if (found && found.id) {
       await fsAtualizarProtocolo(found.id, {
-        status: dados.estado || found.status,
+        status: dados.status || dados.estado || found.status,
         respostaOficial: dados.resposta_admin || dados.respostaOficial || found.respostaOficial,
         respondidoPor: dados.respondidoPor || found.respondidoPor,
-        dataResposta: new Date().toLocaleString('pt-PT')
+        dataResposta: new Date().toLocaleString('pt-PT'),
+        ...(dados.dadosConvocatoria ? { dadosConvocatoria: dados.dadosConvocatoria } : {}),
+        ...(dados.documentoPdf ? { documentoPdf: dados.documentoPdf } : {}),
+        ...(dados.historicoTramitacao ? { historicoTramitacao: dados.historicoTramitacao } : {})
       });
       return { success: true };
     }

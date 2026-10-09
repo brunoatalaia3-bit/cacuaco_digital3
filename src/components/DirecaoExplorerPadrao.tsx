@@ -17,6 +17,7 @@ import {
   getDefaultDirecaoPhotos
 } from '../data/direcoesEntidadesData';
 import { addProtocolo, CitizenProtocol } from '../data/municipalStore';
+import { descarregarPdfSeguro, converterProtocoloParaPdfOptions } from '../utils/pdfDocumentGenerator';
 import { comprimirArquivoParaDataUrl } from '../utils/imageOptimizer';
 import { apiData } from '../services/apiData';
 import { usePagination } from '../hooks/usePagination';
@@ -1014,31 +1015,33 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
                   </span>
                 </div>
 
-                {protocoloGerado.anexos && protocoloGerado.anexos.length > 0 && (
-                  <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-3 max-w-sm mx-auto flex items-center justify-between text-left">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <FileText className="w-4 h-4 text-[#1054A3] shrink-0" />
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-slate-900 truncate">
-                          {protocoloGerado.anexos[0].nomeOriginal}
-                        </p>
-                        <p className="text-[10px] text-slate-500 font-mono">
-                          {protocoloGerado.anexos[0].tamanhoFormatado}
-                        </p>
-                      </div>
+                <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 max-w-sm mx-auto flex items-center justify-between text-left">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <FileText className="w-4 h-4 text-emerald-700 shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-slate-900 truncate">
+                        {protocoloGerado.documentoPdf?.nome || `Ficha_Oficial_${protocoloGerado.protocolo}.pdf`}
+                      </p>
+                      <p className="text-[10px] text-emerald-700 font-mono">
+                        Ficha Oficial Emitida (PDF)
+                      </p>
                     </div>
-                    {protocoloGerado.anexos[0].urlPreview && (
-                      <a
-                        href={protocoloGerado.anexos[0].urlPreview}
-                        download={protocoloGerado.anexos[0].nomeOriginal}
-                        className="p-1 text-[#1054A3] hover:bg-blue-100 rounded-md transition-colors"
-                        title="Descarregar PDF"
-                      >
-                        <FileDown className="w-4 h-4" />
-                      </a>
-                    )}
                   </div>
-                )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const opts = converterProtocoloParaPdfOptions(protocoloGerado);
+                      const nome = protocoloGerado.dadosCriacaoEntidade?.documentoPdf?.nome || protocoloGerado.documentoPdf?.nome || `Ficha_Oficial_${protocoloGerado.protocolo}.pdf`;
+                      const dataUrl = protocoloGerado.dadosCriacaoEntidade?.documentoPdf?.dataUrl || protocoloGerado.documentoPdf?.dataUrl;
+                      descarregarPdfSeguro(nome, dataUrl, opts);
+                    }}
+                    className="p-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-md transition-colors cursor-pointer flex items-center gap-1 text-[11px] font-bold"
+                    title="Descarregar Ficha Oficial em PDF"
+                  >
+                    <FileDown className="w-4 h-4" />
+                    <span>Baixar</span>
+                  </button>
+                </div>
 
                 <div className="pt-2">
                   <button

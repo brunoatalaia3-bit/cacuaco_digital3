@@ -25,6 +25,7 @@ import {
   FileDown
 } from 'lucide-react';
 import { addProtocolo, CitizenProtocol, getStoredHealthFacilities, saveHealthFacilities, HealthFacility, sincronizarInstituicoesComFirestore, normalizeHealthFacility } from '../data/municipalStore';
+import { descarregarPdfSeguro, converterProtocoloParaPdfOptions } from '../utils/pdfDocumentGenerator';
 import { fsSubscreverInstituicoes } from '../services/firestoreService';
 import { FotoUploadField } from './common/FotoUploadField';
 import { getDefaultDirectorPhoto, getDefaultDirecaoPhotos } from '../data/direcoesEntidadesData';
@@ -1849,20 +1850,24 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
                     <span className="text-[#5C677D] block text-[10px] font-bold uppercase">Data de Entrada:</span>
                     <span>{protocoloGerado.dataSubmissao}</span>
                   </div>
-                  {protocoloGerado.dadosCriacaoEntidade?.documentoPdf && (
-                    <div className="sm:col-span-2 flex items-center justify-between border-t border-slate-200 pt-2 bg-emerald-50/80 -mx-4 px-4 py-1.5 rounded-b-lg">
+                  {(protocoloGerado.dadosCriacaoEntidade?.documentoPdf || protocoloGerado.documentoPdf) && (
+                    <div className="sm:col-span-2 flex flex-wrap items-center justify-between border-t border-slate-200 pt-2 bg-emerald-50/80 -mx-4 px-4 py-2 rounded-b-lg gap-2">
                       <span className="text-emerald-800 font-bold flex items-center gap-1.5 text-xs">
                         <Paperclip className="w-3.5 h-3.5 text-emerald-700" />
-                        Documento PDF Anexo:
+                        Ficha Oficial de Licenciamento Sanitário (PDF):
                       </span>
-                      <a
-                        href={protocoloGerado.dadosCriacaoEntidade.documentoPdf.dataUrl}
-                        download={protocoloGerado.dadosCriacaoEntidade.documentoPdf.nome}
-                        className="font-bold text-emerald-800 hover:text-emerald-950 underline flex items-center gap-1 text-xs"
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const opts = converterProtocoloParaPdfOptions(protocoloGerado);
+                          const doc = protocoloGerado.dadosCriacaoEntidade?.documentoPdf || protocoloGerado.documentoPdf;
+                          descarregarPdfSeguro(doc?.nome || `Ficha_Oficial_${protocoloGerado.protocolo}.pdf`, doc?.dataUrl, opts);
+                        }}
+                        className="font-bold text-white bg-emerald-700 hover:bg-emerald-800 px-3 py-1.5 rounded-lg flex items-center gap-1 text-xs cursor-pointer shadow-xs transition-colors"
                       >
                         <FileDown className="w-3.5 h-3.5" />
-                        {protocoloGerado.dadosCriacaoEntidade.documentoPdf.nome} ({protocoloGerado.dadosCriacaoEntidade.documentoPdf.tamanho})
-                      </a>
+                        Descarregar Ficha Oficial (PDF)
+                      </button>
                     </div>
                   )}
                 </div>

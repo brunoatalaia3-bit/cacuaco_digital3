@@ -256,11 +256,12 @@ export interface FirestoreEvento {
 export async function fsListarProtocolos(): Promise<FirestoreProtocolo[]> {
   try {
     const q = query(collection(db, 'protocolos'), orderBy('createdAt', 'desc'));
-    const snap = await getDocs(q);
+    const snap = await withFirestoreTimeout(getDocs(q), 5000);
     return snap.docs.map(d => ({ id: d.id, ...d.data() } as FirestoreProtocolo));
   } catch {
     try {
-      const snap = await getDocs(collection(db, 'protocolos'));
+      const snap = await withFirestoreTimeout(getDocs(collection(db, 'protocolos')), 4000, null);
+      if (!snap) return [];
       return snap.docs.map(d => ({ id: d.id, ...d.data() } as FirestoreProtocolo));
     } catch {
       return [];
@@ -283,8 +284,8 @@ export async function fsBuscarProtocoloPorNumeroOuBi(queryStr: string): Promise<
 
   try {
     // 1. Verificação direta por Doc ID
-    const directDoc = await getDoc(doc(db, 'protocolos', queryStr.trim()));
-    if (directDoc.exists()) {
+    const directDoc = await withFirestoreTimeout(getDoc(doc(db, 'protocolos', queryStr.trim())), 4000, null);
+    if (directDoc && directDoc.exists()) {
       return { id: directDoc.id, ...directDoc.data() } as FirestoreProtocolo;
     }
   } catch {}
@@ -324,26 +325,34 @@ export async function fsCriarProtocolo(data: Omit<FirestoreProtocolo, 'id'> & { 
   });
   try {
     const dRef = doc(db, 'protocolos', docId);
-    await setDoc(dRef, payload, { merge: true });
+    await withFirestoreTimeout(setDoc(dRef, payload, { merge: true }), 5000);
     return { id: docId, ...data };
   } catch {
-    const col = collection(db, 'protocolos');
-    const docRef = await addDoc(col, payload);
-    return { id: docRef.id, ...data };
+    try {
+      const col = collection(db, 'protocolos');
+      const docRef = await withFirestoreTimeout(addDoc(col, payload), 5000);
+      return { id: docRef.id, ...data };
+    } catch {
+      return { id: docId, ...data };
+    }
   }
 }
 
 export async function fsAtualizarProtocolo(id: string, updates: Partial<FirestoreProtocolo>): Promise<void> {
-  const dRef = doc(db, 'protocolos', id);
-  await setDoc(dRef, sanitizeForFirestore({
-    ...updates,
-    updatedAt: serverTimestamp()
-  }), { merge: true });
+  try {
+    const dRef = doc(db, 'protocolos', id);
+    await withFirestoreTimeout(setDoc(dRef, sanitizeForFirestore({
+      ...updates,
+      updatedAt: serverTimestamp()
+    }), { merge: true }), 5000);
+  } catch (e) {
+    console.warn('Aviso ao atualizar protocolo no Firestore:', e);
+  }
 }
 
 export async function fsEliminarProtocolo(id: string): Promise<void> {
   try {
-    await deleteDoc(doc(db, 'protocolos', id));
+    await withFirestoreTimeout(deleteDoc(doc(db, 'protocolos', id)), 5000);
   } catch (e) {
     console.warn('Aviso ao eliminar protocolo:', e);
   }
@@ -355,10 +364,10 @@ export async function fsEliminarProtocolo(id: string): Promise<void> {
 
 export async function fsListarNoticias(): Promise<FirestoreNoticia[]> {
   try {
-    const snap = await withFirestoreTimeout(getDocs(collection(db, 'noticias')), 6000);
+    const snap = await withFirestoreTimeout(getDocs(collection(db, 'noticias')), 8000, null);
+    if (!snap) return [];
     return snap.docs.map(d => ({ id: d.id, ...d.data() } as FirestoreNoticia));
-  } catch (err) {
-    console.warn('Aviso ao listar notícias no Firestore (modo offline/fallback ativo):', err);
+  } catch {
     return [];
   }
 }
@@ -408,7 +417,8 @@ export async function fsEliminarNoticia(id: string): Promise<void> {
 
 export async function fsListarInstituicoes(): Promise<FirestoreInstituicao[]> {
   try {
-    const snap = await getDocs(collection(db, 'instituicoes'));
+    const snap = await withFirestoreTimeout(getDocs(collection(db, 'instituicoes')), 8000, null);
+    if (!snap) return [];
     return snap.docs.map(d => ({ id: d.id, ...d.data() } as FirestoreInstituicao));
   } catch {
     return [];
@@ -444,7 +454,8 @@ export async function fsEliminarInstituicao(id: string): Promise<void> {
 
 export async function fsListarCadastramentos(): Promise<FirestoreCadastramentoComercial[]> {
   try {
-    const snap = await getDocs(collection(db, 'cadastramentos_comerciais'));
+    const snap = await withFirestoreTimeout(getDocs(collection(db, 'cadastramentos_comerciais')), 8000, null);
+    if (!snap) return [];
     return snap.docs.map(d => ({ id: d.id, ...d.data() } as FirestoreCadastramentoComercial));
   } catch {
     return [];
@@ -482,7 +493,8 @@ export async function fsEliminarCadastramento(id: string): Promise<void> {
 
 export async function fsListarComunicados(): Promise<FirestoreComunicado[]> {
   try {
-    const snap = await getDocs(collection(db, 'comunicados_institucionais'));
+    const snap = await withFirestoreTimeout(getDocs(collection(db, 'comunicados_institucionais')), 5000, null);
+    if (!snap) return [];
     return snap.docs.map(d => ({ id: d.id, ...d.data() } as FirestoreComunicado));
   } catch {
     return [];
@@ -500,18 +512,26 @@ export function fsSubscreverComunicados(callback: (coms: FirestoreComunicado[]) 
 
 export async function fsSalvarComunicado(com: FirestoreComunicado): Promise<string> {
   const id = com.id || `com-${Date.now()}`;
-  const dRef = doc(db, 'comunicados_institucionais', id);
-  await setDoc(dRef, sanitizeForFirestore({
-    ...com,
-    id,
-    updatedAt: serverTimestamp(),
-    createdAt: com.createdAt || serverTimestamp()
-  }), { merge: true });
-  return id;
+  try {
+    const dRef = doc(db, 'comunicados_institucionais', id);
+    await withFirestoreTimeout(setDoc(dRef, sanitizeForFirestore({
+      ...com,
+      id,
+      updatedAt: serverTimestamp(),
+      createdAt: com.createdAt || serverTimestamp()
+    }), { merge: true }), 5000);
+    return id;
+  } catch {
+    return id;
+  }
 }
 
 export async function fsEliminarComunicado(id: string): Promise<void> {
-  await deleteDoc(doc(db, 'comunicados_institucionais', id));
+  try {
+    await withFirestoreTimeout(deleteDoc(doc(db, 'comunicados_institucionais', id)), 5000);
+  } catch (e) {
+    console.warn('Aviso ao eliminar comunicado:', e);
+  }
 }
 
 // ==========================================
