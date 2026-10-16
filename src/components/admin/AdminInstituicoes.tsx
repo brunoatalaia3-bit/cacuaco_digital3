@@ -3,7 +3,7 @@ import {
   Building2, GraduationCap, Cross, Store, Utensils, Warehouse, Plus, Edit3, Trash2, 
   CheckCircle2, Clock, AlertTriangle, Eye, Search, Filter, ShieldCheck, FileText, 
   Phone, Mail, MapPin, Users, Check, X, Send, Award, Church, Fish, Zap, Image as ImageIcon, Upload,
-  Paperclip, FileDown
+  Paperclip, FileDown, Power, PowerOff
 } from 'lucide-react';
 import { InstituicaoMunicipal, CategoriaInstituicao, ApprovalStatus, DocumentoPdfAnexo } from '../../types';
 import { getStoredInstituicoes, saveInstituicoesList, getDefaultCategoryPhotos } from '../../data/municipalStore';
@@ -59,11 +59,76 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
   userInstituicoesIds,
   userInstituicaoDesignada
 }) => {
-  const isCoordinator = userRole === 'coordenador_instituicao' || userRole === 'gestor_instituicao' || userRole === 'operador_institucional' || userRole === 'operador';
-  // Administrador Geral e Administrador-Adjunto têm visão global e somente leitura de Direcções e Instituições
+  const isCoordinator = userRole === 'coordenador_instituicao' || userRole === 'gestor_instituicao' || userRole === 'operador_institucional' || userRole === 'operador' || userRole === 'ponto_focal_instituicao' || userRole === 'director';
+  // Administrador Geral e Administrador-Adjunto têm visão global e somente leitura de Direcções e Instituições (Os admin, só mexem com os users)
   const isEffectiveReadOnly = (userRole === 'admin_geral' || userRole === 'admin_auxiliar' || userRole === 'visualizador') && !isCoordinator;
   const canRegisterInstituicao = !isEffectiveReadOnly && (userRole === 'gestor_direcao' || userRole === 'gestor_institucional');
   const isGestorDirecao = !isEffectiveReadOnly && (userRole === 'gestor_direcao' || userRole === 'gestor_institucional');
+
+  // Regra Estrita de Autorização Municipal:
+  // - Coordenador de Instituição (Coordenador, Gestor de Instituição e Operador - Tudo em Um):
+  //   Responsável por uma ÚNICA instituição atribuída e não mais. Altera todos os dados (fotos, infra, contactos, etc.).
+  //   NÃO pode desativar ou eliminar instituições!
+  // - Gestor de Direção:
+  //   Tem poder de tutela sobre TODA a Direção. É o ÚNICO que pode desativar ou reativar todas as instituições da Direção!
+  const canModifyThisInst = (inst: InstituicaoMunicipal): boolean => {
+    if (isEffectiveReadOnly) return false;
+    if (userRole === 'admin_geral' || userRole === 'admin_auxiliar' || userRole === 'visualizador') return false;
+
+    if (isCoordinator) {
+      if (userInstituicoesIds && userInstituicoesIds.length > 0) {
+        return userInstituicoesIds.some(assignedId => {
+          const aClean = assignedId.toLowerCase().trim();
+          const itemId = (inst.id || '').toLowerCase().trim();
+          const itemNome = (inst.nome || '').toLowerCase().trim();
+          return itemId === aClean || itemNome === aClean || itemNome.includes(aClean) || aClean.includes(itemId);
+        });
+      }
+      if (userInstituicaoDesignada) {
+        const aClean = userInstituicaoDesignada.toLowerCase().trim();
+        const itemId = (inst.id || '').toLowerCase().trim();
+        const itemNome = (inst.nome || '').toLowerCase().trim();
+        return itemId === aClean || itemNome === aClean || itemNome.includes(aClean) || aClean.includes(itemId);
+      }
+      return false;
+    }
+
+    if (isGestorDirecao && userDirecaoId) {
+      const dir = userDirecaoId.toLowerCase().trim();
+      const instDir = (inst.direcao_id || '').toLowerCase().trim();
+      const instCat = (inst.categoria || '').toLowerCase().trim();
+      const instArea = (inst.area_setorial || '').toLowerCase().trim();
+
+      if (instDir) {
+        return instDir === dir || (dir === 'educacao' && (instDir === 'dme' || instDir === 'dmed')) || (dir === 'saude' && instDir === 'dms');
+      }
+      if ((dir === 'educacao' || dir === 'dme' || dir === 'dmed') && (instCat === 'escola' || instArea.includes('educa'))) return true;
+      if ((dir === 'saude' || dir === 'dms') && (instCat === 'hospital' || instCat === 'centro_saude' || instCat === 'posto_saude' || instArea.includes('saúd') || instArea.includes('saud'))) return true;
+      if ((dir === 'transportes' || dir === 'dmttm') && (instCat === 'transporte' || instArea.includes('transp') || instArea.includes('serviço'))) return true;
+      if ((dir === 'promocao' || dir === 'dmpdei') && (instCat === 'mercado' || instCat === 'cantina' || instCat === 'armazem' || instCat === 'loja' || instArea.includes('comérc') || instArea.includes('comerc'))) return true;
+      if ((dir === 'fiscalizacao' || dir === 'dmf') && (instCat === 'fiscalizacao' || instArea.includes('proteç') || instArea.includes('protec'))) return true;
+      if ((dir === 'agricultura' || dir === 'dmapp') && (instCat === 'cooperativa' || instCat === 'pesca' || instArea.includes('agri') || instArea.includes('pesca'))) return true;
+      if ((dir === 'social' || dir === 'dmasctjd') && (instCat === 'social' || instCat === 'cultura' || instArea.includes('comunid') || instArea.includes('cultur'))) return true;
+      if ((dir === 'obras' || dir === 'dmiuh') && (instCat === 'infraestruturas' || instArea.includes('infra'))) return true;
+      if ((dir === 'energia' || dir === 'dmea') && (instCat === 'ende' || instCat === 'energia' || instArea.includes('energia') || instArea.includes('água') || instArea.includes('agua'))) return true;
+      return false;
+    }
+
+    return false;
+  };
+
+  // Competência Exclusiva: "o unico que pode desativar todas as instituicao é gestor da tal direccao, que tem poder sobre tal direccao!!!"
+  const canDeactivateInst = (inst: InstituicaoMunicipal): boolean => {
+    if (isEffectiveReadOnly) return false;
+    if (isCoordinator) return false; // Coordenador NÃO pode desativar instituições
+    return isGestorDirecao && canModifyThisInst(inst);
+  };
+
+  const canDeleteInst = (inst: InstituicaoMunicipal): boolean => {
+    if (isEffectiveReadOnly) return false;
+    if (isCoordinator) return false; // Coordenador NÃO pode eliminar instituições
+    return isGestorDirecao && canModifyThisInst(inst);
+  };
 
   const [instituicoes, setInstituicoes] = useState<InstituicaoMunicipal[]>([]);
   const [categoriaAtiva, setCategoriaAtiva] = useState<string>('todas');
@@ -72,6 +137,7 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
 
   // Modal / Form state
   const [showModalForm, setShowModalForm] = useState<boolean>(false);
+  const [isModalViewOnly, setIsModalViewOnly] = useState<boolean>(false);
   const [showModalComunicado, setShowModalComunicado] = useState<boolean>(false);
   const [editingInst, setEditingInst] = useState<InstituicaoMunicipal | null>(null);
 
@@ -201,11 +267,13 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
     setFoto3Input('');
     setPdfAnexo(null);
     setPdfErro(null);
+    setIsModalViewOnly(false);
     setShowModalForm(true);
   };
 
   const handleOpenEdit = (inst: InstituicaoMunicipal) => {
     setEditingInst(inst);
+    setIsModalViewOnly(!canModifyThisInst(inst));
     setNome(inst.nome);
     setSigla(inst.sigla || '');
     setCategoria(inst.categoria);
@@ -259,16 +327,34 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
     }
 
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
+      const dataUrl = reader.result as string;
       const tamanho = file.size > 1024 * 1024
         ? `${(file.size / (1024 * 1024)).toFixed(2)} MB`
         : `${(file.size / 1024).toFixed(1)} KB`;
-
+      const docId = `inst-doc-${Date.now()}`;
       setPdfAnexo({
+        id: docId,
         nome: file.name,
         tamanho,
-        dataUrl: reader.result as string
+        dataUrl
       });
+
+      try {
+        const { salvarAnexoNoStorage } = await import('../../utils/attachmentStorage');
+        await salvarAnexoNoStorage({
+          id: docId,
+          nome: file.name,
+          tamanho,
+          tamanhoBytes: file.size,
+          tipoMime: 'application/pdf',
+          dataUrl,
+          dataUpload: new Date().toLocaleDateString('pt-PT'),
+          origem: 'admin_instituicoes'
+        });
+      } catch (e) {
+        console.warn('Aviso ao persistir anexo em instituicoes:', e);
+      }
     };
     reader.readAsDataURL(file);
   };
@@ -342,12 +428,8 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
     const directorNomeFinal = directorNome.trim() || 'Director da Instituição';
     const directorCargoFinal = directorCargo.trim() || 'Director Geral';
 
-    /*
-     * REGRA DE WORKFLOW DE APROVAÇÃO E PERMISSÕES:
-     * Operador Institucional & Gestor de Instituição -> Salva como "Pendente" de aprovação.
-     * Gestor Institucional & Administradores -> Podem publicar diretamente ("Publicado").
-     */
-    const isApprovalRequired = ['operador_institucional', 'gestor_instituicao'].includes(userRole);
+    // Coordenador de Instituição tem plena competência para manter atualizada a ficha, fotos e dados da instituição que lhe foi atribuída
+    const isApprovalRequired = ['operador_institucional', 'operador'].includes(userRole);
     const initialApprovalStatus: ApprovalStatus = isApprovalRequired ? 'Pendente' : 'Publicado';
 
     const novaInst: InstituicaoMunicipal = {
@@ -396,8 +478,8 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
       },
       imagens: fotosFinais,
       documento_pdf: pdfAnexo || undefined,
-      status_operacional: 'Ativa',
-      approval_status: editingInst ? (editingInst.approval_status === 'Publicado' ? 'Publicado' : (isApprovalRequired ? 'Pendente' : editingInst.approval_status)) : initialApprovalStatus,
+      status_operacional: editingInst ? editingInst.status_operacional : 'Ativa',
+      approval_status: editingInst ? (editingInst.approval_status === 'Publicado' ? 'Publicado' : (isApprovalRequired ? 'Pendente' : 'Publicado')) : initialApprovalStatus,
       submetido_por: userEmail,
       aprovado_por: isApprovalRequired ? undefined : 'Administrador/Gestor Setorial',
       data_ultima_modificacao: new Date().toISOString().split('T')[0]
@@ -470,6 +552,10 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
   };
 
   const handleDelete = (id: string, nomeInst: string) => {
+    if (isCoordinator) {
+      alert('AÇÃO BLOQUEADA: O Coordenador de Instituição não possui permissão para eliminar instituições. Apenas o Gestor de Direção tem esta competência.');
+      return;
+    }
     if (confirm(`Tem a certeza que deseja remover/eliminar definitivamente a instituição "${nomeInst}"?`)) {
       const updated = instituicoes.filter(i => i.id !== id);
       setInstituicoes(updated);
@@ -481,6 +567,10 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
   };
 
   const handleToggleStatus = (inst: InstituicaoMunicipal) => {
+    if (isCoordinator) {
+      alert('AÇÃO BLOQUEADA: O Coordenador de Instituição não tem poder para desativar ou ativar instituições. O único que pode desativar ou reativar as instituições da Direção é o respetivo Gestor de Direção.');
+      return;
+    }
     const novoStatus = inst.status_operacional === 'Inativa' ? 'Ativa' : 'Inativa';
     const updated = instituicoes.map(i => i.id === inst.id ? { ...i, status_operacional: novoStatus as any } : i);
     setInstituicoes(updated);
@@ -491,6 +581,45 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
         .then(() => onShowFeedback(`Estado da instituição "${inst.nome}" alterado para ${novoStatus}.`))
         .catch(e => console.warn('Erro ao atualizar status via apiData:', e));
     }
+  };
+
+  // Poder exclusivo do Gestor de Direção: Desativar ou Ativar TODAS as instituições da Direção
+  const handleToggleAllDirecaoStatus = (novoStatus: 'Ativa' | 'Inativa') => {
+    if (!isGestorDirecao) {
+      alert('AÇÃO BLOQUEADA: Apenas o Gestor de Direção possui poder para desativar ou reativar todas as instituições da sua tutela.');
+      return;
+    }
+    const acaoTexto = novoStatus === 'Inativa' ? 'DESATIVAR TODAS' : 'ATIVAR TODAS';
+    const confirmMsg = novoStatus === 'Inativa'
+      ? `PODER DE TUTELA DA DIREÇÃO MUNICIPAL:\n\nDeseja realmente DESATIVAR todas as instituições subordinadas à sua Direção Municipal no portal?\n\nElas ficarão com status Inativo e não estarão visíveis como ativas no portal para os munícipes.`
+      : `PODER DE TUTELA DA DIREÇÃO MUNICIPAL:\n\nDeseja ATIVAR todas as instituições subordinadas à sua Direção Municipal no portal?`;
+
+    if (!confirm(confirmMsg)) return;
+
+    const idsAfetados: string[] = [];
+    const updated = instituicoes.map(item => {
+      if (canModifyThisInst(item)) {
+        idsAfetados.push(item.id);
+        return {
+          ...item,
+          status_operacional: novoStatus as any,
+          data_ultima_modificacao: new Date().toISOString().split('T')[0]
+        };
+      }
+      return item;
+    });
+
+    setInstituicoes(updated);
+    saveInstituicoesList(updated);
+
+    idsAfetados.forEach(id => {
+      const target = updated.find(i => i.id === id);
+      if (target) {
+        apiData.saveInstituicao(target).catch(() => {});
+      }
+    });
+
+    onShowFeedback(`Operação concluída! ${idsAfetados.length} instituições da sua Direção foram ${novoStatus === 'Inativa' ? 'DESATIVADAS' : 'ATIVADAS'} com sucesso.`);
   };
 
   // Filtros
@@ -648,10 +777,32 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
           )}
 
           {isGestorDirecao && (
-            <span className="text-[11px] font-bold text-amber-300 bg-white/10 border border-white/20 px-3 py-2 rounded-xl flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-amber-400" />
-              <span>Supervisão de Direção (Supervisão & Cadastro)</span>
-            </span>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <button
+                type="button"
+                onClick={() => handleToggleAllDirecaoStatus('Inativa')}
+                className="px-3 py-2 bg-rose-600/90 hover:bg-rose-700 text-white font-bold rounded-xl text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-sm cursor-pointer transition-all border border-rose-400/30"
+                title="Desativar todas as instituições da Direção (Poder exclusivo do Gestor de Direção)"
+              >
+                <PowerOff className="w-3.5 h-3.5 text-rose-200" />
+                <span>Desativar Todas</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleToggleAllDirecaoStatus('Ativa')}
+                className="px-3 py-2 bg-emerald-600/90 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-sm cursor-pointer transition-all border border-emerald-400/30"
+                title="Ativar todas as instituições da Direção (Poder exclusivo do Gestor de Direção)"
+              >
+                <Power className="w-3.5 h-3.5 text-emerald-200" />
+                <span>Ativar Todas</span>
+              </button>
+
+              <span className="text-[11px] font-bold text-amber-300 bg-white/10 border border-white/20 px-3 py-2 rounded-xl flex items-center gap-1.5">
+                <ShieldCheck className="w-4 h-4 text-amber-400" />
+                <span>Poder de Tutela (Gestor de Direção)</span>
+              </span>
+            </div>
           )}
 
           {!canRegisterInstituicao && (
@@ -745,7 +896,11 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
               <div className="flex items-center gap-2">
                 <Building2 className="w-5 h-5 text-[#1054A3]" />
                 <h3 className="text-xs sm:text-sm font-black text-[#1054A3] uppercase tracking-wide">
-                  {editingInst ? `Editar Registo: ${editingInst.nome}` : 'Cadastrar Nova Instituição Municipal'}
+                  {(isModalViewOnly || isEffectiveReadOnly)
+                    ? `Consultar Ficha: ${editingInst?.nome || 'Instituição'}`
+                    : editingInst 
+                      ? `Editar / Retificar Registo: ${editingInst.nome}` 
+                      : 'Cadastrar Nova Instituição Municipal'}
                 </h3>
               </div>
               <button 
@@ -1361,9 +1516,9 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
                   onClick={() => setShowModalForm(false)}
                   className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold rounded-xl cursor-pointer"
                 >
-                  {isEffectiveReadOnly ? 'Fechar' : 'Cancelar'}
+                  {(isEffectiveReadOnly || isModalViewOnly) ? 'Fechar' : 'Cancelar'}
                 </button>
-                {!isEffectiveReadOnly && (
+                {!isEffectiveReadOnly && !isModalViewOnly && (
                   <button 
                     type="submit" 
                     className="px-5 py-2 bg-[#1054A3] hover:bg-blue-700 text-white font-bold text-xs rounded-xl cursor-pointer shadow-xs"
@@ -1507,41 +1662,41 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
                     </button>
                   )}
 
-                  {!isEffectiveReadOnly && (
-                    <button
-                      onClick={() => handleOpenEdit(inst)}
-                      className="p-1.5 bg-blue-50 hover:bg-blue-100 text-[#1054A3] rounded-lg transition-colors cursor-pointer"
-                      title="Editar Registo da Instituição"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-
-                  {!isEffectiveReadOnly && (userRole === 'gestor_direcao' || userRole === 'gestor_institucional' || userRole === 'admin_geral' || userRole === 'gestor_instituicao') && (
+                  {canModifyThisInst(inst) ? (
                     <>
                       <button
-                        onClick={() => handleToggleStatus(inst)}
-                        className={`px-2 py-1 text-[10px] font-bold rounded-lg cursor-pointer transition-colors ${
-                          inst.status_operacional === 'Inativa' 
-                            ? 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800' 
-                            : 'bg-amber-100 hover:bg-amber-200 text-amber-900'
-                        }`}
-                        title={inst.status_operacional === 'Inativa' ? 'Reativar no Portal' : 'Desativar (Ocultar do Público)'}
+                        onClick={() => handleOpenEdit(inst)}
+                        className="p-1.5 bg-blue-50 hover:bg-blue-100 text-[#1054A3] rounded-lg transition-colors cursor-pointer"
+                        title="Editar / Retificar Registo da Instituição (Fotos, Informações e Contactos)"
                       >
-                        {inst.status_operacional === 'Inativa' ? 'Ativar' : 'Desativar'}
+                        <Edit3 className="w-3.5 h-3.5" />
                       </button>
 
-                      <button
-                        onClick={() => handleDelete(inst.id, inst.nome)}
-                        className="p-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg transition-colors cursor-pointer"
-                        title="Eliminar Instituição Definitivamente"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      {canDeactivateInst(inst) && (
+                        <button
+                          onClick={() => handleToggleStatus(inst)}
+                          className={`px-2 py-1 text-[10px] font-bold rounded-lg cursor-pointer transition-colors ${
+                            inst.status_operacional === 'Inativa' 
+                              ? 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800' 
+                              : 'bg-amber-100 hover:bg-amber-200 text-amber-900'
+                          }`}
+                          title={inst.status_operacional === 'Inativa' ? 'Reativar no Portal (Exclusivo do Gestor de Direção)' : 'Desativar no Portal (Exclusivo do Gestor de Direção)'}
+                        >
+                          {inst.status_operacional === 'Inativa' ? 'Ativar' : 'Desativar'}
+                        </button>
+                      )}
+
+                      {canDeleteInst(inst) && (
+                        <button
+                          onClick={() => handleDelete(inst.id, inst.nome)}
+                          className="p-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg transition-colors cursor-pointer"
+                          title="Eliminar Instituição Definitivamente (Exclusivo do Gestor de Direção)"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </>
-                  )}
-
-                  {isEffectiveReadOnly && (
+                  ) : (
                     <button
                       onClick={() => handleOpenEdit(inst)}
                       className="px-2 py-1 bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-800 rounded-lg text-[10px] font-bold cursor-pointer inline-flex items-center gap-1 transition-colors"

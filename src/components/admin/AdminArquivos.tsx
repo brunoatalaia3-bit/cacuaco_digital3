@@ -112,21 +112,39 @@ export const AdminArquivos: React.FC<AdminArquivosProps> = ({ onShowFeedback, cu
         onShowFeedback('Erro ao processar ficheiro de imagem.');
       });
     } else {
-      // Documentos / PDFs: usa URL de objeto seguro ou caminho local
-      const objectUrl = URL.createObjectURL(file);
-      const novo: ArquivoMock = {
-        id: Date.now(),
-        nome: file.name,
-        categoria: cat,
-        tamanho: sizeFormatted,
-        data: new Date().toLocaleDateString('pt-PT'),
-        autor: currentUser?.nome || 'Utilizador do Sistema',
-        formato: ext,
-        url: objectUrl,
-        isLocalUpload: true
+      // Documentos / PDFs: leitura persistente via DataURL e attachmentStorage
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const dataUrl = reader.result as string;
+        try {
+          const { salvarAnexoNoStorage } = await import('../../utils/attachmentStorage');
+          await salvarAnexoNoStorage({
+            id: `arquivo-${Date.now()}`,
+            nome: file.name,
+            tamanho: sizeFormatted,
+            tamanhoBytes: file.size,
+            tipoMime: file.type || 'application/pdf',
+            dataUrl,
+            dataUpload: new Date().toLocaleDateString('pt-PT'),
+            origem: 'gestor_arquivos'
+          });
+        } catch {}
+
+        const novo: ArquivoMock = {
+          id: Date.now(),
+          nome: file.name,
+          categoria: cat,
+          tamanho: sizeFormatted,
+          data: new Date().toLocaleDateString('pt-PT'),
+          autor: currentUser?.nome || 'Utilizador do Sistema',
+          formato: ext,
+          url: dataUrl,
+          isLocalUpload: true
+        };
+        setArquivos(prev => [novo, ...prev]);
+        onShowFeedback(`Ficheiro "${file.name}" registado com sucesso!`);
       };
-      setArquivos([novo, ...arquivos]);
-      onShowFeedback(`Ficheiro "${file.name}" registado com sucesso!`);
+      reader.readAsDataURL(file);
     }
 
     // Limpar input

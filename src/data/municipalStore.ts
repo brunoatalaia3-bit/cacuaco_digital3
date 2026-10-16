@@ -2493,6 +2493,7 @@ export interface CitizenProtocol {
     dataEnvioSms?: string;
   };
   documentoPdf?: {
+    id?: string;
     nome: string;
     tamanho: string;
     dataUrl?: string;
@@ -2809,9 +2810,149 @@ export const getStoredProtocols = (): CitizenProtocol[] => {
   return INITIAL_PROTOCOLS;
 };
 
+export function mapearDestinoInstitucional(input?: string): { id: string; nome: string; tipo: 'admin_geral' | 'direcao' | 'escola' } {
+  if (!input) return { id: 'admin_geral', nome: 'Administração Municipal (Gabinete do Administrador Geral)', tipo: 'admin_geral' };
+  const s = input.toLowerCase().trim();
+
+  // 1. Instituições Específicas Prioritárias (Escolas, Hospitais, Centros de Saúde)
+  if (s === 'escola_mutu' || s.includes('mutu-ya-kevela') || s.includes('mutu ya kevela')) {
+    return { id: 'escola_mutu', nome: 'Magistério Mutu-ya-Kevela Cacuaco', tipo: 'escola' };
+  }
+  if (s === 'escola_4001' || s.includes('4001')) {
+    return { id: 'escola_4001', nome: 'Complexo Escolar nº 4001 - Vila Sede', tipo: 'escola' };
+  }
+  if (s === 'escola_4002' || s.includes('4002')) {
+    return { id: 'escola_4002', nome: 'Escola Primária nº 4002', tipo: 'escola' };
+  }
+  if (s === 'escola_4020' || s.includes('4020')) {
+    return { id: 'escola_4020', nome: 'Escola Primária nº 4020 - Kicolo', tipo: 'escola' };
+  }
+  if (s === 'escola_4055' || s.includes('4055')) {
+    return { id: 'escola_4055', nome: 'Liceu nº 4055 - Sequele', tipo: 'escola' };
+  }
+  if (s === 'hospital_cacuaco' || s.includes('hospital municipal de cacuaco')) {
+    return { id: 'hospital_cacuaco', nome: 'Hospital Municipal de Cacuaco', tipo: 'escola' };
+  }
+  if (s === 'centro_kicolo' || s.includes('materno-infantil do kicolo') || s.includes('centro kicolo')) {
+    return { id: 'centro_kicolo', nome: 'Centro Materno-Infantil do Kicolo', tipo: 'escola' };
+  }
+  if (s === 'todas_escolas') {
+    return { id: 'todas_escolas', nome: 'Rede Escolar de Cacuaco (Todas as Escolas)', tipo: 'escola' };
+  }
+  if (s === 'gestor_conteudo' || s.includes('conteúdo') || s.includes('portal') || s.includes('redação')) {
+    return { id: 'conteudo', nome: 'Gestor de Conteúdo (Redação do Portal)', tipo: 'direcao' };
+  }
+  if (s === 'admin_geral' || s.includes('gabinete do administrador') || s.includes('administração municipal')) {
+    return { id: 'admin_geral', nome: 'Administração Municipal de Cacuaco', tipo: 'admin_geral' };
+  }
+
+  // 2. Direções Municipais
+  if (s.includes('educa') || s.includes('ensino') || s.includes('escola') || s.includes('dme') || s.includes('dmed') || s.includes('aluno') || s.includes('bolsa')) {
+    return { id: 'educacao', nome: 'Direção Municipal da Educação', tipo: 'direcao' };
+  }
+  if (s.includes('saúd') || s.includes('saud') || s.includes('hospital') || s.includes('médic') || s.includes('medic') || s.includes('posto de saúde') || s.includes('centro de saúde') || s.includes('dms')) {
+    return { id: 'saude', nome: 'Direção Municipal da Saúde', tipo: 'direcao' };
+  }
+  if (s.includes('transport') || s.includes('tráfego') || s.includes('trafego') || s.includes('mobilidade') || s.includes('táxi') || s.includes('moto') || s.includes('dmttm')) {
+    return { id: 'transportes', nome: 'Direção Municipal dos Transportes, Tráfego e Mobilidade', tipo: 'direcao' };
+  }
+  if (s.includes('obra') || s.includes('infraestrut') || s.includes('urban') || s.includes('arruamento') || s.includes('edifica') || s.includes('constru') || s.includes('dmiuh')) {
+    return { id: 'obras', nome: 'Direção Municipal de Obras e Serviços Urbanos', tipo: 'direcao' };
+  }
+  if (s.includes('ambient') || s.includes('saneamento') || s.includes('lixo') || s.includes('resíduo') || s.includes('residuo') || s.includes('verde') || s.includes('árvore') || s.includes('dmagrs')) {
+    return { id: 'ambiente', nome: 'Direção Municipal do Ambiente e Saneamento', tipo: 'direcao' };
+  }
+  if (s.includes('fiscal') || s.includes('controlo') || s.includes('inspeção') || s.includes('inspecao') || s.includes('dmf')) {
+    return { id: 'fiscalizacao', nome: 'Direção Municipal de Fiscalização e Controlo', tipo: 'direcao' };
+  }
+  if (s.includes('promo') || s.includes('económ') || s.includes('econom') || s.includes('comércio') || s.includes('comercio') || s.includes('mercado') || s.includes('pesca') || s.includes('indústria') || s.includes('dmpdei')) {
+    return { id: 'promocao', nome: 'Direção Municipal de Desenvolvimento Económico e Promoção', tipo: 'direcao' };
+  }
+  if (s.includes('regist') || s.includes('balc') || s.includes('identifica') || s.includes('notar') || s.includes('bilhete')) {
+    return { id: 'registos', nome: 'Direção Municipal dos Registos e Balcão Único', tipo: 'direcao' };
+  }
+  if (s.includes('cultur') || s.includes('turismo') || s.includes('juventud') || s.includes('desporto') || s.includes('dmasctjd')) {
+    return { id: 'cultura', nome: 'Direção Municipal da Cultura, Turismo, Juventude e Desportos', tipo: 'direcao' };
+  }
+  if (s.includes('social') || s.includes('comunit') || s.includes('ação social') || s.includes('acao social')) {
+    return { id: 'accao_social', nome: 'Direção Municipal da Acção Social e Antigos Combatentes', tipo: 'direcao' };
+  }
+  if (s.includes('energia') || s.includes('água') || s.includes('agua') || s.includes('dmea') || s.includes('ende')) {
+    return { id: 'energia', nome: 'Direção Municipal de Energia e Águas', tipo: 'direcao' };
+  }
+  if (s.includes('agri') || s.includes('dmapp') || s.includes('pecuária') || s.includes('pecuaria')) {
+    return { id: 'agricultura', nome: 'Direção Municipal da Agricultura, Pecuária e Pescas', tipo: 'direcao' };
+  }
+  return { id: 'admin_geral', nome: 'Administração Municipal de Cacuaco', tipo: 'admin_geral' };
+}
+
 export const saveStoredProtocols = (list: CitizenProtocol[]): void => {
   try {
-    localStorage.setItem(LOCALSTORAGE_KEY_PROTOCOLS, JSON.stringify(list));
+    // 1. Persistir cópias de anexos pesados de forma assíncrona no IndexedDB
+    list.forEach(p => {
+      const doc = p.dadosCriacaoEntidade?.documentoPdf || p.documentoPdf;
+      if (doc && doc.dataUrl && doc.dataUrl.length > 50000) {
+        import('../utils/attachmentStorage').then(({ salvarAnexoNoStorage }) => {
+          salvarAnexoNoStorage({
+            id: `prot-doc-${p.protocolo}`,
+            nome: doc.nome,
+            tamanho: doc.tamanho || '1.24 MB',
+            tamanhoBytes: doc.dataUrl.length,
+            tipoMime: 'application/pdf',
+            dataUrl: doc.dataUrl,
+            dataUpload: p.dataSubmissao || new Date().toLocaleDateString('pt-PT'),
+            origem: 'protocolo'
+          }).catch(() => {});
+        }).catch(() => {});
+      }
+    });
+
+    // 2. Compactar Base64 gigante para LocalStorage não estourar a cota de 5MB mantendo o ID rastreável
+    const safeList = list.map(p => {
+      const doc = p.documentoPdf;
+      if (!doc) return p;
+      const docStorageId = doc.id || `prot-doc-${p.protocolo.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+
+      if (doc.dataUrl && doc.dataUrl.length > 50000) {
+        import('../utils/attachmentStorage').then(({ salvarAnexoNoStorage }) => {
+          salvarAnexoNoStorage({
+            id: docStorageId,
+            nome: doc.nome,
+            tamanho: doc.tamanho || '1.24 MB',
+            tamanhoBytes: doc.dataUrl.length,
+            tipoMime: 'application/pdf',
+            dataUrl: doc.dataUrl,
+            dataUpload: p.dataSubmissao || new Date().toLocaleDateString('pt-PT'),
+            origem: 'protocolo'
+          }).catch(() => {});
+        }).catch(() => {});
+
+        return {
+          ...p,
+          documentoPdf: {
+            ...doc,
+            id: docStorageId,
+            dataUrl: '' // Mantido no IndexedDB / Cache de Memória
+          }
+        };
+      }
+      return {
+        ...p,
+        documentoPdf: {
+          ...doc,
+          id: docStorageId
+        }
+      };
+    });
+
+    try {
+      localStorage.setItem(LOCALSTORAGE_KEY_PROTOCOLS, JSON.stringify(safeList));
+    } catch (quotaErr) {
+      console.warn('Cota de LocalStorage excedida nos protocolos. Compactando...', quotaErr);
+      const compactList = safeList.slice(0, 50);
+      localStorage.setItem(LOCALSTORAGE_KEY_PROTOCOLS, JSON.stringify(compactList));
+    }
+
     window.dispatchEvent(new Event('municipal_protocols_changed'));
   } catch (err) {
     console.error('Erro ao guardar protocolos:', err);
@@ -2928,6 +3069,8 @@ export const createNewProtocol = (data: {
   const numProtocolo = `PROT-2026-${randNum}`;
   const nowStr = new Date().toLocaleDateString('pt-PT') + ' ' + new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
 
+  const destInfo = mapearDestinoInstitucional(data.categoria || data.tipoPedido || data.assunto);
+
   // Constrói mensagem completa estruturada com todas as informações da ficha
   const mensagemCompleta = formatarMensagemCompletaFichaLicenciamento({
     numProtocolo,
@@ -2940,7 +3083,7 @@ export const createNewProtocol = (data: {
     assunto: data.assunto.trim(),
     descricaoOriginal: data.mensagem.trim(),
     dadosCriacaoEntidade: data.dadosCriacaoEntidade,
-    setorResponsavel: 'Atendimento Geral ao Munícipe'
+    setorResponsavel: destInfo.nome
   });
 
   // Gera automaticamente PDF oficial timbrado caso não venha anexo externo
@@ -2964,7 +3107,7 @@ export const createNewProtocol = (data: {
         assunto: data.assunto.trim(),
         mensagem: mensagemCompleta,
         dataSubmissao: nowStr,
-        setorResponsavel: 'Atendimento Geral ao Munícipe',
+        setorResponsavel: destInfo.nome,
         status: 'Recebido',
         dadosCriacaoEntidade: data.dadosCriacaoEntidade
       });
@@ -3000,7 +3143,7 @@ export const createNewProtocol = (data: {
     documentoPdf: attachedPdf,
     consentimentoDados: data.consentimentoDados !== undefined ? data.consentimentoDados : true,
     dataSubmissao: nowStr,
-    setorResponsavel: 'Atendimento Geral ao Munícipe',
+    setorResponsavel: destInfo.nome,
     status: 'Recebido',
     dadosCriacaoEntidade: data.dadosCriacaoEntidade ? {
       ...data.dadosCriacaoEntidade,
@@ -3048,16 +3191,16 @@ export const createNewProtocol = (data: {
   try {
     addComunicadoInstitucional({
       protocolo: numProtocolo,
-      fluxo: 'atendente_para_admin',
+      fluxo: destInfo.tipo === 'admin_geral' ? 'atendente_para_admin' : 'instituicao_para_direcao',
       canal: 'sms',
       urgencia: data.prioridade === 'Urgente' || data.prioridade === 'Alta' ? 'Prioritária' : 'Normal',
       remetenteNome: data.cidadaoNome.trim(),
       remetenteCargo: 'Munícipe / Solicitante',
       remetenteTelefone: data.cidadaoTelefone.trim(),
-      destinatarioTipo: 'admin_geral',
-      destinatarioNome: 'Gabinete do Administrador Geral & Direções',
-      direcaoDestinoId: 'administracao',
-      direcaoDestinoNome: 'Administração Municipal de Cacuaco',
+      destinatarioTipo: destInfo.tipo,
+      destinatarioNome: destInfo.nome,
+      direcaoDestinoId: destInfo.id,
+      direcaoDestinoNome: destInfo.nome,
       tipoComunicado: 'SMS de Notificação de Protocolo',
       assunto: `REQUERIMENTO: ${numProtocolo} - ${data.assunto}`,
       mensagem: mensagemCompleta,
@@ -3121,6 +3264,7 @@ export const addProtocolo = (params: AddProtocoloParams): CitizenProtocol => {
 
   const assuntoFinal = params.assunto || params.servicoNome || 'Requerimento de Licenciamento & Abertura';
   const descricaoOriginal = params.mensagem || params.descricao || 'Submissão de requerimento formal de munícipe.';
+  const destInfo = mapearDestinoInstitucional(params.direcaoDestino || params.categoria || params.servicoNome || params.assunto);
 
   // Formata mensagem completa estruturada com todos os dados da ficha de licenciamento
   const mensagemFinal = formatarMensagemCompletaFichaLicenciamento({
@@ -3134,7 +3278,7 @@ export const addProtocolo = (params: AddProtocoloParams): CitizenProtocol => {
     assunto: assuntoFinal,
     descricaoOriginal,
     dadosCriacaoEntidade: params.dadosCriacaoEntidade,
-    setorResponsavel: params.direcaoDestino || 'Atendimento Geral ao Munícipe'
+    setorResponsavel: destInfo.nome
   });
 
   // Anexo ou Geração Automática de PDF Oficial Timbrado
@@ -3194,7 +3338,7 @@ export const addProtocolo = (params: AddProtocoloParams): CitizenProtocol => {
     documentoPdf: attachedPdf,
     consentimentoDados: true,
     dataSubmissao: nowStr,
-    setorResponsavel: params.direcaoDestino || 'Atendimento Geral ao Munícipe',
+    setorResponsavel: destInfo.nome,
     status: 'Recebido',
     dadosCriacaoEntidade: params.dadosCriacaoEntidade ? {
       tipoEntidade: params.dadosCriacaoEntidade.tipoEntidade || 'escola',
@@ -3259,16 +3403,16 @@ export const addProtocolo = (params: AddProtocoloParams): CitizenProtocol => {
   try {
     addComunicadoInstitucional({
       protocolo: numProtocolo,
-      fluxo: 'instituicao_para_direcao',
+      fluxo: destInfo.tipo === 'admin_geral' ? 'atendente_para_admin' : 'instituicao_para_direcao',
       canal: 'sms',
       urgencia: params.prioridade === 'Urgente' || params.prioridade === 'Alta' ? 'Prioritária' : 'Normal',
       remetenteNome: params.cidadaoNome.trim(),
       remetenteCargo: 'Munícipe / Solicitante',
       remetenteTelefone: params.cidadaoTelefone.trim(),
-      destinatarioTipo: 'admin_geral',
-      destinatarioNome: 'Gabinete do Administrador Geral & Direções',
-      direcaoDestinoId: params.direcaoDestino || 'administracao',
-      direcaoDestinoNome: params.servicoNome || 'Administração Municipal de Cacuaco',
+      destinatarioTipo: destInfo.tipo,
+      destinatarioNome: destInfo.nome,
+      direcaoDestinoId: destInfo.id,
+      direcaoDestinoNome: destInfo.nome,
       tipoComunicado: 'SMS de Notificação de Protocolo',
       assunto: `REQUERIMENTO: ${numProtocolo} - ${assuntoFinal}`,
       mensagem: mensagemFinal,
@@ -4254,6 +4398,42 @@ export const INITIAL_USERS: UserAccountItem[] = [
     modulosAutorizados: ['comunicacao', 'noticias', 'configuracoes'],
     status: 'Ativa',
     ultimoAcesso: 'Ativo agora'
+  },
+  {
+    id: 15,
+    nome: 'Prof. António Bernardo',
+    email: 'coordenador.escola4002@cacuaco.gov.ao',
+    senha: 'admin',
+    cargo: 'Coordenador de Instituição (Escola Primária Nº 4002)',
+    nivel: 'coordenador_instituicao',
+    ambitoTipo: 'instituicao',
+    direcaoId: 'educacao',
+    areaSetorial: 'Educação',
+    direcaoNome: 'Educação',
+    instituicoesIds: ['escola-4002'],
+    instituicaoDesignada: 'Escola Primária Nº 4002 - Mutu Ya Kevela',
+    permissoes: ['visualizar', 'editar'],
+    modulosAutorizados: ['escolas'],
+    status: 'Ativa',
+    ultimoAcesso: 'Ativo agora'
+  },
+  {
+    id: 16,
+    nome: 'Dra. Teresa Domingos',
+    email: 'coordenador.hospital@cacuaco.gov.ao',
+    senha: 'admin',
+    cargo: 'Coordenadora de Instituição (Hospital Municipal de Cacuaco)',
+    nivel: 'coordenador_instituicao',
+    ambitoTipo: 'instituicao',
+    direcaoId: 'saude',
+    areaSetorial: 'Saúde',
+    direcaoNome: 'Saúde',
+    instituicoesIds: ['hospital-cacuaco'],
+    instituicaoDesignada: 'Hospital Municipal de Cacuaco',
+    permissoes: ['visualizar', 'editar'],
+    modulosAutorizados: ['hospitais'],
+    status: 'Ativa',
+    ultimoAcesso: 'Ativo agora'
   }
 ];
 
@@ -4274,19 +4454,36 @@ export const sincronizarUtilizadoresComFirestore = async (): Promise<UserAccount
       list.forEach((u: any, idx: number) => {
         const emailKey = String(u.email || '').toLowerCase().trim();
         const existing = map.get(emailKey);
+        
+        // Regra Estrita: Coordenador de Instituição (coordenador, gestor e operador tudo em um)
+        // é responsável por UMA ÚNICA instituição e não mais.
+        const userNivel = u.nivel || existing?.nivel || 'atendimento';
+        const userAmbito = u.ambitoTipo || existing?.ambitoTipo || 'municipio';
+        const isCoordenadorPerfil = userNivel === 'coordenador_instituicao' ||
+          userNivel === 'gestor_instituicao' ||
+          userNivel === 'operador_institucional' ||
+          userNivel === 'operador' ||
+          userNivel === 'ponto_focal_instituicao' ||
+          userAmbito === 'instituicao';
+
+        let resolvedInsts = u.instituicoesIds || existing?.instituicoesIds || (u.instituicaoDesignada ? [u.instituicaoDesignada] : []);
+        if (isCoordenadorPerfil && Array.isArray(resolvedInsts) && resolvedInsts.length > 1) {
+          resolvedInsts = [resolvedInsts[0]];
+        }
+
         map.set(emailKey, {
           id: u.id || existing?.id || (idx + 100),
           nome: u.nome || existing?.nome || 'Utilizador',
           email: u.email || existing?.email || '',
           senha: u.senha || existing?.senha || 'admin',
           cargo: u.cargo || existing?.cargo || 'Técnico Administrativo',
-          nivel: (u.nivel || existing?.nivel || 'atendimento') as any,
-          ambitoTipo: (u.ambitoTipo || existing?.ambitoTipo || 'municipio') as any,
+          nivel: userNivel as any,
+          ambitoTipo: (isCoordenadorPerfil ? 'instituicao' : userAmbito) as any,
           direcaoId: u.direcaoId || existing?.direcaoId,
           areaSetorial: u.areaSetorial || existing?.areaSetorial,
           direcaoNome: u.direcaoNome || existing?.direcaoNome,
-          instituicoesIds: u.instituicoesIds || existing?.instituicoesIds,
-          instituicaoDesignada: u.instituicaoDesignada || existing?.instituicaoDesignada,
+          instituicoesIds: resolvedInsts,
+          instituicaoDesignada: u.instituicaoDesignada || (resolvedInsts && resolvedInsts[0]) || existing?.instituicaoDesignada,
           permissoes: (u.permissoes || existing?.permissoes || ['visualizar']) as any,
           modulosAutorizados: (u.modulosAutorizados || existing?.modulosAutorizados || ['todas']) as any,
           status: (u.status === 'Ativa' || u.ativo === 1 || u.ativo === '1' || u.status === undefined) ? 'Ativa' : u.status,
@@ -4375,10 +4572,26 @@ export const saveStoredUsers = (list: UserAccountItem[]): void => {
 export const createStoredUser = (user: Omit<UserAccountItem, 'id'> & { id?: number | string }): UserAccountItem => {
   const cleanEmail = user.email.toLowerCase().trim();
   const userId = user.id || `user_${cleanEmail.replace(/[^a-z0-9_-]/g, '_')}`;
+
+  const isCoordenadorPerfil = user.nivel === 'coordenador_instituicao' ||
+    (user.nivel as string) === 'gestor_instituicao' ||
+    (user.nivel as string) === 'operador_institucional' ||
+    (user.nivel as string) === 'operador' ||
+    (user.nivel as string) === 'ponto_focal_instituicao' ||
+    user.ambitoTipo === 'instituicao';
+
+  let singleInsts = user.instituicoesIds;
+  if (isCoordenadorPerfil && Array.isArray(singleInsts) && singleInsts.length > 1) {
+    singleInsts = [singleInsts[0]];
+  }
+
   const newUser: UserAccountItem = {
     ...user,
     id: userId,
     email: cleanEmail,
+    ambitoTipo: isCoordenadorPerfil ? 'instituicao' : user.ambitoTipo,
+    instituicoesIds: singleInsts,
+    instituicaoDesignada: user.instituicaoDesignada || singleInsts?.[0],
     status: user.status === 'Pendente' ? 'Ativa' : (user.status || 'Ativa'),
     ultimoAcesso: user.ultimoAcesso || 'Conta ativa e operacional'
   };
@@ -4394,12 +4607,12 @@ export const createStoredUser = (user: Omit<UserAccountItem, 'id'> & { id?: numb
     senha: user.senha || 'admin',
     cargo: user.cargo,
     nivel: user.nivel,
-    ambito: user.ambitoTipo,
+    ambito: isCoordenadorPerfil ? 'instituicao' : user.ambitoTipo,
     direcaoId: user.direcaoId,
     direcaoNome: user.direcaoNome,
     areaSetorial: user.areaSetorial,
-    instituicoesIds: user.instituicoesIds,
-    instituicaoId: user.instituicoesIds?.[0],
+    instituicoesIds: singleInsts,
+    instituicaoId: singleInsts?.[0],
     permissoes: user.permissoes,
     modulosAutorizados: user.modulosAutorizados,
     status: newUser.status
@@ -4412,10 +4625,28 @@ export const updateStoredUser = (id: number | string, updates: Partial<UserAccou
   const strId = String(id);
   const users = getStoredUsers();
   const found = users.find(u => String(u.id) === strId || (updates.email && u.email.toLowerCase().trim() === updates.email.toLowerCase().trim()));
-  const updated = users.map(u => (String(u.id) === strId || (found && u.email.toLowerCase().trim() === found.email.toLowerCase().trim())) ? { ...u, ...updates } : u);
+
+  const targetNivel = updates.nivel || found?.nivel;
+  const targetAmbito = updates.ambitoTipo || found?.ambitoTipo;
+  const isCoordenadorPerfil = targetNivel === 'coordenador_instituicao' ||
+    (targetNivel as string) === 'gestor_instituicao' ||
+    (targetNivel as string) === 'operador_institucional' ||
+    (targetNivel as string) === 'operador' ||
+    (targetNivel as string) === 'ponto_focal_instituicao' ||
+    targetAmbito === 'instituicao';
+
+  let sanitizedUpdates = { ...updates };
+  if (isCoordenadorPerfil) {
+    sanitizedUpdates.ambitoTipo = 'instituicao';
+    if (Array.isArray(sanitizedUpdates.instituicoesIds) && sanitizedUpdates.instituicoesIds.length > 1) {
+      sanitizedUpdates.instituicoesIds = [sanitizedUpdates.instituicoesIds[0]];
+    }
+  }
+
+  const updated = users.map(u => (String(u.id) === strId || (found && u.email.toLowerCase().trim() === found.email.toLowerCase().trim())) ? { ...u, ...sanitizedUpdates } : u);
   saveStoredUsers(updated);
 
-  const target = updated.find(u => String(u.id) === strId || (found && u.email.toLowerCase().trim() === found.email.toLowerCase().trim())) || updates;
+  const target = updated.find(u => String(u.id) === strId || (found && u.email.toLowerCase().trim() === found.email.toLowerCase().trim())) || sanitizedUpdates;
   if (target) {
     apiEditarUtilizador({
       id: target.id || id,
@@ -4430,6 +4661,7 @@ export const updateStoredUser = (id: number | string, updates: Partial<UserAccou
       direcaoNome: target.direcaoNome,
       areaSetorial: target.areaSetorial,
       instituicoesIds: target.instituicoesIds,
+      instituicaoId: target.instituicoesIds?.[0],
       permissoes: target.permissoes,
       modulosAutorizados: target.modulosAutorizados
     }).catch(e => console.warn('Erro ao editar utilizador no Firestore:', e));
@@ -5656,7 +5888,69 @@ export const getStoredComunicadosInstitucionais = (
 
 export const saveStoredComunicadosInstitucionais = (list: ComunicadoInstitucional[]): void => {
   try {
-    localStorage.setItem(LOCALSTORAGE_KEY_COMUNICADOS, JSON.stringify(list));
+    // 1. Assegurar cópia no IndexedDB para anexos volumosos
+    list.forEach(c => {
+      if (c.documentoPdf && c.documentoPdf.dataUrl && c.documentoPdf.dataUrl.length > 50000) {
+        import('../utils/attachmentStorage').then(({ salvarAnexoNoStorage }) => {
+          salvarAnexoNoStorage({
+            id: `com-doc-${c.id || c.numeroOficio}`,
+            nome: c.documentoPdf!.nome,
+            tamanho: c.documentoPdf!.tamanho || '1.20 MB',
+            tamanhoBytes: c.documentoPdf!.dataUrl.length,
+            tipoMime: 'application/pdf',
+            dataUrl: c.documentoPdf!.dataUrl,
+            dataUpload: c.dataEnvio || new Date().toLocaleDateString('pt-PT'),
+            origem: 'comunicado'
+          }).catch(() => {});
+        }).catch(() => {});
+      }
+    });
+
+    // 2. Prevenir estouro de quota do LocalStorage (5MB) mantendo ID para recuperação
+    const safeList = list.map(c => {
+      if (!c.documentoPdf) return c;
+      const docStorageId = c.documentoPdf.id || `com-doc-${(c.id || c.numeroOficio).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+
+      if (c.documentoPdf.dataUrl && c.documentoPdf.dataUrl.length > 50000) {
+        import('../utils/attachmentStorage').then(({ salvarAnexoNoStorage }) => {
+          salvarAnexoNoStorage({
+            id: docStorageId,
+            nome: c.documentoPdf!.nome,
+            tamanho: c.documentoPdf!.tamanho || '1.20 MB',
+            tamanhoBytes: c.documentoPdf!.dataUrl.length,
+            tipoMime: 'application/pdf',
+            dataUrl: c.documentoPdf!.dataUrl,
+            dataUpload: c.dataEnvio || new Date().toLocaleDateString('pt-PT'),
+            origem: 'comunicado'
+          }).catch(() => {});
+        }).catch(() => {});
+
+        return {
+          ...c,
+          documentoPdf: {
+            ...c.documentoPdf,
+            id: docStorageId,
+            dataUrl: '' // Seguro no IndexedDB / Cache de Memória
+          }
+        };
+      }
+      return {
+        ...c,
+        documentoPdf: {
+          ...c.documentoPdf,
+          id: docStorageId
+        }
+      };
+    });
+
+    try {
+      localStorage.setItem(LOCALSTORAGE_KEY_COMUNICADOS, JSON.stringify(safeList));
+    } catch (quotaErr) {
+      console.warn('Cota de LocalStorage excedida nos comunicados. Compactando lista...', quotaErr);
+      const compactList = safeList.slice(0, 50);
+      localStorage.setItem(LOCALSTORAGE_KEY_COMUNICADOS, JSON.stringify(compactList));
+    }
+
     window.dispatchEvent(new Event('cacuaco_comunicados_changed'));
   } catch (err) {
     console.error('Erro ao guardar comunicados:', err);
@@ -5690,6 +5984,8 @@ export const addComunicadoInstitucional = (
     ? 'Enviado por SMS' 
     : (dados.status || 'Recebido');
 
+  const docId = dados.documentoPdf?.id || `com-doc-${dados.direcaoDestinoId || 'geral'}-${Date.now()}`;
+
   const novo: ComunicadoInstitucional = {
     ...dados,
     id: `com-${dados.direcaoDestinoId || 'geral'}-${Date.now()}`,
@@ -5698,14 +5994,44 @@ export const addComunicadoInstitucional = (
     dataEnvio,
     horaEnvio,
     status: defaultStatus,
+    documentoPdf: dados.documentoPdf ? {
+      ...dados.documentoPdf,
+      id: docId
+    } : undefined,
     smsEntregue: dados.canal === 'sms' ? true : dados.smsEntregue,
     smsOperadora: dados.canal === 'sms' ? (dados.smsOperadora || 'Unitel') : dados.smsOperadora,
     smsDataEntrega: dados.canal === 'sms' ? `${dataEnvio} às ${horaEnvio} (Rede GSM Confirmada)` : dados.smsDataEntrega
   };
 
+  // Salvar cópia do anexo no attachmentStorage (IndexedDB + Memória)
+  if (dados.documentoPdf && dados.documentoPdf.dataUrl && dados.documentoPdf.dataUrl.length > 500) {
+    import('../utils/attachmentStorage').then(({ salvarAnexoNoStorage }) => {
+      salvarAnexoNoStorage({
+        id: docId,
+        nome: dados.documentoPdf!.nome,
+        tamanho: dados.documentoPdf!.tamanho || '1.20 MB',
+        tamanhoBytes: dados.documentoPdf!.dataUrl.length,
+        tipoMime: 'application/pdf',
+        dataUrl: dados.documentoPdf!.dataUrl,
+        dataUpload: `${dataEnvio} ${horaEnvio}`,
+        origem: 'comunicado'
+      }).catch(() => {});
+    }).catch(() => {});
+  }
+
   const updated = [novo, ...list];
   saveStoredComunicadosInstitucionais(updated);
-  apiSalvarComunicado(novo).catch(e => console.warn('Erro ao guardar comunicado no Firestore:', e));
+
+  // Firestore seguro (não estourar limite de 1MB com base64 gigante)
+  const fsSafeNovo = {
+    ...novo,
+    documentoPdf: novo.documentoPdf ? {
+      ...novo.documentoPdf,
+      id: docId,
+      dataUrl: (novo.documentoPdf.dataUrl && novo.documentoPdf.dataUrl.length > 200000) ? '' : novo.documentoPdf.dataUrl
+    } : undefined
+  };
+  apiSalvarComunicado(fsSafeNovo).catch(e => console.warn('Erro ao guardar comunicado no Firestore:', e));
   return novo;
 };
 

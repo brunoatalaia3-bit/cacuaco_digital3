@@ -18,6 +18,7 @@ interface ModalEnviarComunicadoProps {
 }
 
 const DIRECOES_MUNICIPAIS = [
+  { id: 'admin_geral', nome: 'Administração Municipal (Gabinete do Administrador Geral)' },
   { id: 'educacao', nome: 'Direção Municipal da Educação' },
   { id: 'saude', nome: 'Direção Municipal da Saúde' },
   { id: 'promocao', nome: 'Direção Municipal de Desenvolvimento Económico e Promoção' },
@@ -84,16 +85,35 @@ export const ModalEnviarComunicado: React.FC<ModalEnviarComunicadoProps> = ({
     }
 
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
+      const dataUrl = reader.result as string;
+      const docId = `oficio-${Date.now()}`;
       const tamanho = file.size > 1024 * 1024
         ? `${(file.size / (1024 * 1024)).toFixed(2)} MB`
         : `${(file.size / 1024).toFixed(1)} KB`;
-
-      setPdfFile({
+      const pdfObj = {
+        id: docId,
         nome: file.name,
         tamanho,
-        dataUrl: reader.result as string
-      });
+        dataUrl
+      };
+      setPdfFile(pdfObj);
+
+      try {
+        const { salvarAnexoNoStorage } = await import('../../utils/attachmentStorage');
+        await salvarAnexoNoStorage({
+          id: docId,
+          nome: file.name,
+          tamanho,
+          tamanhoBytes: file.size,
+          tipoMime: 'application/pdf',
+          dataUrl,
+          dataUpload: new Date().toLocaleDateString('pt-PT'),
+          origem: 'comunicado_institucional'
+        });
+      } catch (e) {
+        console.warn('Aviso ao armazenar anexo PDF:', e);
+      }
     };
     reader.readAsDataURL(file);
   };
@@ -103,12 +123,12 @@ export const ModalEnviarComunicado: React.FC<ModalEnviarComunicadoProps> = ({
     setPdfError(null);
 
     if (!assunto.trim()) {
-      alert('Por favor introduza o assunto/título do comunicado ou relatório.');
+      setPdfError('Por favor introduza o assunto/título do comunicado ou relatório.');
       return;
     }
 
     if (!instituicaoOrigemNome.trim()) {
-      alert('Por favor indique o nome da instituição remetente.');
+      setPdfError('Por favor indique o nome da instituição remetente.');
       return;
     }
 
@@ -121,16 +141,20 @@ export const ModalEnviarComunicado: React.FC<ModalEnviarComunicadoProps> = ({
     setIsSubmitting(true);
 
     try {
-      const direcaoObj = DIRECOES_MUNICIPAIS.find(d => d.id === direcaoDestinoId) || DIRECOES_MUNICIPAIS[0];
+      const isParaAdmin = direcaoDestinoId === 'admin_geral';
+      const direcaoObj = DIRECOES_MUNICIPAIS.find(d => d.id === direcaoDestinoId);
+      const destNome = isParaAdmin
+        ? 'Administração Municipal de Cacuaco (Gabinete do Administrador Geral)'
+        : (direcaoObj ? direcaoObj.nome : 'Direção Municipal da Educação');
 
       const novo = addComunicadoInstitucional({
         instituicaoOrigemNome: instituicaoOrigemNome.trim(),
-        direcaoDestinoId: direcaoObj.id,
-        direcaoDestinoNome: direcaoObj.nome,
-        destinatarioNome: direcaoObj.nome,
-        fluxo: 'escola_para_direcao',
+        direcaoDestinoId: isParaAdmin ? 'admin_geral' : (direcaoObj?.id || 'educacao'),
+        direcaoDestinoNome: destNome,
+        destinatarioNome: destNome,
+        fluxo: isParaAdmin ? 'escola_para_admin' : 'escola_para_direcao',
         canal: 'oficio_pdf',
-        destinatarioTipo: 'direcao',
+        destinatarioTipo: isParaAdmin ? 'admin_geral' : 'direcao',
         remetenteNome: remetenteNome.trim(),
         remetenteCargo: remetenteCargo.trim(),
         remetenteEmail: remetenteEmail.trim(),
@@ -144,10 +168,10 @@ export const ModalEnviarComunicado: React.FC<ModalEnviarComunicadoProps> = ({
       setIsSubmitting(false);
       onSuccess(novo);
       onClose();
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
       setIsSubmitting(false);
-      alert('Erro ao enviar comunicado institucional. Tente novamente.');
+      setPdfError(err?.message || 'Erro ao enviar comunicado institucional. Tente novamente.');
     }
   };
 

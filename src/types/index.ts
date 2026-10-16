@@ -80,12 +80,17 @@ export type NivelAcesso =
   | 'admin_geral'              // Nível 1: Administrador Geral (Supervisor Máximo)
   | 'admin_auxiliar'           // Nível 2: Administrador Auxiliar (Sub-Chefe)
   | 'gestor_institucional'     // Nível 3: Gestor de Direção (Diretor Municipal Setorial)
-  | 'coordenador_instituicao'  // Nível 4: Coordenador de Instituição / Escolar
+  | 'coordenador_instituicao'  // Nível 4: Coordenador de Instituição (Coordenador, Gestor de Instituição e Operador - Tudo em Um)
   | 'atendimento_municipe'     // Nível 6: Atendente (Balcão Único)
   | 'gestor_conteudo'          // Nível 7: Gestor de Conteúdo
   | 'visualizador'             // Nível 8: Visualizador (Modo Leitura)
   // Aliases para compatibilidade retroativa
   | 'gestor_direcao'
+  | 'gestor_instituicao'
+  | 'operador_institucional'
+  | 'operador'
+  | 'ponto_focal_instituicao'
+  | 'director'
   | 'atendente';
 
 // Compatibilidade retroativa de tipos onde RoleType for utilizado
@@ -106,7 +111,7 @@ export type PermissaoAcao =
   | 'aprovar'              // Aprovar/publicar pendências
   | 'administrar';         // Administrar utilizadores e configurações globais
 
-export type UserAccountStatus = 'Pendente' | 'Ativa' | 'Desativada' | 'Bloqueada';
+export type UserAccountStatus = 'Pendente' | 'Ativa' | 'Desativada' | 'Bloqueada' | 'Revogada';
 
 export interface UserAccountItem {
   id: number | string;
@@ -171,6 +176,7 @@ export type CategoriaInstituicao =
   | 'outra';
 
 export interface DocumentoPdfAnexo {
+  id?: string;
   nome: string;
   tamanho: string;
   dataUrl?: string;
@@ -272,8 +278,10 @@ export type FluxoComunicacao =
   | 'admin_para_direcao' 
   | 'admin_para_escola' 
   | 'escola_para_direcao' 
+  | 'escola_para_admin'
   | 'instituicao_para_direcao'
   | 'direcao_para_instituicao'
+  | 'direcao_para_direcao'
   | 'atendente_para_admin'
   | 'interno';
 
@@ -325,6 +333,7 @@ export interface ComunicadoInstitucional {
 
   // Anexo de ficheiro PDF (obrigatório para ofícios formais, opcional para alertas SMS)
   documentoPdf?: {
+    id?: string;
     nome: string;
     tamanho: string;
     dataUrl?: string;

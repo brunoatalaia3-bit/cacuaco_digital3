@@ -39,10 +39,19 @@ export async function withFirestoreTimeout<T>(promise: Promise<T>, timeoutMs = 6
 
 /**
  * Remove recursivamente todas as propriedades com valor `undefined` de um objeto ou array.
- * O Cloud Firestore rejeita estritamente qualquer campo com valor `undefined` (lançando erro no setDoc/addDoc).
+ * O Cloud Firestore rejeita estritamente qualquer campo com valor `undefined` (lançando erro no setDoc/addDoc)
+ * e rejeita documentos com tamanho superior a 1 MB (1.048.576 bytes).
  */
 export function sanitizeForFirestore<T>(data: T): T {
   if (data === null || data === undefined) {
+    return data;
+  }
+  if (typeof data === 'string') {
+    // Documentos do Firestore não podem exceder 1MB. Se uma string Base64 for > 700KB,
+    // preservamos apenas o indicativo para evitar que o Firestore falhe ao gravar o documento.
+    if ((data as string).length > 700000 && (data as string).startsWith('data:')) {
+      return '' as unknown as T;
+    }
     return data;
   }
   if (Array.isArray(data)) {

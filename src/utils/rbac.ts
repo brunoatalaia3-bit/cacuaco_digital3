@@ -104,42 +104,45 @@ export const INFO_NIVEIS_ACESSO: Record<string, NivelInfo> = {
     numero: 3,
     nome: 'Gestor de Direção',
     alcunha: 'O "Diretor Municipal"',
-    badge: 'N3. Gestor de Direção',
-    funcao: 'Tem visão completa da sua Direção Municipal, coordena instituições e equipas setoriais.',
+    badge: 'N3. Gestor de Direção (Poder de Tutela)',
+    funcao: 'Tem visão completa e poder de tutela sobre a sua Direção Municipal e respectivas instituições. É a autoridade exclusiva com competência para ativar, desativar ou reativar todas as instituições da sua tutela.',
     pode: [
-      'Visão completa da sua Direção: todas as instituições, escolas, dados públicos e internos, indicadores e atividades',
-      'Cadastrar novas instituições no município sob a sua Direção',
-      'Supervisionar os Gestores Institucionais (N4) e Operadores (N5) da sua Direção',
-      'Definir exatamente quais informações da sua Direção o Visualizador (N8) poderá consultar',
-      'Acompanhar submissões e relatórios operacionais da Direção',
-      'Encaminhar propostas de pautas, notícias e imagens ao Gestor de Conteúdo para publicação oficial'
+      'Poder exclusivo de desativar e reativar todas as instituições da sua Direção',
+      'Visão completa da sua Direção: todas as instituições, indicadores e relatórios operacionais',
+      'Cadastrar novas instituições no município sob a sua tutela',
+      'Supervisionar os Coordenadores de Instituição da sua Direção',
+      'Definir parâmetros e autorizações da Direção',
+      'Encaminhar propostas de pautas e notícias ao Gestor de Conteúdo'
     ],
     naoPode: [
-      'Publicar notícias, comunicados gerais ou fotografias diretamente no Portal Público (deve submeter a proposta ao Gestor de Conteúdo)',
-      'Alterar diretamente os dados internos/fichas operacionais de uma instituição (reserva-se aos Operadores preencherem e aos Gestores Institucionais aprovarem)',
       'Aceder a dados ou instituições de outras Direções Municipais',
+      'Publicar notícias gerais diretamente sem mediação do Gestor de Conteúdo',
       'Criar utilizadores de nível administrativo superior ou configurações globais'
     ],
-    restricao: 'Exclusividade de mandato: Apenas 1 Gestor por Direção Municipal. Nova nomeação exige eliminação da conta do titular anterior.'
+    restricao: 'Poder de Tutela da Direção: Único que pode desativar todas as instituições da sua Direção. Exclusividade de mandato: Apenas 1 Gestor por Direção Municipal.'
   },
   coordenador_instituicao: {
     nivel: 'coordenador_instituicao',
     numero: 4,
     nome: 'Coordenador de Instituição',
-    alcunha: 'O "Coordenador Escolar / da Unidade"',
-    badge: 'N4. Coordenador de Instituição',
-    funcao: 'Coordenador responsável pela instituição atribuída (escola, centro de saúde, mercado). Gere fichas, infraestruturas, documentos e comunicações.',
+    alcunha: 'O "Coordenador de Instituição (Coordenador, Gestor & Operador - Tudo em Um)"',
+    badge: 'N4. Coordenador de Instituição (Tudo em Um)',
+    funcao: 'Perfil unificado: Coordenador, Gestor de Instituição e Operador Local. Responsável exclusivo por 1 única instituição atribuída e não mais. Altera todos os dados da instituição atribuída: fotografias, informações, contactos, horários e documentos.',
     pode: [
-      'Preencher e atualizar a ficha da sua instituição',
-      'Submeter documentos e relatórios à Direção Municipal',
-      'Enviar propostas de notícias ao Gestor de Conteúdo'
+      'Alterar todos os dados sobre a instituição que lhe foi atribuída',
+      'Editar fotografias (fachada principal, infraestruturas, diretor) e informações gerais',
+      'Editar e atualizar turnos, estatísticas, contactos, localização e serviços',
+      'Anexar e gerir documentos oficiais em PDF da instituição',
+      'Enviar relatórios e comunicações à Direção Municipal'
     ],
     naoPode: [
-      'Cadastrar novas instituições',
-      'Aceder a dados de outras instituições',
-      'Aceder a dados de outras Direções Municipais'
+      'Não pode desativar ou eliminar a instituição (poder exclusivo do Gestor de Direção)',
+      'Não pode desativar instituições da Direção (poder exclusivo do Gestor de Direção)',
+      'Não pode cadastrar novas instituições no município (competência do Gestor de Direção)',
+      'Não pode ser responsável por mais de uma única instituição atribuída',
+      'Não tem acesso de edição a outras instituições ou outras Direções'
     ],
-    restricao: 'Apenas 1 Coordenador por instituição.'
+    restricao: 'Regra estrita: Responsável exclusivo por uma única instituição atribuída e não mais. O único que pode desativar instituições é o Gestor de Direção.'
   },
   atendimento_municipe: {
     nivel: 'atendimento_municipe',

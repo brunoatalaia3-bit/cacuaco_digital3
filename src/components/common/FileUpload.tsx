@@ -62,16 +62,17 @@ export const FileUpload: React.FC<FileUploadProps> = ({
     return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
   };
 
-  const processFiles = (rawFiles: FileList | File[]) => {
+  const processFiles = async (rawFiles: FileList | File[]) => {
     setErrorMsg(null);
     const newFiles: UploadedFileMock[] = [];
     const maxSizeBytes = maxSizeMB * 1024 * 1024;
+    const filesArr = Array.from(rawFiles);
 
-    Array.from(rawFiles).forEach(file => {
+    for (const file of filesArr) {
       // 1. Validação de Tamanho
       if (file.size > maxSizeBytes) {
         setErrorMsg(`O ficheiro "${file.name}" excede o limite máximo permitido de ${maxSizeMB}MB.`);
-        return;
+        continue;
       }
 
       // 2. Validação de Extensão / MIME
@@ -81,31 +82,61 @@ export const FileUpload: React.FC<FileUploadProps> = ({
 
       if (!isPdf && !isImg) {
         setErrorMsg(`Formato não suportado para "${file.name}". Utilize apenas PDF ou Imagens (PNG/JPG).`);
-        return;
+        continue;
       }
 
-      // 3. Simulação de Leitura para Preview (Base64)
-      const mockUrl = isImg 
-        ? URL.createObjectURL(file) 
-        : '#pdf-preview';
+      try {
+        // Leitura real do arquivo em Base64 DataURL
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result as string);
+          reader.onerror = () => reject(new Error('Erro ao ler dados do ficheiro'));
+          reader.readAsDataURL(file);
+        });
 
-      const mockEntry: UploadedFileMock = {
-        id: 'file-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
-        nomeOriginal: file.name,
-        tamanhoFormatado: formatFileSize(file.size),
-        tamanhoBytes: file.size,
-        tipoMime: isPdf ? 'application/pdf' : file.type || 'image/jpeg',
-        urlPreview: mockUrl,
-        dataUpload: new Date().toLocaleDateString('pt-PT') + ' ' + new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })
-      };
+        const entryId = 'file-' + Date.now() + '-' + Math.floor(Math.random() * 10000);
+        const tamanhoFormatado = formatFileSize(file.size);
 
-      newFiles.push(mockEntry);
-    });
+        // Salvar cópia no attachmentStorage seguro
+        try {
+          const { salvarAnexoNoStorage } = await import('../../utils/attachmentStorage');
+          await salvarAnexoNoStorage({
+            id: entryId,
+            nome: file.name,
+            tamanho: tamanhoFormatado,
+            tamanhoBytes: file.size,
+            tipoMime: isPdf ? 'application/pdf' : file.type || 'image/jpeg',
+            dataUrl,
+            dataUpload: new Date().toLocaleDateString('pt-PT') + ' ' + new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }),
+            origem: moduloOrigem
+          });
+        } catch (e) {
+          console.warn('Aviso ao armazenar anexo secundário:', e);
+        }
+
+        const mockEntry: UploadedFileMock = {
+          id: entryId,
+          nomeOriginal: file.name,
+          tamanhoFormatado,
+          tamanhoBytes: file.size,
+          tipoMime: isPdf ? 'application/pdf' : file.type || 'image/jpeg',
+          urlPreview: dataUrl,
+          dataUpload: new Date().toLocaleDateString('pt-PT') + ' ' + new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })
+        };
+
+        newFiles.push(mockEntry);
+      } catch (err) {
+        console.error('Erro ao ler ficheiro:', err);
+        setErrorMsg(`Falha ao ler o ficheiro "${file.name}". Tente novamente.`);
+      }
+    }
 
     if (newFiles.length > 0) {
-      const updated = multiple ? [...filesList, ...newFiles] : newFiles;
-      setFilesList(updated);
-      onFilesSelected(updated);
+      setFilesList(prev => {
+        const updated = multiple ? [...prev, ...newFiles] : newFiles;
+        onFilesSelected(updated);
+        return updated;
+      });
     }
   };
 

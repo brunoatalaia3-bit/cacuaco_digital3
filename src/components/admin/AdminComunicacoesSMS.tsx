@@ -33,6 +33,8 @@ interface AdminComunicacoesSMSProps {
   userEmail?: string;
   userNome?: string;
   userCargo?: string;
+  userInstituicoesIds?: string[];
+  userInstituicaoDesignada?: string;
   initialTab?: 'interno' | 'protocolos';
 }
 
@@ -78,6 +80,8 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
   userEmail = 'admin.geral@cacuaco.gov.ao',
   userNome = 'Administrador Geral',
   userCargo = 'Administrador Geral Municipal',
+  userInstituicoesIds,
+  userInstituicaoDesignada,
   initialTab
 }) => {
   const isGestorConteudo = userRole === 'gestor_conteudo';
@@ -127,7 +131,7 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
   const [formCidadaoNome, setFormCidadaoNome] = useState<string>('');
   const [formAtendenteNome, setFormAtendenteNome] = useState<string>('Maria João (Atendente Balcão Único)');
   const [formMensagem, setFormMensagem] = useState<string>('');
-  const [formPdf, setFormPdf] = useState<{ nome: string; tamanho: string; dataUrl: string } | null>(null);
+  const [formPdf, setFormPdf] = useState<{ id?: string; nome: string; tamanho: string; dataUrl: string } | null>(null);
   const [formError, setFormError] = useState<string>('');
   const [isSending, setIsSending] = useState<boolean>(false);
   const [feedbackSuccess, setFeedbackSuccess] = useState<string>('');
@@ -161,6 +165,7 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
   };
 
   // Upload do ficheiro PDF
+  // Upload do ficheiro PDF
   const handlePdfUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormError('');
     const file = e.target.files?.[0];
@@ -171,36 +176,81 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
       return;
     }
 
-    if (file.size > 10 * 1024 * 1024) {
-      setFormError('O ficheiro selecionado ultrapassa o limite de 10 MB.');
+    if (file.size > 15 * 1024 * 1024) {
+      setFormError('O ficheiro selecionado ultrapassa o limite de 15 MB.');
       return;
     }
 
     const reader = new FileReader();
-    reader.onload = (event) => {
+    reader.onload = async (event) => {
       const dataUrl = event.target?.result as string;
       const tamanho = file.size > 1024 * 1024 
         ? `${(file.size / (1024 * 1024)).toFixed(2)} MB` 
         : `${Math.round(file.size / 1024)} KB`;
 
+      const docId = `pdf-sms-${Date.now()}`;
       setFormPdf({
+        id: docId,
         nome: file.name,
         tamanho,
         dataUrl
       });
+
+      try {
+        const { salvarAnexoNoStorage } = await import('../../utils/attachmentStorage');
+        await salvarAnexoNoStorage({
+          id: docId,
+          nome: file.name,
+          tamanho,
+          tamanhoBytes: file.size,
+          tipoMime: 'application/pdf',
+          dataUrl,
+          dataUpload: new Date().toLocaleDateString('pt-PT'),
+          origem: 'admin_comunicacoes_sms'
+        });
+      } catch (errStorage) {
+        console.warn('Aviso ao persistir anexo PDF no storage:', errStorage);
+      }
     };
     reader.readAsDataURL(file);
   };
 
   // Download do PDF de forma confiável via Blob e Fallback Oficial
-  const handleDownloadPdf = (pdf: { nome: string; dataUrl?: string }, rawProtocol?: CitizenProtocol) => {
+  const handleDownloadPdf = async (
+    pdf: { nome: string; dataUrl?: string; id?: string },
+    rawProtocol?: CitizenProtocol,
+    rawComunicado?: ComunicadoInstitucional
+  ) => {
     try {
-      const fallbackOptions = rawProtocol ? converterProtocoloParaPdfOptions(rawProtocol) : undefined;
-      descarregarPdfSeguro(pdf.nome, pdf.dataUrl, fallbackOptions);
-      if (onShowFeedback) {
-        onShowFeedback(`A descarregar ${pdf.nome}...`);
+      let finalDataUrl = pdf.dataUrl;
+      if (!finalDataUrl || finalDataUrl.length < 1500) {
+        const { resolverDataUrlDocumento } = await import('../../utils/attachmentStorage');
+        finalDataUrl = await resolverDataUrlDocumento(pdf);
       }
-    } catch {
+
+      let fallbackOptions = rawProtocol ? converterProtocoloParaPdfOptions(rawProtocol) : undefined;
+      if (!fallbackOptions && rawComunicado) {
+        fallbackOptions = {
+          numeroProtocolo: rawComunicado.protocolo || rawComunicado.numeroOficio,
+          cidadaoNome: rawComunicado.cidadaoNome || rawComunicado.remetenteNome || 'Munícipe / Solicitante',
+          cidadaoTelefone: rawComunicado.remetenteTelefone || '+244 923 000 000',
+          cidadaoEmail: rawComunicado.remetenteEmail,
+          distrito: 'Cacuaco',
+          bairro: rawComunicado.cidadaoBairro || 'Vila Sede',
+          assunto: rawComunicado.assunto,
+          mensagem: rawComunicado.mensagem || 'Comunicação oficial interna expedida na Administração de Cacuaco.',
+          dataSubmissao: rawComunicado.dataEnvio || new Date().toLocaleDateString('pt-PT'),
+          setorResponsavel: rawComunicado.destinatarioNome || rawComunicado.direcaoDestinoNome || 'Administração Municipal',
+          status: rawComunicado.status || 'Recebido'
+        };
+      }
+
+      descarregarPdfSeguro(pdf.nome, finalDataUrl, fallbackOptions);
+      if (onShowFeedback) {
+        onShowFeedback(`A descarregar documento "${pdf.nome}"...`);
+      }
+    } catch (err) {
+      console.warn('Erro ao descarregar PDF:', err);
       if (pdf.dataUrl) {
         window.open(pdf.dataUrl, '_blank');
       }
@@ -229,11 +279,23 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
     if (foundDir) {
       destNome = foundDir.nome;
     } else if (formDestinatario === 'admin_geral') {
-      destNome = 'Administração Geral';
+      destNome = 'Administração Municipal (Gabinete do Administrador Geral)';
     } else if (formDestinatario === 'gestor_conteudo') {
       destNome = 'Gestor de Conteúdo (Redação do Portal)';
     } else if (formDestinatario === 'todas_escolas') {
-      destNome = 'Rede Escolar de Cacuaco';
+      destNome = 'Rede Escolar de Cacuaco (Todas as Escolas)';
+    } else if (formDestinatario === 'escola_mutu') {
+      destNome = 'Magistério Mutu-ya-Kevela Cacuaco';
+    } else if (formDestinatario === 'escola_4001') {
+      destNome = 'Complexo Escolar nº 4001 - Vila Sede';
+    } else if (formDestinatario === 'escola_4020') {
+      destNome = 'Escola Primária nº 4020 - Kicolo';
+    } else if (formDestinatario === 'escola_4055') {
+      destNome = 'Liceu nº 4055 - Sequele';
+    } else if (formDestinatario === 'hospital_cacuaco') {
+      destNome = 'Hospital Municipal de Cacuaco';
+    } else if (formDestinatario === 'centro_kicolo') {
+      destNome = 'Centro Materno-Infantil do Kicolo';
     }
 
     const finalPdf = formPdf || {
@@ -243,6 +305,17 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
     };
 
     setTimeout(() => {
+      const isAdmin = userRole === 'admin_geral' || userRole === 'administrador' || userRole === 'superadmin';
+      const isOrigemAdmin = !direcaoFiltroId || isAdmin;
+      const isParaAdmin = formDestinatario === 'admin_geral';
+      const isParaConteudo = formDestinatario === 'gestor_conteudo';
+      const isParaEscola = formDestinatario === 'todas_escolas' || formDestinatario.startsWith('escola_') || formDestinatario.startsWith('hospital_') || formDestinatario.startsWith('centro_');
+
+      let destTipo: any = 'direcao';
+      if (isParaAdmin) destTipo = 'admin_geral';
+      else if (isParaConteudo) destTipo = 'gestor_conteudo';
+      else if (isParaEscola) destTipo = 'escola';
+
       if (formWorkflowTipo === 'protocolo_utente') {
         // Registo de protocolo de utente triado pelo atendente
         addComunicadoInstitucional({
@@ -256,7 +329,7 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
           remetenteEmail: userEmail,
           direcaoOrigemId: 'balcao_unico',
           direcaoOrigemNome: 'Balcão Único do Cidadão',
-          destinatarioTipo: 'direcao',
+          destinatarioTipo: destTipo,
           destinatarioNome: destNome,
           direcaoDestinoId: formDestinatario,
           direcaoDestinoNome: destNome,
@@ -268,32 +341,39 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
           status: 'Recebido'
         });
       } else {
-        // Envio direto interno entre Direções, Instituições, Operadores e Administração / Gestor de Conteúdo
-        const isParaConteudo = formDestinatario === 'gestor_conteudo';
-        let destTipo: any = 'direcao';
-        if (formDestinatario === 'admin_geral') destTipo = 'admin_geral';
-        else if (isParaConteudo) destTipo = 'gestor_conteudo';
-        else if (formDestinatario === 'todas_escolas') destTipo = 'todas_escolas';
+        // Envio direto interno entre Direções, Instituições, Operadores e Administração
+        const fluxoFinal = isParaConteudo 
+          ? (isOrigemAdmin ? 'admin_para_direcao' : 'direcao_para_admin')
+          : isOrigemAdmin 
+            ? 'admin_para_direcao' 
+            : isParaAdmin 
+              ? 'direcao_para_admin' 
+              : 'direcao_para_direcao';
+
+        const remetenteOrigemId = isOrigemAdmin ? 'admin_geral' : (direcaoFiltroId || 'direcao');
+        const remetenteOrigemNome = isOrigemAdmin 
+          ? 'Administração Municipal de Cacuaco (Gabinete do Administrador Geral)' 
+          : (direcaoNome || userCargo || 'Direção Municipal');
 
         addComunicadoInstitucional({
           assunto: formAssunto.trim(),
           mensagem: formMensagem.trim() || (isParaConteudo ? 'Solicitação de publicação de notícia/conteúdo oficial no portal municipal.' : 'Documento oficial enviado para despacho administrativo.'),
-          fluxo: isParaConteudo ? 'direcao_para_admin' : 'direcao_para_admin',
+          fluxo: fluxoFinal,
           canal: isParaConteudo ? 'sms' : 'oficio_pdf',
           urgencia: 'Normal',
-          remetenteNome: direcaoNome || userNome,
-          remetenteCargo: userCargo || (isGestorConteudo ? 'Redação Municipal' : 'Direção Municipal'),
+          remetenteNome: remetenteOrigemNome,
+          remetenteCargo: userCargo || (isGestorConteudo ? 'Redação Municipal' : (isOrigemAdmin ? 'Administração Municipal' : 'Direção Municipal')),
           remetenteEmail: userEmail,
-          direcaoOrigemId: direcaoFiltroId || (isGestorConteudo ? 'conteudo' : 'direcao'),
-          direcaoOrigemNome: direcaoNome || (userCargo || 'Direção Municipal'),
+          direcaoOrigemId: remetenteOrigemId,
+          direcaoOrigemNome: remetenteOrigemNome,
           destinatarioTipo: destTipo,
           destinatarioNome: destNome,
           direcaoDestinoId: isParaConteudo ? 'conteudo' : formDestinatario,
           direcaoDestinoNome: destNome,
-          tipoComunicado: isParaConteudo ? 'SMS de Solicitação' : 'Relatório Periódico',
+          tipoComunicado: isParaConteudo ? 'SMS de Solicitação' : (isParaEscola ? 'Ofício de Solicitação' : 'Relatório Periódico'),
           documentoPdf: finalPdf,
-          smsEntregue: isParaConteudo ? true : undefined,
-          smsOperadora: isParaConteudo ? 'Unitel' : undefined,
+          smsEntregue: true,
+          smsOperadora: 'Unitel',
           status: isParaConteudo ? 'Enviado por SMS' : 'Recebido'
         });
       }
@@ -613,63 +693,176 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
     return list;
   }, [comunicados, citizenProtocols]);
 
-  // Contadores
+  const isAdminGeral = userRole === 'admin_geral' || userRole === 'administrador' || userRole === 'superadmin';
+  const [filtroEntidadeGeral, setFiltroEntidadeGeral] = useState<string>('todos');
+
+  // Filtragem e isolamento estrito por entidade/direção
+  const itemsAutorizados = useMemo(() => {
+    const isCoordinator = userRole === 'coordenador_instituicao' || userRole === 'gestor_instituicao' || userRole === 'operador_institucional' || userRole === 'operador';
+    const myInstituicoes = [
+      ...(userInstituicoesIds || []),
+      ...(userInstituicaoDesignada ? [userInstituicaoDesignada] : [])
+    ].map(s => s.toLowerCase().trim()).filter(Boolean);
+
+    return unifiedItems.filter(item => {
+      // 1. Gestor de Conteúdo: apenas comunicações editoriais/publicações
+      if (isGestorConteudo) {
+        if (item.tipoFluxo === 'interno') {
+          return Boolean(
+            item.destinatarioNome.toLowerCase().includes('conteúdo') ||
+            item.destinatarioNome.toLowerCase().includes('portal') ||
+            item.remetenteNome.toLowerCase().includes('conteúdo') ||
+            (item.rawComunicado?.destinatarioTipo === 'gestor_conteudo') ||
+            (item.rawComunicado?.direcaoDestinoId === 'conteudo') ||
+            item.titulo.toLowerCase().includes('publicação') ||
+            item.titulo.toLowerCase().includes('portal') ||
+            item.titulo.toLowerCase().includes('notícia')
+          );
+        }
+        return false;
+      }
+
+      // 2. Coordenador / Gestor de Instituição / Operador: estritamente da sua instituição
+      if (isCoordinator) {
+        if (item.tipoFluxo === 'interno') {
+          const c = item.rawComunicado;
+          const dDestino = (c?.direcaoDestinoId || '').toLowerCase().trim();
+          const dOrigem = (c?.direcaoOrigemId || '').toLowerCase().trim();
+          const destNome = (item.destinatarioNome || '').toLowerCase().trim();
+          const remNome = (item.remetenteNome || '').toLowerCase().trim();
+
+          const isDestino = myInstituicoes.some(inst => 
+            dDestino === inst || dDestino.includes(inst) || destNome.includes(inst)
+          );
+          const isOrigem = myInstituicoes.some(inst => 
+            dOrigem === inst || dOrigem.includes(inst) || remNome.includes(inst)
+          );
+          const isSchoolBroadcast = c?.destinatarioTipo === 'todas_escolas' && myInstituicoes.some(id => 
+            id.includes('esc') || id.includes('liceu') || id.includes('colegio') || id.includes('mutu')
+          );
+
+          return isDestino || isOrigem || isSchoolBroadcast;
+        }
+
+        if (item.tipoFluxo === 'protocolo_utente') {
+          const p = item.rawProtocol;
+          const setor = (p?.setorResponsavel || item.destinatarioNome || '').toLowerCase().trim();
+          const nomeEnt = (p?.dadosCriacaoEntidade?.nomeEntidade || '').toLowerCase().trim();
+          return myInstituicoes.some(inst => setor.includes(inst) || nomeEnt.includes(inst));
+        }
+
+        return false;
+      }
+
+      // 3. Gestor de Direção: estritamente da sua direção atribuída
+      const isDirecaoEspecifica = Boolean(
+        (userRole === 'gestor_direcao' || userRole === 'gestor_institucional' || (direcaoFiltroId && direcaoFiltroId !== 'todos' && direcaoFiltroId !== 'admin_geral')) &&
+        !isAdminGeral && !isCoordinator
+      );
+      if (isDirecaoEspecifica) {
+        const fId = (direcaoFiltroId || '').toLowerCase().trim();
+        const dNome = (direcaoNome || '').toLowerCase().trim();
+
+        const isMatchingDir = (myDir: string, target: string) => {
+          if (!myDir || !target) return false;
+          const a = myDir.toLowerCase().trim();
+          const b = target.toLowerCase().trim();
+          if (a === b || a.includes(b) || b.includes(a)) return true;
+          if ((a === 'educacao' || a === 'dme' || a === 'dmed') && (b === 'educacao' || b === 'dme' || b === 'dmed' || b.includes('educa'))) return true;
+          if ((a === 'saude' || a === 'dms') && (b === 'saude' || b === 'dms' || b.includes('saúd') || b.includes('saud'))) return true;
+          if ((a === 'transportes' || a === 'dmttm') && (b === 'transportes' || b === 'dmttm' || b.includes('transp'))) return true;
+          if ((a === 'promocao' || a === 'dmpdei') && (b === 'promocao' || b === 'dmpdei' || b.includes('comerc') || b.includes('promo'))) return true;
+          if ((a === 'fiscalizacao' || a === 'dmf') && (b === 'fiscalizacao' || b === 'dmf' || b.includes('fiscal'))) return true;
+          if ((a === 'agricultura' || a === 'dmapp') && (b === 'agricultura' || b === 'dmapp' || b.includes('agri') || b.includes('pesca'))) return true;
+          if ((a === 'social' || a === 'dmasctjd') && (b === 'social' || b === 'dmasctjd' || b.includes('social') || b.includes('cultur'))) return true;
+          if ((a === 'ambiente' || a === 'dmagrs') && (b === 'ambiente' || b === 'dmagrs' || b.includes('ambien') || b.includes('saneam'))) return true;
+          if ((a === 'obras' || a === 'dmiuh') && (b === 'obras' || b === 'dmiuh' || b.includes('obra') || b.includes('infra'))) return true;
+          if ((a === 'energia' || a === 'dmea') && (b === 'energia' || b === 'dmea' || b.includes('energ') || b.includes('agua'))) return true;
+          return false;
+        };
+
+        if (item.tipoFluxo === 'interno') {
+          const c = item.rawComunicado;
+          const dDestino = (c?.direcaoDestinoId || '').toLowerCase().trim();
+          const dOrigem = (c?.direcaoOrigemId || '').toLowerCase().trim();
+          const destNome = (item.destinatarioNome || '').toLowerCase().trim();
+          const remNome = (item.remetenteNome || '').toLowerCase().trim();
+
+          // Uma direção só recebe/vê mensagens endereçadas a ela, enviadas por ela, ou avisos broadcast gerais para todas as direções
+          const isDestino = isMatchingDir(fId, dDestino) || isMatchingDir(fId, destNome) || (dNome && destNome.includes(dNome));
+          const isOrigem = isMatchingDir(fId, dOrigem) || isMatchingDir(fId, remNome) || (dNome && remNome.includes(dNome));
+          const isBroadcast = c?.destinatarioTipo === 'todas_direcoes';
+
+          return isDestino || isOrigem || isBroadcast;
+        }
+
+        if (item.tipoFluxo === 'protocolo_utente') {
+          const p = item.rawProtocol;
+          const setor = (p?.setorResponsavel || item.destinatarioNome || '').toLowerCase().trim();
+          return isMatchingDir(fId, setor) || (dNome && setor.includes(dNome));
+        }
+
+        return false;
+      }
+
+      // 4. Atendente de Balcão: vê apenas protocolos de utentes para triagem
+      if (userRole === 'atendimento_municipe' || userRole === 'atendente') {
+        return item.tipoFluxo === 'protocolo_utente';
+      }
+
+      // 5. Administrador Geral com filtro de entidade selecionado no dropdown
+      if (isAdminGeral && filtroEntidadeGeral !== 'todos') {
+        const t = filtroEntidadeGeral.toLowerCase().trim();
+        if (item.tipoFluxo === 'interno') {
+          const c = item.rawComunicado;
+          const dDestino = (c?.direcaoDestinoId || '').toLowerCase().trim();
+          const dOrigem = (c?.direcaoOrigemId || '').toLowerCase().trim();
+          const destNome = (item.destinatarioNome || '').toLowerCase().trim();
+          const remNome = (item.remetenteNome || '').toLowerCase().trim();
+          return dDestino === t || dOrigem === t || destNome.includes(t) || remNome.includes(t);
+        }
+        if (item.tipoFluxo === 'protocolo_utente') {
+          const p = item.rawProtocol;
+          const setor = (p?.setorResponsavel || item.destinatarioNome || '').toLowerCase().trim();
+          return setor.includes(t);
+        }
+      }
+
+      return true;
+    });
+  }, [unifiedItems, direcaoFiltroId, direcaoNome, isAdminGeral, isGestorConteudo, filtroEntidadeGeral, userRole, userInstituicoesIds, userInstituicaoDesignada]);
+
+  // Contadores corretos baseados nos itens do contexto da entidade
   const countInterno = useMemo(() => {
-    if (isGestorConteudo) {
-      return unifiedItems.filter(i =>
-        i.tipoFluxo === 'interno' && (
-          i.destinatarioNome.toLowerCase().includes('conteúdo') ||
-          i.destinatarioNome.toLowerCase().includes('portal') ||
-          i.remetenteNome.toLowerCase().includes('conteúdo') ||
-          (i.rawComunicado?.destinatarioTipo === 'gestor_conteudo') ||
-          (i.rawComunicado?.direcaoDestinoId === 'conteudo') ||
-          i.titulo.toLowerCase().includes('publicação') ||
-          i.titulo.toLowerCase().includes('portal') ||
-          i.titulo.toLowerCase().includes('notícia')
-        )
-      ).length;
-    }
-    return unifiedItems.filter(i => i.tipoFluxo === 'interno').length;
-  }, [unifiedItems, isGestorConteudo]);
+    return itemsAutorizados.filter(i => i.tipoFluxo === 'interno').length;
+  }, [itemsAutorizados]);
 
   const countProtocolos = useMemo(() => {
-    return unifiedItems.filter(i => i.tipoFluxo === 'protocolo_utente').length;
-  }, [unifiedItems]);
+    return itemsAutorizados.filter(i => i.tipoFluxo === 'protocolo_utente').length;
+  }, [itemsAutorizados]);
 
   // Itens filtrados pela aba e busca
-  const displayedItems = unifiedItems.filter(item => {
-    if (activeWorkflowTab === 'interno' && item.tipoFluxo !== 'interno') return false;
-    if (activeWorkflowTab === 'protocolos' && item.tipoFluxo !== 'protocolo_utente') return false;
+  const displayedItems = useMemo(() => {
+    return itemsAutorizados.filter(item => {
+      if (activeWorkflowTab === 'interno' && item.tipoFluxo !== 'interno') return false;
+      if (activeWorkflowTab === 'protocolos' && item.tipoFluxo !== 'protocolo_utente') return false;
 
-    if (isGestorConteudo && activeWorkflowTab === 'interno') {
-      // O Gestor de Conteúdo visualiza na aba interna exclusivamente pedidos de publicação e comunicações direcionadas a ele ou ao portal
-      const isParaConteudo =
-        item.destinatarioNome.toLowerCase().includes('conteúdo') ||
-        item.destinatarioNome.toLowerCase().includes('portal') ||
-        item.remetenteNome.toLowerCase().includes('conteúdo') ||
-        (item.rawComunicado?.destinatarioTipo === 'gestor_conteudo') ||
-        (item.rawComunicado?.direcaoDestinoId === 'conteudo') ||
-        item.titulo.toLowerCase().includes('publicação') ||
-        item.titulo.toLowerCase().includes('portal') ||
-        item.titulo.toLowerCase().includes('notícia');
-      if (!isParaConteudo) return false;
-    }
+      if (searchTerm.trim() !== '') {
+        const term = searchTerm.toLowerCase();
+        const match =
+          item.titulo.toLowerCase().includes(term) ||
+          item.protocoloNum.toLowerCase().includes(term) ||
+          item.remetenteNome.toLowerCase().includes(term) ||
+          item.destinatarioNome.toLowerCase().includes(term) ||
+          (item.cidadaoNome && item.cidadaoNome.toLowerCase().includes(term)) ||
+          (item.atendenteNome && item.atendenteNome.toLowerCase().includes(term)) ||
+          item.mensagem.toLowerCase().includes(term);
+        if (!match) return false;
+      }
 
-    if (searchTerm.trim() !== '') {
-      const term = searchTerm.toLowerCase();
-      const match =
-        item.titulo.toLowerCase().includes(term) ||
-        item.protocoloNum.toLowerCase().includes(term) ||
-        item.remetenteNome.toLowerCase().includes(term) ||
-        item.destinatarioNome.toLowerCase().includes(term) ||
-        (item.cidadaoNome && item.cidadaoNome.toLowerCase().includes(term)) ||
-        (item.atendenteNome && item.atendenteNome.toLowerCase().includes(term)) ||
-        item.mensagem.toLowerCase().includes(term);
-      if (!match) return false;
-    }
-
-    return true;
-  });
+      return true;
+    });
+  }, [itemsAutorizados, activeWorkflowTab, searchTerm]);
 
   const {
     currentPage,
@@ -806,15 +999,39 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
             </p>
           </div>
         </div>
-      ) : userRole === 'admin_geral' ? (
+      ) : userRole === 'admin_geral' || isAdminGeral ? (
         <div className="bg-slate-50 border border-slate-200 text-slate-800 rounded-xl px-4 py-3 text-xs flex items-center gap-3 shadow-2xs">
           <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
-            <Landmark className="w-4 h-4" />
+            <Landmark className="w-4 h-4 text-[#1054A3]" />
           </div>
-          <div>
-            <div className="font-bold text-slate-900">Gabinete do Administrador Municipal Geral</div>
+          <div className="flex-1 min-w-0">
+            <div className="font-bold text-slate-900 flex items-center justify-between flex-wrap gap-2">
+              <span>Gabinete do Administrador Municipal Geral</span>
+              <div className="flex items-center gap-1.5 font-normal text-xs">
+                <span className="text-slate-500 font-semibold">Visualizar Entidade:</span>
+                <select
+                  value={filtroEntidadeGeral}
+                  onChange={(e) => setFiltroEntidadeGeral(e.target.value)}
+                  className="bg-white border border-slate-300 rounded-md px-2 py-1 text-slate-700 text-xs font-medium focus:outline-none focus:border-[#1054A3]"
+                >
+                  <option value="todos">Todas as Entidades (Visão Global)</option>
+                  <optgroup label="Administração">
+                    <option value="admin_geral">Administração Geral (Gabinete Central)</option>
+                  </optgroup>
+                  <optgroup label="Direções Municipais">
+                    {LISTA_DIRECOES_MUNICIPAIS.map(d => (
+                      <option key={d.id} value={d.id}>{d.nome}</option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="Instituições e Escolas">
+                    <option value="escola">Escolas / Ensino</option>
+                    <option value="saude">Unidades de Saúde</option>
+                  </optgroup>
+                </select>
+              </div>
+            </div>
             <p className="text-[11px] text-slate-600 leading-relaxed mt-0.5">
-              Canal centralizado e exclusivo de receção e despacho das <strong>SMS e protocolos</strong> da Administração Municipal.
+              Canal centralizado de receção e despacho das <strong>SMS e protocolos</strong>. {filtroEntidadeGeral !== 'todos' ? `A exibir apenas mensagens da entidade selecionada (${filtroEntidadeGeral}).` : 'Cada direção e escola possui canal isolado e recebe apenas as comunicações destinadas a si.'}
             </p>
           </div>
         </div>
@@ -1160,7 +1377,7 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
                         </div>
                         <button
                           type="button"
-                          onClick={() => handleDownloadPdf(item.documentoPdf!, item.rawProtocol)}
+                          onClick={() => handleDownloadPdf(item.documentoPdf!, item.rawProtocol, item.rawComunicado)}
                           className="px-2.5 py-1 bg-white hover:bg-slate-100 text-[#1054A3] text-xs font-semibold rounded-md border border-slate-300 flex items-center gap-1.5 cursor-pointer shadow-2xs self-start sm:self-auto"
                         >
                           <Download className="w-3.5 h-3.5" />
@@ -1314,10 +1531,7 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
                     className="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg font-medium text-slate-800 focus:outline-none focus:border-[#1054A3] focus:bg-white"
                   >
                     <optgroup label="Administração Municipal">
-                      <option value="admin_geral">Administração Geral (Gabinete do Administrador Geral - Exclusivo)</option>
-                    </optgroup>
-                    <optgroup label="Portal Municipal & Publicações">
-                      <option value="gestor_conteudo">Gestor de Conteúdo (Atualizações e Notícias do Portal via SMS + PDF)</option>
+                      <option value="admin_geral">Administração Geral (Gabinete do Administrador Geral)</option>
                     </optgroup>
                     <optgroup label="Direções Municipais (11 Pastas)">
                       {LISTA_DIRECOES_MUNICIPAIS.map((dir) => (
@@ -1325,6 +1539,18 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
                           {dir.nome}
                         </option>
                       ))}
+                    </optgroup>
+                    <optgroup label="Instituições de Ensino & Saúde">
+                      <option value="todas_escolas">Rede Escolar de Cacuaco (Todas as Escolas)</option>
+                      <option value="escola_mutu">Magistério Mutu-ya-Kevela Cacuaco</option>
+                      <option value="escola_4001">Complexo Escolar nº 4001 - Vila Sede</option>
+                      <option value="escola_4020">Escola Primária nº 4020 - Kicolo</option>
+                      <option value="escola_4055">Liceu nº 4055 - Sequele</option>
+                      <option value="hospital_cacuaco">Hospital Municipal de Cacuaco</option>
+                      <option value="centro_kicolo">Centro Materno-Infantil do Kicolo</option>
+                    </optgroup>
+                    <optgroup label="Portal Municipal & Publicações">
+                      <option value="gestor_conteudo">Gestor de Conteúdo (Atualizações e Notícias do Portal via SMS + PDF)</option>
                     </optgroup>
                   </select>
                 </div>

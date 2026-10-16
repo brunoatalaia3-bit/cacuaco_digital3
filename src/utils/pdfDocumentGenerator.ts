@@ -424,7 +424,7 @@ export function descarregarPdfProtocolo(dados: PdfDocumentOptions, nomeArquivo?:
 }
 
 /**
- * Descarrega o PDF de forma segura via Blob, suportando dataUrl existente ou gerando em tempo de execução
+ * Descarrega o PDF ou Imagem de forma segura via Blob, suportando dataUrl existente ou gerando em tempo de execução
  */
 export function descarregarPdfSeguro(
   nomeArquivo: string,
@@ -432,19 +432,53 @@ export function descarregarPdfSeguro(
   dadosFallback?: PdfDocumentOptions
 ): void {
   try {
-    const safeName = nomeArquivo.toLowerCase().endsWith('.pdf') ? nomeArquivo : `${nomeArquivo}.pdf`;
+    const isImage = (dataUrl && dataUrl.startsWith('data:image/')) || 
+      nomeArquivo.toLowerCase().endsWith('.png') || 
+      nomeArquivo.toLowerCase().endsWith('.jpg') || 
+      nomeArquivo.toLowerCase().endsWith('.jpeg') || 
+      nomeArquivo.toLowerCase().endsWith('.webp');
+
+    const defaultExt = isImage ? '.png' : '.pdf';
+    const safeName = nomeArquivo.includes('.') ? nomeArquivo : `${nomeArquivo}${defaultExt}`;
+
+    // 1. Tratamento para Imagens (PNG/JPG/WebP)
+    if (isImage && dataUrl && dataUrl.startsWith('data:image/')) {
+      try {
+        const parts = dataUrl.split(',');
+        const mimeMatch = parts[0].match(/:(.*?);/);
+        const mime = mimeMatch ? mimeMatch[1] : 'image/png';
+        const byteCharacters = atob(parts[1]);
+        const byteNumbers = new Array(byteCharacters.length);
+        for (let i = 0; i < byteCharacters.length; i++) {
+          byteNumbers[i] = byteCharacters.charCodeAt(i);
+        }
+        const byteArray = new Uint8Array(byteNumbers);
+        const blob = new Blob([byteArray], { type: mime });
+        const blobUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = blobUrl;
+        link.download = safeName;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
+        return;
+      } catch (imgErr) {
+        console.warn('Fallback para download direto de imagem:', imgErr);
+      }
+    }
 
     const isPlaceholderSample = !dataUrl || 
       dataUrl.includes('JVBERi0xLjQKJcTl8uXrp/Og0MTGCjQgMCBvYmoKPDwKL0NyZWF0b3IgKFBvcnRhbCBNdW5pY2lwYWwgZGUgQ2FjdWFjby') || 
       dataUrl.length < 1500;
 
-    // 1. Se temos dados de fallback autênticos e o dataUrl é o sample placeholder ou está ausente, gera o PDF timbrado oficial
+    // 2. Se temos dados de fallback autênticos e o dataUrl é o sample placeholder ou está ausente, gera o PDF timbrado oficial
     if (dadosFallback && isPlaceholderSample) {
       descarregarPdfProtocolo(dadosFallback, safeName);
       return;
     }
 
-    // 2. Se tem dataUrl válido base64 ou blob (documento real carregado)
+    // 3. Se tem dataUrl válido base64 (documento PDF real carregado)
     if (dataUrl && dataUrl.startsWith('data:application/pdf;base64,')) {
       try {
         const base64Data = dataUrl.split(',')[1];
@@ -462,21 +496,21 @@ export function descarregarPdfSeguro(
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
-        setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
         return;
       } catch (e) {
-        console.warn('Fallback para download direto de dataUrl:', e);
+        console.warn('Fallback para download de PDF:', e);
       }
     }
 
-    // 3. Se temos dados de fallback para gerar PDF autêntico
+    // 4. Se temos dados de fallback para gerar PDF autêntico
     if (dadosFallback) {
       descarregarPdfProtocolo(dadosFallback, safeName);
       return;
     }
 
-    // 4. Fallback genérico para dataUrl
-    if (dataUrl) {
+    // 5. Fallback genérico para dataUrl existente
+    if (dataUrl && dataUrl.length > 50) {
       const link = document.createElement('a');
       link.href = dataUrl;
       link.download = safeName;
@@ -486,6 +520,11 @@ export function descarregarPdfSeguro(
     }
   } catch (err) {
     console.error('Erro no descarregarPdfSeguro:', err);
+    if (dadosFallback) {
+      try {
+        descarregarPdfProtocolo(dadosFallback, nomeArquivo);
+      } catch {}
+    }
   }
 }
 

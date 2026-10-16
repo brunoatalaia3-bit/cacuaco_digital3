@@ -3286,6 +3286,8 @@ export const AdminPage: React.FC = () => {
                           userEmail={userSession.email}
                           userNome={userSession.nome}
                           userCargo={userSession.cargo}
+                          userInstituicoesIds={userSession.instituicoesIds}
+                          userInstituicaoDesignada={userSession.instituicaoDesignada}
                           initialTab={gestorDirecaoTab === 'protocolos' ? 'protocolos' : 'interno'}
                         />
                       ) : (
@@ -4282,6 +4284,8 @@ export const AdminPage: React.FC = () => {
                   userEmail={userSession.email}
                   userNome={userSession.nome}
                   userCargo={userSession.cargo}
+                  userInstituicoesIds={userSession.instituicoesIds}
+                  userInstituicaoDesignada={userSession.instituicaoDesignada}
                   initialTab="protocolos"
                 />
               )}

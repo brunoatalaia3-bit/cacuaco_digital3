@@ -92,6 +92,16 @@ export const AdminDirecoes: React.FC<AdminDirecoesProps> = ({
   const [newOcorrenciaLocal, setNewOcorrenciaLocal] = useState('');
   const [newOcorrenciaPrioridade, setNewOcorrenciaPrioridade] = useState<'Baixa' | 'Média' | 'Alta' | 'Urgente'>('Média');
 
+  // Modal para Editar Dados da Direção (Exclusivo do Gestor Titular desta Direção)
+  const [isEditDirModalOpen, setIsEditDirModalOpen] = useState(false);
+  const [editDirDirector, setEditDirDirector] = useState('');
+  const [editDirCargo, setEditDirCargo] = useState('');
+  const [editDirTelefone, setEditDirTelefone] = useState('');
+  const [editDirEmail, setEditDirEmail] = useState('');
+  const [editDirLocalizacao, setEditDirLocalizacao] = useState('');
+  const [editDirDescPublica, setEditDirDescPublica] = useState('');
+  const [editDirDescInterna, setEditDirDescInterna] = useState('');
+
   useEffect(() => {
     setDirecoes(getStoredDirecoesData());
     setEscolas(getStoredEscolasDetalhadas());
@@ -101,11 +111,67 @@ export const AdminDirecoes: React.FC<AdminDirecoesProps> = ({
   // Role permissions checks: Administrador Geral e Adjunto têm visão global e somente leitura de Direcções e Instituições
   const isAdmin = userRole === 'admin_geral' || userRole === 'admin' || userRole === 'admin_auxiliar';
   const isEffectiveReadOnly = isReadOnly || userRole === 'admin_geral' || userRole === 'admin_auxiliar' || userRole === 'visualizador';
-  const isGestorDirecao = !isEffectiveReadOnly && (userRole === 'gestor_direcao' || userRole === 'gestor_institucional');
-  const isOperator = !isEffectiveReadOnly && (userRole === 'operador' || userRole === 'operador_institucional');
 
-  // Get active directorate
-  const activeDirecao = direcoes.find(d => d.id === selectedDirecaoId) || direcoes[0];
+  // Sincronizar e bloquear no escopo da Direção do Gestor
+  useEffect(() => {
+    if (userDirecaoScope && direcoes.length > 0) {
+      const matched = direcoes.find(d => 
+        d.id === userDirecaoScope || 
+        (userDirecaoScope === 'educacao' && (d.id === 'dmed' || d.id === 'dme')) ||
+        (userDirecaoScope === 'saude' && d.id === 'dms') ||
+        (userDirecaoScope === 'transportes' && d.id === 'dmttm') ||
+        (userDirecaoScope === 'promocao' && d.id === 'dmpdei') ||
+        (userDirecaoScope === 'fiscalizacao' && d.id === 'dmf') ||
+        (userDirecaoScope === 'agricultura' && d.id === 'dmapp') ||
+        (userDirecaoScope === 'social' && d.id === 'dmasctjd') ||
+        (userDirecaoScope === 'ambiente' && d.id === 'dmagrs') ||
+        (userDirecaoScope === 'obras' && d.id === 'dmiuh') ||
+        (userDirecaoScope === 'energia' && d.id === 'dmea')
+      );
+      if (matched) {
+        setSelectedDirecaoId(matched.id);
+      }
+    }
+  }, [userDirecaoScope, direcoes]);
+
+  // Obter Direção ativa
+  const activeDirecao = direcoes.find(d => {
+    if (selectedDirecaoId) return d.id === selectedDirecaoId;
+    if (userDirecaoScope) {
+      return d.id === userDirecaoScope ||
+        (userDirecaoScope === 'educacao' && (d.id === 'dmed' || d.id === 'dme')) ||
+        (userDirecaoScope === 'saude' && d.id === 'dms') ||
+        (userDirecaoScope === 'transportes' && d.id === 'dmttm') ||
+        (userDirecaoScope === 'promocao' && d.id === 'dmpdei') ||
+        (userDirecaoScope === 'fiscalizacao' && d.id === 'dmf') ||
+        (userDirecaoScope === 'agricultura' && d.id === 'dmapp') ||
+        (userDirecaoScope === 'social' && d.id === 'dmasctjd') ||
+        (userDirecaoScope === 'ambiente' && d.id === 'dmagrs') ||
+        (userDirecaoScope === 'obras' && d.id === 'dmiuh') ||
+        (userDirecaoScope === 'energia' && d.id === 'dmea');
+    }
+    return true;
+  }) || direcoes[0];
+
+  // Regra Estrita: SOMENTE o Gestor de Direção atribuído a ESTA direção pode editar os seus dados
+  const isGestorDestaDirecao = !isEffectiveReadOnly && (userRole === 'gestor_direcao' || userRole === 'gestor_institucional') && Boolean(
+    userDirecaoScope && activeDirecao && (
+      activeDirecao.id === userDirecaoScope ||
+      (userDirecaoScope === 'educacao' && (activeDirecao.id === 'dmed' || activeDirecao.id === 'dme' || activeDirecao.id === 'educacao')) ||
+      (userDirecaoScope === 'saude' && (activeDirecao.id === 'dms' || activeDirecao.id === 'saude')) ||
+      (userDirecaoScope === 'transportes' && (activeDirecao.id === 'dmttm' || activeDirecao.id === 'transportes')) ||
+      (userDirecaoScope === 'promocao' && (activeDirecao.id === 'dmpdei' || activeDirecao.id === 'promocao')) ||
+      (userDirecaoScope === 'fiscalizacao' && (activeDirecao.id === 'dmf' || activeDirecao.id === 'fiscalizacao')) ||
+      (userDirecaoScope === 'agricultura' && (activeDirecao.id === 'dmapp' || activeDirecao.id === 'agricultura')) ||
+      (userDirecaoScope === 'social' && (activeDirecao.id === 'dmasctjd' || activeDirecao.id === 'social')) ||
+      (userDirecaoScope === 'ambiente' && (activeDirecao.id === 'dmagrs' || activeDirecao.id === 'ambiente')) ||
+      (userDirecaoScope === 'obras' && (activeDirecao.id === 'dmiuh' || activeDirecao.id === 'obras')) ||
+      (userDirecaoScope === 'energia' && (activeDirecao.id === 'dmea' || activeDirecao.id === 'energia'))
+    )
+  );
+
+  const isGestorDirecao = isGestorDestaDirecao;
+  const isOperator = !isEffectiveReadOnly && (userRole === 'operador' || userRole === 'operador_institucional');
 
   // Helper for directorate icon
   const getDirecaoIcon = (iconeName: string) => {
@@ -400,6 +466,36 @@ export const AdminDirecoes: React.FC<AdminDirecoesProps> = ({
     onShowFeedback('Ocorrência / Necessidade registada internamente!');
   };
 
+  // Handle Save Direção (Exclusivo do Gestor de Direção)
+  const handleSalvarDirecao = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isGestorDestaDirecao || !activeDirecao) {
+      alert('AÇÃO BLOQUEADA: Apenas o Gestor de Direção atribuído a esta pasta tem autorização para alterar estes dados.');
+      return;
+    }
+
+    const updatedDirs = direcoes.map(dir => {
+      if (dir.id === activeDirecao.id) {
+        return {
+          ...dir,
+          director: editDirDirector.trim() || dir.director,
+          directorCargo: editDirCargo.trim() || dir.directorCargo,
+          directorTelefone: editDirTelefone.trim() || dir.directorTelefone,
+          directorEmail: editDirEmail.trim() || dir.directorEmail,
+          localizacao: editDirLocalizacao.trim() || dir.localizacao,
+          descricaoPublica: editDirDescPublica.trim() || dir.descricaoPublica,
+          descricaoInterna: editDirDescInterna.trim() || dir.descricaoInterna
+        };
+      }
+      return dir;
+    });
+
+    setDirecoes(updatedDirs);
+    saveStoredDirecoesData(updatedDirs);
+    setIsEditDirModalOpen(false);
+    onShowFeedback(`Dados da "${activeDirecao.nome}" atualizados com sucesso pelo Gestor de Direção!`);
+  };
+
   // Get total units count for this directorate
   const getInstituicoesCount = (dirId: string) => {
     if (dirId === 'dme') return escolas.length;
@@ -432,31 +528,41 @@ export const AdminDirecoes: React.FC<AdminDirecoesProps> = ({
           </div>
 
           {/* Quick Directorate Selector Dropdown */}
-          <div className="flex items-center gap-2.5 bg-slate-50 p-2 sm:p-2.5 rounded-xl border border-slate-200/80 shrink-0 self-start xl:self-center w-full sm:w-auto">
-            <div className="flex items-center gap-2 text-xs font-bold text-slate-700 whitespace-nowrap shrink-0">
+          {userDirecaoScope ? (
+            <div className="flex items-center gap-2.5 bg-blue-50 p-2 sm:p-2.5 rounded-xl border border-blue-200/80 shrink-0 self-start xl:self-center">
               <Building2 className="w-4 h-4 text-[#1054A3]" />
-              <span>Direção:</span>
+              <div className="text-left">
+                <span className="text-[10px] font-extrabold text-[#1054A3] uppercase block tracking-wider">Direção Atribuída</span>
+                <span className="text-xs font-extrabold text-slate-900">{activeDirecao?.sigla} — {activeDirecao?.nome}</span>
+              </div>
             </div>
-            <select
-              value={selectedDirecaoId || ''}
-              onChange={(e) => {
-                setSelectedDirecaoId(e.target.value || null);
-                setActiveSubTab('resumo');
-              }}
-              className="w-full sm:w-64 bg-white border border-slate-300 rounded-lg px-3 py-1.5 text-xs font-bold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500 shadow-2xs"
-            >
-              <option value="">Visão Geral (Todas as 10 Direções)</option>
-              {direcoes.map(dir => (
-                <option key={dir.id} value={dir.id}>
-                  {dir.sigla} — {dir.nome.replace('Direção Municipal ', '')}
-                </option>
-              ))}
-            </select>
-          </div>
+          ) : (
+            <div className="flex items-center gap-2.5 bg-slate-50 p-2 sm:p-2.5 rounded-xl border border-slate-200/80 shrink-0 self-start xl:self-center w-full sm:w-auto">
+              <div className="flex items-center gap-2 text-xs font-bold text-slate-700 whitespace-nowrap shrink-0">
+                <Building2 className="w-4 h-4 text-[#1054A3]" />
+                <span>Direção:</span>
+              </div>
+              <select
+                value={selectedDirecaoId || ''}
+                onChange={(e) => {
+                  setSelectedDirecaoId(e.target.value || null);
+                  setActiveSubTab('resumo');
+                }}
+                className="w-full sm:w-64 bg-white border border-slate-300 rounded-lg px-3 py-1.5 text-xs font-bold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500 shadow-2xs"
+              >
+                <option value="">Visão Geral (Todas as 10 Direções)</option>
+                {direcoes.map(dir => (
+                  <option key={dir.id} value={dir.id}>
+                    {dir.sigla} — {dir.nome.replace('Direção Municipal ', '')}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
 
         {/* SEARCH BAR (Visible in Overview Mode) */}
-        {!selectedDirecaoId && (
+        {!selectedDirecaoId && !userDirecaoScope && (
           <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
             <div className="relative flex-1 max-w-md">
               <Search className="w-4 h-4 absolute left-3.5 top-3 text-slate-400" />
@@ -561,18 +667,27 @@ export const AdminDirecoes: React.FC<AdminDirecoesProps> = ({
           
           {/* TOP BREADCRUMB & BACK BUTTON */}
           <div className="flex items-center justify-between">
-            <button
-              onClick={() => setSelectedDirecaoId(null)}
-              className="px-3 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
-            >
-              <ChevronRight className="w-3.5 h-3.5 rotate-180" />
-              <span>Voltar para as 10 Direções</span>
-            </button>
+            {!userDirecaoScope ? (
+              <button
+                onClick={() => setSelectedDirecaoId(null)}
+                className="px-3 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+              >
+                <ChevronRight className="w-3.5 h-3.5 rotate-180" />
+                <span>Voltar para as 10 Direções</span>
+              </button>
+            ) : (
+              <div className="flex items-center gap-2 px-3 py-1.5 bg-blue-50 border border-blue-200 rounded-xl text-xs font-bold text-[#1054A3]">
+                <Building2 className="w-3.5 h-3.5" />
+                <span>Painel da Sua Direção Atribuída</span>
+              </div>
+            )}
 
             <div className="flex items-center gap-2">
               <span className="text-xs text-slate-500">Acesso:</span>
-              <span className="px-2 py-0.5 bg-blue-50 text-blue-800 rounded font-bold text-xs uppercase">
-                {userRole.replace('_', ' ')}
+              <span className={`px-2 py-0.5 rounded font-bold text-xs uppercase ${
+                isGestorDestaDirecao ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-50 text-blue-800'
+              }`}>
+                {isGestorDestaDirecao ? 'Gestor Titular (Edição Ativa)' : userRole.replace('_', ' ') + ' (Somente Leitura)'}
               </span>
             </div>
           </div>
@@ -639,6 +754,30 @@ export const AdminDirecoes: React.FC<AdminDirecoesProps> = ({
                     <span className="truncate">{activeDirecao.localizacao}</span>
                   </div>
                 </div>
+
+                {isGestorDestaDirecao ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditDirDirector(activeDirecao.director);
+                      setEditDirCargo(activeDirecao.directorCargo);
+                      setEditDirTelefone(activeDirecao.directorTelefone);
+                      setEditDirEmail(activeDirecao.directorEmail);
+                      setEditDirLocalizacao(activeDirecao.localizacao);
+                      setEditDirDescPublica(activeDirecao.descricaoPublica);
+                      setEditDirDescInterna(activeDirecao.descricaoInterna);
+                      setIsEditDirModalOpen(true);
+                    }}
+                    className="w-full mt-2 py-1.5 px-3 bg-[#1054A3] hover:bg-blue-800 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>Editar Dados da Direção</span>
+                  </button>
+                ) : (
+                  <div className="mt-2 py-1 px-2.5 bg-slate-100 rounded-lg text-[10px] text-slate-500 font-semibold text-center border border-slate-200">
+                    🔒 Somente Leitura (Gestor Titular)
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -1155,13 +1294,15 @@ export const AdminDirecoes: React.FC<AdminDirecoesProps> = ({
                   </p>
                 </div>
 
-                <button
-                  onClick={() => setIsNewOcorrenciaModalOpen(true)}
-                  className="px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Registar Ocorrência</span>
-                </button>
+                {isGestorDestaDirecao && (
+                  <button
+                    onClick={() => setIsNewOcorrenciaModalOpen(true)}
+                    className="px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Registar Ocorrência</span>
+                  </button>
+                )}
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1592,6 +1733,133 @@ export const AdminDirecoes: React.FC<AdminDirecoesProps> = ({
           userRole={userRole}
           isReadOnly={isEffectiveReadOnly}
         />
+      )}
+
+      {/* MODAL: EDITAR DADOS DA DIREÇÃO (EXCLUSIVO DO GESTOR TITULAR) */}
+      {isEditDirModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-150">
+          <div className="bg-white w-full max-w-xl rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-auto animate-in zoom-in-95 duration-150">
+            <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <Building2 className="w-5 h-5 text-blue-400" />
+                <div>
+                  <h3 className="font-extrabold text-sm sm:text-base">
+                    Editar Dados da Direção Municipal
+                  </h3>
+                  <p className="text-[11px] text-slate-300">
+                    {activeDirecao.nome}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsEditDirModalOpen(false)}
+                className="text-slate-400 hover:text-white p-1 rounded-lg cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSalvarDirecao} className="p-5 space-y-4 max-h-[80vh] overflow-y-auto text-xs">
+              <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-blue-900 text-xs">
+                <strong>Competência Exclusiva do Gestor de Direção:</strong> As alterações realizadas aqui refletem na ficha institucional da Direção no portal e nos documentos oficiais.
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-700 font-bold mb-1">Nome do(a) Director(a) *</label>
+                  <input
+                    type="text"
+                    required
+                    value={editDirDirector}
+                    onChange={(e) => setEditDirDirector(e.target.value)}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl font-semibold text-slate-900 focus:bg-white focus:border-blue-600 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-700 font-bold mb-1">Cargo Oficial *</label>
+                  <input
+                    type="text"
+                    required
+                    value={editDirCargo}
+                    onChange={(e) => setEditDirCargo(e.target.value)}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl font-semibold text-slate-900 focus:bg-white focus:border-blue-600 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-700 font-bold mb-1">Telefone de Contacto *</label>
+                  <input
+                    type="text"
+                    required
+                    value={editDirTelefone}
+                    onChange={(e) => setEditDirTelefone(e.target.value)}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl font-semibold text-slate-900 focus:bg-white focus:border-blue-600 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-700 font-bold mb-1">E-mail Institucional *</label>
+                  <input
+                    type="email"
+                    required
+                    value={editDirEmail}
+                    onChange={(e) => setEditDirEmail(e.target.value)}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl font-semibold text-slate-900 focus:bg-white focus:border-blue-600 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-700 font-bold mb-1">Localização Física / Edifício *</label>
+                <input
+                  type="text"
+                  required
+                  value={editDirLocalizacao}
+                  onChange={(e) => setEditDirLocalizacao(e.target.value)}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl font-semibold text-slate-900 focus:bg-white focus:border-blue-600 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-700 font-bold mb-1">Descrição Pública (Missão para os Munícipes)</label>
+                <textarea
+                  rows={3}
+                  value={editDirDescPublica}
+                  onChange={(e) => setEditDirDescPublica(e.target.value)}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 focus:bg-white focus:border-blue-600 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-700 font-bold mb-1">Atribuições Administrativas & Internas</label>
+                <textarea
+                  rows={3}
+                  value={editDirDescInterna}
+                  onChange={(e) => setEditDirDescInterna(e.target.value)}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 focus:bg-white focus:border-blue-600 focus:outline-none"
+                />
+              </div>
+
+              <div className="pt-3 border-t border-slate-200 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setIsEditDirModalOpen(false)}
+                  className="px-4 py-2 border border-slate-300 rounded-xl text-slate-700 font-semibold hover:bg-slate-50 cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-[#1054A3] hover:bg-blue-800 text-white font-bold rounded-xl shadow-xs cursor-pointer"
+                >
+                  Guardar Alterações da Direção
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
 
     </div>

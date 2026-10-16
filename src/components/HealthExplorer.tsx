@@ -347,7 +347,8 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
     }
 
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
+      const dataUrl = reader.result as string;
       const tamanhoFormatado = file.size > 1024 * 1024
         ? `${(file.size / (1024 * 1024)).toFixed(2)} MB`
         : `${(file.size / 1024).toFixed(1)} KB`;
@@ -355,8 +356,24 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
       setPdfAnexo({
         nome: file.name,
         tamanho: tamanhoFormatado,
-        dataUrl: reader.result as string
+        dataUrl
       });
+
+      try {
+        const { salvarAnexoNoStorage } = await import('../utils/attachmentStorage');
+        await salvarAnexoNoStorage({
+          id: `saude-anx-${Date.now()}`,
+          nome: file.name,
+          tamanho: tamanhoFormatado,
+          tamanhoBytes: file.size,
+          tipoMime: 'application/pdf',
+          dataUrl,
+          dataUpload: new Date().toLocaleDateString('pt-PT'),
+          origem: 'saude_explorer'
+        });
+      } catch (e) {
+        console.warn('Aviso ao armazenar anexo de saúde:', e);
+      }
     };
     reader.readAsDataURL(file);
   };
@@ -392,6 +409,7 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
       bairro: newNeighborhood.trim() || 'Vila Sede',
       tipoPedido: 'Requerimento de Criação de Entidade',
       categoria: 'Saúde',
+      direcaoDestino: 'saude',
       prioridade: 'Média',
       assunto: `Requerimento para Licenciamento e Abertura: ${newName.trim()}`,
       mensagem: `Solicitação formal de abertura e licenciamento da unidade de saúde "${newName.trim()}" (${newCategory}, regime ${newType === 'publica' ? 'Público' : 'Privado'}), no Bairro ${newNeighborhood.trim() || 'Vila Sede'}, Distrito de ${newDistrict}. Promotor responsável: ${promotorNome.trim()} (${promotorTelefone.trim()}). ${observacoesRequerimento ? 'Observações: ' + observacoesRequerimento : ''}${pdfAnexo ? ' [Documento PDF Anexado: ' + pdfAnexo.nome + ']' : ''}`,

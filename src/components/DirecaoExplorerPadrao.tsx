@@ -98,7 +98,8 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
     }
 
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
+      const dataUrl = reader.result as string;
       const tamanhoFormatado = file.size > 1024 * 1024
         ? `${(file.size / (1024 * 1024)).toFixed(2)} MB`
         : `${(file.size / 1024).toFixed(1)} KB`;
@@ -106,8 +107,24 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
       setPdfAnexo({
         nome: file.name,
         tamanho: tamanhoFormatado,
-        dataUrl: reader.result as string
+        dataUrl
       });
+
+      try {
+        const { salvarAnexoNoStorage } = await import('../utils/attachmentStorage');
+        await salvarAnexoNoStorage({
+          id: `dir-anx-${config.dirId}-${Date.now()}`,
+          nome: file.name,
+          tamanho: tamanhoFormatado,
+          tamanhoBytes: file.size,
+          tipoMime: 'application/pdf',
+          dataUrl,
+          dataUpload: new Date().toLocaleDateString('pt-PT'),
+          origem: config.dirId
+        });
+      } catch (e) {
+        console.warn('Aviso ao guardar anexo na direção:', e);
+      }
     };
     reader.readAsDataURL(file);
   };
@@ -358,6 +375,7 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
       bairro: novoBairro.trim() || 'Vila Sede',
       tipoPedido: 'Requerimento de Criação de Entidade',
       categoria: config.nomeDirecao,
+      direcaoDestino: config.dirId,
       prioridade: 'Média',
       assunto: `Registo / Cadastro Oficial: ${criada.nome}`,
       mensagem: `Cadastro oficial da entidade "${criada.nome}" (${catLabel}) no Bairro ${criada.bairro}, Distrito de ${criada.distrito}. Director: ${criada.director?.nome || criada.responsavelNome} (${criada.telefone}). Alvará/NIF: ${criada.nifOuAlvara || 'N/A'}.${pdfAnexo ? ' [Documento PDF Anexado: ' + pdfAnexo.nome + ']' : ''}`,

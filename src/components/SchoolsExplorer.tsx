@@ -403,7 +403,8 @@ export const SchoolsExplorer: React.FC = () => {
     }
 
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
+      const dataUrl = reader.result as string;
       const tamanhoFormatado = file.size > 1024 * 1024
         ? `${(file.size / (1024 * 1024)).toFixed(2)} MB`
         : `${(file.size / 1024).toFixed(1)} KB`;
@@ -411,8 +412,24 @@ export const SchoolsExplorer: React.FC = () => {
       setPdfAnexo({
         nome: file.name,
         tamanho: tamanhoFormatado,
-        dataUrl: reader.result as string
+        dataUrl
       });
+
+      try {
+        const { salvarAnexoNoStorage } = await import('../utils/attachmentStorage');
+        await salvarAnexoNoStorage({
+          id: `escola-anx-${Date.now()}`,
+          nome: file.name,
+          tamanho: tamanhoFormatado,
+          tamanhoBytes: file.size,
+          tipoMime: 'application/pdf',
+          dataUrl,
+          dataUpload: new Date().toLocaleDateString('pt-PT'),
+          origem: 'escolas_explorer'
+        });
+      } catch (e) {
+        console.warn('Aviso ao armazenar anexo PDF de escola:', e);
+      }
     };
     reader.readAsDataURL(file);
   };

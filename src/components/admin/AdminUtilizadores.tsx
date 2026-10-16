@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { 
   Users, UserPlus, Key, Shield, Check, X, Edit3, Trash2, CheckCircle2, XCircle, Search, 
-  ShieldAlert, Lock, CheckSquare, Square, Info, ShieldCheck, UserCheck, AlertTriangle,
+  ShieldAlert, Lock, CheckSquare, Square, Info, ShieldCheck, UserCheck, UserX, AlertTriangle,
   Building2, GraduationCap, Clock, AlertCircle, Eye, SlidersHorizontal, ChevronDown, 
   Layers, Landmark, CheckCheck, RefreshCw, Sparkles, Save, Plus
 } from 'lucide-react';
@@ -348,6 +348,8 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
     const cleanDir = dirId.trim().toLowerCase();
     return utilizadores.find(u => {
       if (excludeUserId !== undefined && String(u.id) === String(excludeUserId)) return false;
+      // Mandato revogado ou conta desativada desocupa a direção
+      if (u.status === 'Desativada' || (u.status as string) === 'Revogada') return false;
       const isGestorDir = u.nivel === 'gestor_direcao' || u.nivel === 'gestor_institucional';
       if (!isGestorDir) return false;
       const uDir = (u.direcaoId || u.areaSetorial || '').trim().toLowerCase();
@@ -361,7 +363,15 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
     const cleanTarget = instIdOrName.trim().toLowerCase();
     return utilizadores.find(u => {
       if (excludeUserId !== undefined && String(u.id) === String(excludeUserId)) return false;
-      if ((u.nivel as string) === 'gestor_instituicao') return false;
+      if (u.status === 'Desativada' || (u.status as string) === 'Revogada') return false;
+      const isGestorInst = (
+        u.nivel === 'coordenador_instituicao' ||
+        (u.nivel as string) === 'gestor_instituicao' ||
+        (u.nivel as string) === 'director' ||
+        (u.nivel as string) === 'ROLE_DIRECTOR' ||
+        (u.nivel as string) === 'ponto_focal_instituicao'
+      );
+      if (!isGestorInst) return false;
       const ids = u.instituicoesIds || (u.instituicaoDesignada ? [u.instituicaoDesignada] : []);
       return ids.some(id => id.trim().toLowerCase() === cleanTarget);
     });
@@ -451,18 +461,29 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
 
   // Alternar instituição na seleção
   const toggleInstituicao = (instId: string) => {
-    // Para Gestor de Instituição: Regra estrita de 1 Gestor Titular (Diretor) por Escola/Unidade
-    if ((formData.nivel as string) === 'gestor_instituicao') {
+    // Para Coordenador de Instituição (Coordenador, Gestor de Instituição e Operador - Tudo em Um):
+    // Regra estrita: Responsável por uma ÚNICA instituição e não mais.
+    const isCoordenadorPerfil = (
+      formData.nivel === 'coordenador_instituicao' ||
+      (formData.nivel as string) === 'gestor_instituicao' ||
+      (formData.nivel as string) === 'operador_institucional' ||
+      (formData.nivel as string) === 'operador' ||
+      (formData.nivel as string) === 'ponto_focal_instituicao' ||
+      (formData.nivel as string) === 'director' ||
+      formData.ambitoTipo === 'instituicao'
+    );
+
+    if (isCoordenadorPerfil) {
       const titularAtual = getGestorInstituicaoTitular(instId, editingUser?.id);
       if (titularAtual) {
         const instObj = INSTITUICOES_BASE.find(i => i.id === instId);
         const instNome = instObj?.nome || instId;
         alert(
-          `REGRA DE UNICIDADE INSTITUCIONAL:\n\nA escola/instituição "${instNome}" já possui um Gestor Titular (Diretor) nomeado:\n${titularAtual.nome} (${titularAtual.cargo})\n\nDe acordo com a orgânica municipal, cada escola só pode ter 1 Gestor Titular. Para transferir a escola para outro gestor, é obrigatório primeiro eliminar a conta do titular atual.`
+          `REGRA DE UNICIDADE INSTITUCIONAL:\n\nA escola/instituição "${instNome}" já possui um Coordenador Titular nomeado:\n${titularAtual.nome} (${titularAtual.cargo})\n\nDe acordo com a orgânica municipal, cada instituição só pode ter 1 único Coordenador Responsável e cada Coordenador responde por uma única instituição e não mais.`
         );
         return;
       }
-      // Seleção exclusiva de 1 instituição por Gestor Titular
+      // Seleção exclusiva de 1 instituição (responsável por uma única instituição e não mais)
       setFormData(prev => {
         const alreadySel = prev.instituicoesIds.includes(instId);
         return {
@@ -473,7 +494,7 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
       return;
     }
 
-    // Para Operadores Institucionais ou outros níveis: seleção múltipla normal
+    // Para outros níveis: seleção múltipla normal
     setFormData(prev => {
       const exists = prev.instituicoesIds.includes(instId);
       const updated = exists ? prev.instituicoesIds.filter(i => i !== instId) : [...prev.instituicoesIds, instId];
@@ -485,11 +506,19 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
   const handleAddCustomInst = () => {
     const trimmed = customInstInput.trim();
     if (!trimmed) return;
-    if (!formData.instituicoesIds.includes(trimmed)) {
+    const isCoordenadorPerfil = formData.nivel === 'coordenador_instituicao' || formData.ambitoTipo === 'instituicao';
+    if (isCoordenadorPerfil) {
       setFormData(prev => ({
         ...prev,
-        instituicoesIds: [...prev.instituicoesIds, trimmed]
+        instituicoesIds: [trimmed]
       }));
+    } else {
+      if (!formData.instituicoesIds.includes(trimmed)) {
+        setFormData(prev => ({
+          ...prev,
+          instituicoesIds: [...prev.instituicoesIds, trimmed]
+        }));
+      }
     }
     setCustomInstInput('');
   };
@@ -507,6 +536,44 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
       return;
     }
 
+    // Regra Municipal: Cada Direção só pode ter 1 Gestor Titular ativo
+    if (formData.nivel === 'gestor_direcao' || formData.nivel === 'gestor_institucional') {
+      const titularAtual = getGestorDirecaoTitular(formData.direcaoId);
+      if (titularAtual) {
+        const dirNome = LISTA_DIRECOES_MUNICIPAIS.find(d => d.id === formData.direcaoId)?.nome || formData.direcaoId;
+        alert(`AÇÃO BLOQUEADA: A "${dirNome}" já possui um Gestor Titular em funções (${titularAtual.nome} - ${titularAtual.email}).\n\nConforme as regras institucionais, cada Direção Municipal só pode ter um único Gestor de Direção. Para registar um novo gestor nesta pasta, o mandato do titular atual deve ser formalmente revogado.`);
+        return;
+      }
+    }
+
+    // Regra Municipal: Coordenador de Instituição é responsável por UMA ÚNICA instituição e não mais
+    const isCoordenadorCriar = (
+      formData.nivel === 'coordenador_instituicao' ||
+      (formData.nivel as string) === 'gestor_instituicao' ||
+      (formData.nivel as string) === 'operador_institucional' ||
+      (formData.nivel as string) === 'operador' ||
+      (formData.nivel as string) === 'ponto_focal_instituicao' ||
+      formData.ambitoTipo === 'instituicao'
+    );
+
+    if (isCoordenadorCriar) {
+      if (!formData.instituicoesIds || formData.instituicoesIds.length === 0) {
+        alert('AÇÃO BLOQUEADA: É obrigatório selecionar uma instituição para o Coordenador de Instituição.');
+        return;
+      }
+      if (formData.instituicoesIds.length > 1) {
+        alert('AÇÃO BLOQUEADA: Regra Institucional Municipal:\nO Coordenador de Instituição (Coordenador, Gestor e Operador - Tudo em Um) é responsável por UMA ÚNICA instituição e não mais.');
+        return;
+      }
+      const titularAtual = getGestorInstituicaoTitular(formData.instituicoesIds[0]);
+      if (titularAtual) {
+        const instObj = INSTITUICOES_BASE.find(i => i.id === formData.instituicoesIds[0]);
+        const instNome = instObj?.nome || formData.instituicoesIds[0];
+        alert(`AÇÃO BLOQUEADA: A instituição "${instNome}" já possui um Coordenador Responsável nomeado (${titularAtual.nome} - ${titularAtual.email}). Cada instituição só pode ter 1 titular.`);
+        return;
+      }
+    }
+
     const cleanEmail = formData.email.trim().toLowerCase();
     const userId = `user_${cleanEmail.replace(/[^a-z0-9_-]/g, '_')}`;
 
@@ -520,7 +587,7 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
         nivel: formData.nivel,
         ambitoTipo: formData.ambitoTipo,
         direcaoId: (formData.ambitoTipo === 'direcao' || formData.ambitoTipo === 'instituicao') ? formData.direcaoId : undefined,
-        instituicoesIds: formData.ambitoTipo === 'instituicao' ? formData.instituicoesIds : undefined,
+        instituicoesIds: formData.ambitoTipo === 'instituicao' ? formData.instituicoesIds.slice(0, 1) : undefined,
         permissoes: formData.nivel === 'visualizador' ? ['visualizar'] : formData.permissoes,
         status: 'Ativa'
       });
@@ -560,7 +627,7 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
       nivel: u.nivel,
       ambitoTipo: u.ambitoTipo || (u.instituicaoDesignada ? 'instituicao' : u.areaSetorial ? 'direcao' : 'municipio'),
       direcaoId: u.direcaoId || (u.areaSetorial ? u.areaSetorial.toLowerCase() : 'educacao'),
-      instituicoesIds: u.instituicoesIds && u.instituicoesIds.length > 0 ? u.instituicoesIds : (u.instituicaoDesignada ? [u.instituicaoDesignada] : ['escola-4002']),
+      instituicoesIds: u.instituicoesIds && u.instituicoesIds.length > 0 ? (u.ambitoTipo === 'instituicao' || u.nivel === 'coordenador_instituicao' ? [u.instituicoesIds[0]] : u.instituicoesIds) : (u.instituicaoDesignada ? [u.instituicaoDesignada] : ['escola-4002']),
       permissoes: u.permissoes && Array.isArray(u.permissoes) && u.permissoes.length > 0 && typeof u.permissoes[0] === 'string' && ['visualizar', 'criar', 'editar', 'eliminar', 'aprovar', 'administrar'].includes(u.permissoes[0]) 
         ? (u.permissoes as PermissaoAcao[]) 
         : ['visualizar', 'criar', 'editar']
@@ -572,6 +639,44 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
     e.preventDefault();
     if (!editingUser) return;
 
+    // Regra Municipal: Cada Direção só pode ter 1 Gestor Titular ativo
+    if (formData.nivel === 'gestor_direcao' || formData.nivel === 'gestor_institucional') {
+      const titularAtual = getGestorDirecaoTitular(formData.direcaoId, editingUser.id);
+      if (titularAtual) {
+        const dirNome = LISTA_DIRECOES_MUNICIPAIS.find(d => d.id === formData.direcaoId)?.nome || formData.direcaoId;
+        alert(`AÇÃO BLOQUEADA: A "${dirNome}" já possui um Gestor Titular em funções (${titularAtual.nome} - ${titularAtual.email}).\n\nConforme as regras institucionais, cada Direção Municipal só pode ter um único Gestor de Direção. Para atribuir esta pasta, o mandato do titular atual deve ser formalmente revogado.`);
+        return;
+      }
+    }
+
+    // Regra Municipal: Coordenador de Instituição é responsável por UMA ÚNICA instituição e não mais
+    const isCoordenadorEditar = (
+      formData.nivel === 'coordenador_instituicao' ||
+      (formData.nivel as string) === 'gestor_instituicao' ||
+      (formData.nivel as string) === 'operador_institucional' ||
+      (formData.nivel as string) === 'operador' ||
+      (formData.nivel as string) === 'ponto_focal_instituicao' ||
+      formData.ambitoTipo === 'instituicao'
+    );
+
+    if (isCoordenadorEditar) {
+      if (!formData.instituicoesIds || formData.instituicoesIds.length === 0) {
+        alert('AÇÃO BLOQUEADA: É obrigatório selecionar uma instituição para o Coordenador de Instituição.');
+        return;
+      }
+      if (formData.instituicoesIds.length > 1) {
+        alert('AÇÃO BLOQUEADA: Regra Institucional Municipal:\nO Coordenador de Instituição (Coordenador, Gestor e Operador - Tudo em Um) é responsável por UMA ÚNICA instituição e não mais.');
+        return;
+      }
+      const titularAtual = getGestorInstituicaoTitular(formData.instituicoesIds[0], editingUser.id);
+      if (titularAtual) {
+        const instObj = INSTITUICOES_BASE.find(i => i.id === formData.instituicoesIds[0]);
+        const instNome = instObj?.nome || formData.instituicoesIds[0];
+        alert(`AÇÃO BLOQUEADA: A instituição "${instNome}" já possui um Coordenador Responsável nomeado (${titularAtual.nome} - ${titularAtual.email}). Cada instituição só pode ter 1 titular.`);
+        return;
+      }
+    }
+
     await apiData.updateUser(editingUser.id, {
       nome: formData.nome.trim(),
       email: formData.email.trim().toLowerCase(),
@@ -580,12 +685,27 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
       nivel: formData.nivel,
       ambitoTipo: formData.ambitoTipo,
       direcaoId: (formData.ambitoTipo === 'direcao' || formData.ambitoTipo === 'instituicao') ? formData.direcaoId : undefined,
-      instituicoesIds: formData.ambitoTipo === 'instituicao' ? formData.instituicoesIds : undefined,
+      instituicoesIds: formData.ambitoTipo === 'instituicao' ? formData.instituicoesIds.slice(0, 1) : undefined,
       permissoes: formData.nivel === 'visualizador' ? ['visualizar'] : formData.permissoes,
     });
 
     setEditingUser(null);
     onShowFeedback(`Conta de "${formData.nome}" atualizada com sucesso!`);
+  };
+
+  // Revogar Mandato de Gestor de Direção (Libera a direção para nova nomeação)
+  const handleRevogarMandato = async (u: UserAccountItem) => {
+    if (!isAdmin) {
+      alert('AÇÃO BLOQUEADA: Apenas Administradores têm permissão para revogar mandatos.');
+      return;
+    }
+    const dirId = u.direcaoId || (u.areaSetorial ? u.areaSetorial.toLowerCase() : '');
+    const dirNome = LISTA_DIRECOES_MUNICIPAIS.find(d => d.id === dirId)?.nome || u.areaSetorial || 'Direção';
+    if (!confirm(`REVOGAÇÃO FORMAL DE MANDATO:\n\nDeseja revogar o mandato de Gestor de Direção de "${u.nome}" na pasta "${dirNome}"?\n\nA conta será desativada e a direção ficará formalmente VAGA no sistema, permitindo a nomeação de um novo titular.`)) {
+      return;
+    }
+    await apiData.updateUser(u.id, { status: 'Desativada' });
+    onShowFeedback(`Mandato de "${u.nome}" na pasta "${dirNome}" foi REVOGADO. A direção encontra-se agora disponível para nomeação.`);
   };
 
   // Aprovar Conta Pendente
@@ -714,9 +834,11 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
       u.cargo.toLowerCase().includes(searchTerm.toLowerCase());
     
     const matchesNivel = filtroNivel === 'todos' || 
-      (filtroNivel === 'ponto_focal_instituicao' || filtroNivel === 'ROLE_DIRECTOR'
-        ? ((u.nivel as string) === 'ROLE_DIRECTOR' || (u.nivel as string) === 'director' || (u.nivel as string) === 'ponto_focal_instituicao' || (u.nivel as string) === 'ROLE_INSTITUTION_FOCAL_POINT' || (u.nivel as string) === 'gestor_instituicao' || (u.nivel as string) === 'operador_institucional' || (u.nivel as string) === 'operador')
-        : u.nivel === filtroNivel);
+      (filtroNivel === 'coordenador_instituicao' || filtroNivel === 'ponto_focal_instituicao' || filtroNivel === 'ROLE_DIRECTOR'
+        ? (u.nivel === 'coordenador_instituicao' || (u.nivel as string) === 'ROLE_DIRECTOR' || (u.nivel as string) === 'director' || (u.nivel as string) === 'ponto_focal_instituicao' || (u.nivel as string) === 'ROLE_INSTITUTION_FOCAL_POINT' || (u.nivel as string) === 'gestor_instituicao' || (u.nivel as string) === 'operador_institucional' || (u.nivel as string) === 'operador')
+        : (filtroNivel === 'gestor_institucional' || filtroNivel === 'gestor_direcao'
+            ? (u.nivel === 'gestor_institucional' || u.nivel === 'gestor_direcao')
+            : u.nivel === filtroNivel));
     const matchesAmbito = filtroAmbito === 'todos' || u.ambitoTipo === filtroAmbito;
     const matchesStatus = filtroStatus === 'todos' || u.status === filtroStatus;
 
@@ -893,7 +1015,7 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
             <option value="admin_geral">Nível 1 – Admin Geral</option>
             <option value="admin_auxiliar">Nível 2 – Admin Auxiliar</option>
             <option value="gestor_institucional">Nível 3 – Gestor de Direção</option>
-            <option value="coordenador_instituicao">Nível 4 – Coordenador de Instituição</option>
+            <option value="coordenador_instituicao">Nível 4 – Coordenador de Instituição (Tudo em Um)</option>
             <option value="atendimento_municipe">Nível 6 – Atendimento ao Munícipe</option>
             <option value="gestor_conteudo">Nível 7 – Gestor de Conteúdo</option>
             <option value="visualizador">Nível 8 – Visualizador</option>
@@ -1029,7 +1151,7 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
                       <option value="admin_auxiliar">Nível 2 – Administrador Auxiliar (Sub-Chefe)</option>
                     )}
                     <option value="gestor_institucional">Nível 3 – Gestor de Direção (Diretor Municipal Setorial)</option>
-                    <option value="coordenador_instituicao">Nível 4 – Coordenador de Instituição / Escolar</option>
+                    <option value="coordenador_instituicao">Nível 4 – Coordenador de Instituição (Coordenador, Gestor & Operador - Tudo em Um)</option>
                     <option value="atendimento_municipe">Nível 6 – Atendente (Balcão Único - Atendimento)</option>
                     <option value="gestor_conteudo">Nível 7 – Gestor de Conteúdo (Jornalista Municipal)</option>
                     <option value="visualizador">Nível 8 – Visualizador (Auditor / Fiscalizador)</option>
@@ -1209,9 +1331,18 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
                             Unidades subordinadas à Direção selecionada. Escolha a instituição designada.
                           </p>
                         </div>
-                        <span className="text-[10px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200">
-                          {formData.instituicoesIds.length} selecionada(s)
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                          formData.instituicoesIds.length === 1 
+                            ? 'text-emerald-700 bg-emerald-50 border-emerald-200' 
+                            : 'text-amber-800 bg-amber-50 border-amber-200'
+                        }`}>
+                          {formData.instituicoesIds.length === 1 ? '1 Instituição Atribuída' : `${formData.instituicoesIds.length} selecionada(s) (Escolha 1)`}
                         </span>
+                      </div>
+
+                      {/* Notificação da Regra de Responsabilidade Única */}
+                      <div className="p-2 bg-blue-50/80 border border-blue-200 rounded-lg text-[11px] text-blue-900 leading-snug">
+                        <strong>Regra de Governação:</strong> O Coordenador de Instituição (coordenador, gestor e operador tudo em um) é responsável por <strong>uma única instituição e não mais</strong>. Poderá alterar dados, fotos e informações da unidade atribuída.
                       </div>
 
                       {/* Lista de Instituições da Direção selecionada */}
@@ -1251,9 +1382,11 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
                                       </div>
                                     </div>
                                     {isSel ? (
-                                      <Check className="w-4 h-4 text-blue-600 shrink-0" />
+                                      <div className="w-4 h-4 rounded-full border-2 border-blue-600 flex items-center justify-center shrink-0 bg-white">
+                                        <div className="w-2 h-2 rounded-full bg-blue-600" />
+                                      </div>
                                     ) : (
-                                      <div className="w-4 h-4 rounded border border-slate-300 shrink-0 bg-white" />
+                                      <div className="w-4 h-4 rounded-full border border-slate-300 shrink-0 bg-white" />
                                     )}
                                   </button>
                                 );
@@ -1531,6 +1664,18 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
                         title={u.status === 'Ativa' ? 'Desativar / Bloquear' : 'Ativar'}
                       >
                         <Lock className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+
+                    {/* Revogar Mandato de Gestor de Direção: Administradores */}
+                    {isAdmin && (u.nivel === 'gestor_direcao' || u.nivel === 'gestor_institucional') && u.status === 'Ativa' && (
+                      <button 
+                        onClick={() => handleRevogarMandato(u)}
+                        className="px-2 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-lg text-[10px] font-bold cursor-pointer inline-flex items-center gap-1 shadow-2xs"
+                        title="Revogar Mandato e Desocupar Cargo na Direção"
+                      >
+                        <UserX className="w-3 h-3 text-amber-700" />
+                        <span>Revogar Mandato</span>
                       </button>
                     )}
 
