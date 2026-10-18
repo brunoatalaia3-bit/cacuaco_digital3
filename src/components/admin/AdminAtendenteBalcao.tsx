@@ -25,13 +25,21 @@ import {
   saveStoredProtocols, 
   CitizenProtocol, 
   getStoredComunicadosInstitucionais, 
+  saveStoredComunicadosInstitucionais,
   addComunicadoInstitucional,
+  sincronizarProtocolosComFirestore,
+  sincronizarComunicadosComFirestore,
+  markAllSmsAsRead,
   logAuditEvent,
   addNotification
 } from '../../data/municipalStore';
 import { LISTA_DIRECOES_MUNICIPAIS } from '../../utils/rbac';
 import { descarregarPdfSeguro, converterProtocoloParaPdfOptions } from '../../utils/pdfDocumentGenerator';
 import { ComunicadoInstitucional } from '../../types';
+import { apiData } from '../../services/apiData';
+import { collection, onSnapshot } from 'firebase/firestore';
+import { db } from '../../firebase/config';
+import { apiEditarProtocolo } from '../../services/apiConfig';
 
 interface AdminAtendenteBalcaoProps {
   userRole?: string;
@@ -92,15 +100,97 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
       return isAtendente || isCircularGeral;
     });
 
-    // Garantir que o atendente sempre tenha mensagens/avisos diretos disponíveis
     if (directToAtendimento.length === 0 && allComunicados.length > 0) {
-      directToAtendimento = allComunicados.slice(0, 6);
+      directToAtendimento = allComunicados.slice(0, 10);
     }
     setDocumentosSms(directToAtendimento);
   };
 
   useEffect(() => {
     loadData();
+
+    // Sincronização remota inicial
+    sincronizarProtocolosComFirestore().then(prots => {
+      if (Array.isArray(prots) && prots.length > 0) {
+        setProtocolos(prots);
+      }
+    }).catch(() => {});
+
+    sincronizarComunicadosComFirestore().then(() => {
+      loadData();
+    }).catch(() => {});
+
+    // Escuta em tempo real do Cloud Firestore: protocolos (recebe de outros dispositivos e do portal público)
+    let unsubProtocolos = () => {};
+    try {
+      unsubProtocolos = onSnapshot(collection(db, 'protocolos'), (snapshot) => {
+        if (!snapshot.empty) {
+          const remoteList = snapshot.docs.map(docSnap => {
+            const d = docSnap.data();
+            return {
+              id: docSnap.id,
+              protocolo: d.protocolo || docSnap.id,
+              cidadaoNome: d.cidadaoNome || d.cidadao_nome || 'Munícipe',
+              cidadaoEmail: d.cidadaoEmail || d.cidadao_email || '',
+              cidadaoTelefone: d.cidadaoTelefone || d.cidadao_telefone || '',
+              bi: d.bi || '',
+              distrito: d.distrito || 'Sede',
+              bairro: d.bairro || 'Vila Sede',
+              tipoPedido: d.tipoPedido || d.tipo_pedido || 'Pedido de Informação',
+              categoria: d.categoria || 'Geral',
+              prioridade: d.prioridade || 'Média',
+              assunto: d.assunto || 'Solicitação',
+              mensagem: d.mensagem || d.descricao || '',
+              documentoPdf: d.documentoPdf,
+              status: d.status || d.estado || 'Recebido',
+              dataSubmissao: d.dataSubmissao || new Date().toLocaleDateString('pt-PT'),
+              setorResponsavel: d.setorResponsavel || 'Atendimento Geral',
+              encaminhadoPorAtendente: d.encaminhadoPorAtendente || d.status === 'Encaminhado',
+              direcaoDestinoId: d.direcaoDestinoId,
+              dadosCriacaoEntidade: d.dadosCriacaoEntidade,
+              dadosConvocatoria: d.dadosConvocatoria,
+              historicoTramitacao: Array.isArray(d.historicoTramitacao) ? d.historicoTramitacao : []
+            } as CitizenProtocol;
+          });
+
+          const localList = getStoredProtocols();
+          const map = new Map<string, CitizenProtocol>();
+          remoteList.forEach(p => map.set(p.protocolo || p.id, p));
+          localList.forEach(p => {
+            const key = p.protocolo || p.id;
+            if (!map.has(key)) map.set(key, p);
+          });
+          const merged = Array.from(map.values());
+          setProtocolos(merged);
+          saveStoredProtocols(merged);
+        }
+      }, (err) => console.warn('Erro ao escutar protocolos em tempo real:', err));
+    } catch {}
+
+    // Escuta em tempo real do Cloud Firestore: comunicados e SMS
+    let unsubComunicados = () => {};
+    try {
+      unsubComunicados = onSnapshot(collection(db, 'comunicados_institucionais'), (snapshot) => {
+        if (!snapshot.empty) {
+          const coms = snapshot.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data() } as ComunicadoInstitucional));
+          let direct = coms.filter(c => 
+            c.destinatarioTipo === 'atendente' || 
+            c.destinatarioTipo === 'balcao_unico' ||
+            c.destinatarioTipo === 'todos' ||
+            c.direcaoDestinoId === 'atendimento' ||
+            c.direcaoDestinoId === 'todos' ||
+            c.destinatarioNome?.toLowerCase().includes('bruno') ||
+            c.destinatarioNome?.toLowerCase().includes('atalaia') ||
+            c.destinatarioNome?.toLowerCase().includes('atendimento') ||
+            c.canal === 'circular_geral' ||
+            c.tipoComunicado === 'Ordem de Serviço'
+          );
+          if (direct.length > 0) {
+            setDocumentosSms(direct);
+          }
+        }
+      }, (err) => console.warn('Erro ao escutar comunicados em tempo real:', err));
+    } catch {}
 
     const handleProtocolChange = () => {
       setProtocolos(getStoredProtocols());
@@ -121,19 +211,33 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
         c.tipoComunicado === 'Ordem de Serviço'
       );
       if (direct.length === 0 && allComunicados.length > 0) {
-        direct = allComunicados.slice(0, 6);
+        direct = allComunicados.slice(0, 10);
       }
       setDocumentosSms(direct);
     };
 
     window.addEventListener('municipal_protocols_changed', handleProtocolChange);
+    window.addEventListener('municipal_protocolos_changed', handleProtocolChange);
     window.addEventListener('cacuaco_comunicados_changed', handleComunicadoChange);
+    window.addEventListener('municipal_data_changed', handleProtocolChange);
 
     return () => {
+      unsubProtocolos();
+      unsubComunicados();
       window.removeEventListener('municipal_protocols_changed', handleProtocolChange);
+      window.removeEventListener('municipal_protocolos_changed', handleProtocolChange);
       window.removeEventListener('cacuaco_comunicados_changed', handleComunicadoChange);
+      window.removeEventListener('municipal_data_changed', handleProtocolChange);
     };
   }, []);
+
+  // Quando o atendente abre a aba de SMS/Documentos ou entra no Balcão, marca mensagens como lidas
+  useEffect(() => {
+    if (activeTab === 'documentos_sms') {
+      markAllSmsAsRead();
+    }
+  }, [activeTab]);
+
 
   // Pre-computar contagens e sugestões padrão de destino
   const pendingProtocolsCount = useMemo(() => {
@@ -189,7 +293,60 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
     return destinoId;
   };
 
-  // Handler para submeter Encaminhamento de Protocolo
+  // Handler para alterar estado do protocolo dinamicamente a qualquer momento
+  const handleAlterarStatus = async (protocol: CitizenProtocol, novoStatus: CitizenProtocol['status']) => {
+    const nowStr = new Date().toLocaleDateString('pt-PT') + ' às ' + new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
+    const novoHistorico = [
+      ...(protocol.historicoTramitacao || []),
+      {
+        data: nowStr,
+        acao: `Estado alterado para "${novoStatus}" pelo Atendente`,
+        responsavel: `${userNome}`,
+        setor: protocol.setorResponsavel || 'Balcão de Atendimento',
+        observacao: `Atualização de estado no Balcão Único de Atendimento ao Munícipe.`
+      }
+    ];
+
+    const updatedList = protocolos.map(p => {
+      if (p.id === protocol.id) {
+        return {
+          ...p,
+          status: novoStatus,
+          historicoTramitacao: novoHistorico
+        };
+      }
+      return p;
+    });
+
+    saveStoredProtocols(updatedList);
+    setProtocolos(updatedList);
+
+    try {
+      await apiEditarProtocolo({
+        id: protocol.id,
+        protocolo: protocol.protocolo,
+        status: novoStatus,
+        historicoTramitacao: novoHistorico
+      });
+    } catch (e) {
+      console.warn('Erro ao atualizar estado no Firestore:', e);
+    }
+
+    logAuditEvent({
+      utilizadorNome: userNome || 'Atendente Balcão',
+      utilizadorEmail: userEmail || 'atendente@cacuaco.gov.ao',
+      cargo: 'Atendente Balcão Único',
+      acao: 'ALTERACAO_ESTADO_PROTOCOLO',
+      modulo: 'atendimento',
+      detalhes: `Estado do protocolo ${protocol.protocolo} alterado para ${novoStatus}`
+    });
+
+    if (onShowFeedback) {
+      onShowFeedback(`Estado do protocolo ${protocol.protocolo} atualizado para "${novoStatus}"!`);
+    }
+  };
+
+  // Handler para submeter Encaminhamento de Protocolo (Novo ou Reencaminhamento)
   const handleValidarEncaminhar = (protocol: CitizenProtocol) => {
     const destinoId = selectedDestinoMap[protocol.id] || getDefaultDestino(protocol);
     const destinoNome = getDestinoLabel(destinoId);
@@ -197,22 +354,23 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
 
     setSubmittingId(protocol.id);
 
-    setTimeout(() => {
+    setTimeout(async () => {
       const nowStr = new Date().toLocaleDateString('pt-PT') + ' às ' + new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
+      const isReencaminhamento = protocol.status === 'Encaminhado' || protocol.encaminhadoPorAtendente;
       
+      const novoHistorico = [
+        ...(protocol.historicoTramitacao || []),
+        {
+          data: nowStr,
+          acao: isReencaminhamento ? 'Reencaminhado pelo Atendente' : 'Validado & Encaminhado pelo Atendente',
+          responsavel: `${userNome}`,
+          setor: destinoNome,
+          observacao: obs || (isReencaminhamento ? `Protocolo reencaminhado pelo atendente para ${destinoNome}.` : `Protocolo triado no Balcão Único e encaminhado formalmente para ${destinoNome}.`)
+        }
+      ];
+
       const updatedList = protocolos.map(p => {
         if (p.id === protocol.id) {
-          const novoHistorico = [
-            ...(p.historicoTramitacao || []),
-            {
-              data: nowStr,
-              acao: 'Validado & Encaminhado pelo Atendente',
-              responsavel: `${userNome}`,
-              setor: destinoNome,
-              observacao: obs || `Protocolo triado no Balcão Único e encaminhado formalmente para ${destinoNome}.`
-            }
-          ];
-
           return {
             ...p,
             direcaoDestinoId: destinoId,
@@ -227,6 +385,21 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
 
       saveStoredProtocols(updatedList);
       setProtocolos(updatedList);
+
+      // Sincronização direta no Cloud Firestore
+      try {
+        await apiEditarProtocolo({
+          id: protocol.id,
+          protocolo: protocol.protocolo,
+          status: 'Encaminhado',
+          setorResponsavel: destinoNome,
+          direcaoDestinoId: destinoId,
+          encaminhadoPorAtendente: true,
+          historicoTramitacao: novoHistorico
+        });
+      } catch (err) {
+        console.warn('Erro ao atualizar protocolo no Firestore:', err);
+      }
 
       // Sincronizar aviso/comunicado oficial institucional para a Direção ou Administração
       try {
@@ -245,9 +418,9 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
           destinatarioTelefone: '+244 923 112 233',
           direcaoDestinoId: destinoId,
           direcaoDestinoNome: destinoNome,
-          tipoComunicado: 'SMS Munícipe Redirecionada',
-          assunto: `[${protocol.tipoPedido.toUpperCase()}] ${protocol.assunto}`,
-          mensagem: `Encaminhamento de requerimento do munícipe ${protocol.cidadaoNome} (${protocol.cidadaoTelefone}) do Bairro ${protocol.bairro || 'Cacuaco'}. Detalhes: ${protocol.mensagem}`,
+          tipoComunicado: isReencaminhamento ? 'Reencaminhamento de Protocolo' : 'SMS Munícipe Redirecionada',
+          assunto: `[${(protocol.tipoPedido || 'Requerimento').toUpperCase()}] ${protocol.assunto}`,
+          mensagem: `Encaminhamento de requerimento do munícipe ${protocol.cidadaoNome} (${protocol.cidadaoTelefone}) do Bairro ${protocol.bairro || 'Cacuaco'}. Obs: ${obs || 'Sem observações adicionais.'}`,
           cidadaoNome: protocol.cidadaoNome,
           cidadaoTelefone: protocol.cidadaoTelefone,
           cidadaoBairro: protocol.bairro || 'Cacuaco',
@@ -258,7 +431,8 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
           smsOperadora: 'Unitel',
           smsNumeroDestino: '+244 923 112 233',
           smsDataEntrega: nowStr,
-          status: 'Recebido'
+          status: 'Recebido',
+          lido: false
         });
       } catch (e) {
         console.error('Falha ao sincronizar comunicado institucional:', e);
@@ -269,23 +443,23 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
         utilizadorNome: userNome || 'Atendente Balcão',
         utilizadorEmail: 'atendente@cacuaco.gov.ao',
         cargo: 'Atendente Balcão Único',
-        acao: 'VALIDACAO_ENCAMINHAMENTO_PROTOCOLO',
+        acao: isReencaminhamento ? 'REENCAMINHAMENTO_PROTOCOLO' : 'VALIDACAO_ENCAMINHAMENTO_PROTOCOLO',
         modulo: 'atendimento',
         detalhes: `Atendente encaminhou o protocolo ${protocol.protocolo} para ${destinoNome}`
       });
 
       // Notificação
       addNotification({
-        titulo: 'Protocolo Encaminhado',
+        titulo: isReencaminhamento ? 'Protocolo Reencaminhado' : 'Protocolo Encaminhado',
         mensagem: `Protocolo ${protocol.protocolo} de ${protocol.cidadaoNome} encaminhado para ${destinoNome}.`,
         tipo: 'protocolo'
       });
 
       setSubmittingId(null);
       if (onShowFeedback) {
-        onShowFeedback(`Protocolo ${protocol.protocolo} validado e encaminhado com sucesso para ${destinoNome}!`);
+        onShowFeedback(`Protocolo ${protocol.protocolo} ${isReencaminhamento ? 'reencaminhado' : 'validado e encaminhado'} com sucesso para ${destinoNome}!`);
       }
-    }, 300);
+    }, 200);
   };
 
   // Enviar resposta rápida para SMS / Comunicado direto
@@ -321,34 +495,61 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
   // Filtragem dos Protocolos (Aba 1)
   const filteredProtocols = useMemo(() => {
     return protocolos.filter(p => {
-      // Busca
+      // Busca Global e Multi-Campo
       if (searchTerm.trim()) {
-        const q = searchTerm.toLowerCase().trim();
-        const matchNum = p.protocolo?.toLowerCase().includes(q);
-        const matchNome = p.cidadaoNome?.toLowerCase().includes(q);
-        const matchTel = p.cidadaoTelefone?.toLowerCase().includes(q);
-        const matchAssunto = p.assunto?.toLowerCase().includes(q);
-        const matchBairro = p.bairro?.toLowerCase().includes(q);
-        if (!matchNum && !matchNome && !matchTel && !matchAssunto && !matchBairro) {
-          return false;
-        }
+        const qRaw = searchTerm.toLowerCase().trim();
+        const qClean = qRaw.replace(/[^a-z0-9]/g, '');
+        const pNum = (p.protocolo || '').toLowerCase();
+        const pNumClean = pNum.replace(/[^a-z0-9]/g, '');
+        const pNome = (p.cidadaoNome || '').toLowerCase();
+        const pBi = (p.bi || '').toLowerCase();
+        const pBiClean = pBi.replace(/[^a-z0-9]/g, '');
+        const pTel = (p.cidadaoTelefone || '').toLowerCase().replace(/[^0-9]/g, '');
+        const pAssunto = (p.assunto || '').toLowerCase();
+        const pMsg = (p.mensagem || '').toLowerCase();
+        const pBairro = (p.bairro || '').toLowerCase();
+        const pDistrito = (p.distrito || '').toLowerCase();
+        const pTipo = (p.tipoPedido || '').toLowerCase();
+        const pCat = (p.categoria || '').toLowerCase();
+        const pSetor = (p.setorResponsavel || '').toLowerCase();
+
+        const match =
+          pNum.includes(qRaw) ||
+          (qClean.length >= 3 && pNumClean.includes(qClean)) ||
+          pNome.includes(qRaw) ||
+          pBi.includes(qRaw) ||
+          (qClean.length >= 4 && pBiClean.includes(qClean)) ||
+          (qClean.length >= 4 && pTel.includes(qClean)) ||
+          pAssunto.includes(qRaw) ||
+          pMsg.includes(qRaw) ||
+          pBairro.includes(qRaw) ||
+          pDistrito.includes(qRaw) ||
+          pTipo.includes(qRaw) ||
+          pCat.includes(qRaw) ||
+          pSetor.includes(qRaw) ||
+          (qRaw === 'cmpc' && (pTipo.includes('proteção') || pCat.includes('proteção') || pNum.includes('cmpc'))) ||
+          (qRaw === 'conselho' && (pTipo.includes('conselh') || pCat.includes('conselh') || pAssunto.includes('conselh')));
+
+        if (!match) return false;
       }
 
       // Filtro de Tipo
       if (filterTipo !== 'todos') {
-        const t = (p.tipoPedido || '').toLowerCase();
-        if (filterTipo === 'denuncia' && !t.includes('denún') && !t.includes('denun')) return false;
+        const t = ((p.tipoPedido || '') + ' ' + (p.categoria || '')).toLowerCase();
+        if (filterTipo === 'denuncia' && !t.includes('denún') && !t.includes('denun') && !t.includes('cmpc') && !t.includes('ocorrên')) return false;
         if (filterTipo === 'reclamacao' && !t.includes('reclam')) return false;
-        if (filterTipo === 'conselho' && !t.includes('conselh') && !t.includes('sugest')) return false;
+        if (filterTipo === 'conselho' && !t.includes('conselh') && !t.includes('sugest') && !t.includes('parecer')) return false;
         if (filterTipo === 'servico' && !t.includes('serviço') && !t.includes('servico') && !t.includes('requer')) return false;
       }
 
-      // Filtro de Status
-      if (filterStatus === 'pendente') {
-        return p.status === 'Recebido' || p.status === 'Em análise' || !p.encaminhadoPorAtendente;
-      }
-      if (filterStatus === 'encaminhado') {
-        return p.status === 'Encaminhado' || p.encaminhadoPorAtendente;
+      // Filtro de Status (se estiver a pesquisar com texto, pesquisa em todos os status para nunca deixar de encontrar o protocolo)
+      if (!searchTerm.trim()) {
+        if (filterStatus === 'pendente') {
+          return p.status === 'Recebido' || p.status === 'Em análise' || !p.encaminhadoPorAtendente;
+        }
+        if (filterStatus === 'encaminhado') {
+          return p.status === 'Encaminhado' || p.encaminhadoPorAtendente;
+        }
       }
 
       return true;
@@ -649,21 +850,30 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
                           </span>
                         )}
 
-                        {/* Estado */}
-                        {protocol.status === 'Convocado para Assinatura' || protocol.dadosConvocatoria?.dataComparência ? (
+                        {/* Seletor Dinâmico de Estado do Protocolo (Sempre sujeito a alteração e sincronizado no Firestore) */}
+                        <div className="flex items-center gap-1.5 bg-slate-100 border border-slate-300 px-2 py-0.5 rounded-lg shadow-2xs">
+                          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Estado:</span>
+                          <select
+                            value={protocol.status || 'Recebido'}
+                            onChange={(e) => handleAlterarStatus(protocol, e.target.value as any)}
+                            title="Alterar estado do protocolo em tempo real (multi-dispositivo)"
+                            className="bg-transparent text-[11px] font-bold text-slate-900 focus:outline-none cursor-pointer"
+                          >
+                            <option value="Recebido">Recebido</option>
+                            <option value="Em análise">Em análise</option>
+                            <option value="Encaminhado">Encaminhado</option>
+                            <option value="Em atendimento">Em atendimento</option>
+                            <option value="Respondido">Respondido</option>
+                            <option value="Concluído">Concluído</option>
+                            <option value="Arquivado">Arquivado</option>
+                          </select>
+                        </div>
+
+                        {/* Indicador de Convocatória se houver */}
+                        {(protocol.status === 'Convocado para Assinatura' || protocol.dadosConvocatoria?.dataComparência) && (
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center gap-1">
                             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
-                            Convocado p/ Assinatura ({protocol.dadosConvocatoria?.dataComparência || 'Marcado'})
-                          </span>
-                        ) : isForwarded ? (
-                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1">
-                            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                            Encaminhado
-                          </span>
-                        ) : (
-                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 flex items-center gap-1">
-                            <Clock className="w-4 h-4 text-slate-500" />
-                            Pendente de Triagem
+                            Convocado p/ Assinatura
                           </span>
                         )}
                       </div>
@@ -781,111 +991,95 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
                       </div>
                     )}
 
-                    {/* Banner de Estado ou Encaminhamento Efetuado */}
-                    {isForwarded ? (
-                      <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-xs text-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <ShieldCheck className="w-4 h-4 text-slate-600 shrink-0" />
-                          <div>
-                            <span className="font-bold text-slate-900">Destino Oficial:</span>{' '}
-                            <span className="font-semibold">{protocol.setorResponsavel}</span>
-                            {protocol.historicoTramitacao && protocol.historicoTramitacao.length > 0 && (
-                              <div className="text-[10px] text-slate-500 mt-0.5">
-                                {protocol.historicoTramitacao[protocol.historicoTramitacao.length - 1].acao} ({protocol.historicoTramitacao[protocol.historicoTramitacao.length - 1].data})
-                              </div>
-                            )}
+                    {/* Painel de Encaminhamento / Reencaminhamento */}
+                    <div className="pt-2.5 border-t border-slate-100 space-y-2.5">
+                      {isForwarded && (
+                        <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-xs text-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                            <div className="min-w-0">
+                              <span className="font-bold text-slate-900">Encaminhado para:</span>{' '}
+                              <span className="font-semibold text-[#1054A3] break-words">{protocol.setorResponsavel}</span>
+                              {protocol.historicoTramitacao && protocol.historicoTramitacao.length > 0 && (
+                                <div className="text-[10px] text-slate-500 mt-0.5 truncate">
+                                  {protocol.historicoTramitacao[protocol.historicoTramitacao.length - 1].acao} ({protocol.historicoTramitacao[protocol.historicoTramitacao.length - 1].data})
+                                </div>
+                              )}
+                            </div>
                           </div>
+                          <span className="text-[10px] bg-emerald-50 text-emerald-800 font-bold px-2 py-0.5 rounded border border-emerald-200 self-start sm:self-auto shrink-0">
+                            Reencaminhamento Disponível
+                          </span>
+                        </div>
+                      )}
+
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                        <div className="flex-1 min-w-0">
+                          <label className="block text-[10px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                            {isForwarded ? 'Reencaminhar para Novo Destino / Direção *' : 'Selecionar Destino Competente *'}
+                          </label>
+                          <select
+                            value={currentSelectedDestino}
+                            onChange={(e) => setSelectedDestinoMap(prev => ({ ...prev, [protocol.id]: e.target.value }))}
+                            className="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-semibold text-slate-900 focus:outline-none focus:border-[#1054A3] focus:bg-white transition-all cursor-pointer"
+                          >
+                            <optgroup label="Destinos Principais Solicitados">
+                              <option value="admin_geral">Administração (Gabinete do Administrador Geral)</option>
+                              <option value="obras">Direção de Obras (Infraestruturas e Habitação)</option>
+                              <option value="saude">Direção de Saúde</option>
+                              <option value="educacao">Direção de Educação</option>
+                            </optgroup>
+                            <optgroup label="Outras Direções Municipais">
+                              <option value="energia">Direção de Energia e Águas</option>
+                              <option value="transportes">Direção de Transportes e Mobilidade</option>
+                              <option value="promocao">Direção de Promoção Económica</option>
+                              <option value="fiscalizacao">Direção de Fiscalização</option>
+                              <option value="agricultura">Direção da Agricultura e Pescas</option>
+                              <option value="social">Direção da Ação Social</option>
+                              <option value="ambiente">Direção do Ambiente e Saneamento</option>
+                              <option value="comunicacao">Direção de Comunicação Social</option>
+                            </optgroup>
+                            <optgroup label="Instituições e Equipamentos Públicos">
+                              <option value="inst-escola-1">Complexo Escolar nº 4022 - Vila Flor</option>
+                              <option value="inst-escola-2">Escola Primária nº 4015 - Sequele</option>
+                              <option value="inst-hosp-1">Hospital Municipal de Cacuaco</option>
+                              <option value="inst-cs-1">Centro de Saúde do Sequele</option>
+                            </optgroup>
+                          </select>
                         </div>
 
-                        {/* Opção para reavaliar encaminhamento */}
-                        <div className="flex items-center gap-2 shrink-0">
+                        <div className="sm:self-end">
                           <button
                             type="button"
-                            onClick={() => {
-                              const updated = protocolos.map(p => p.id === protocol.id ? { ...p, status: 'Recebido' as const, encaminhadoPorAtendente: false } : p);
-                              saveStoredProtocols(updated);
-                              setProtocolos(updated);
-                            }}
-                            className="px-2.5 py-1 text-[11px] font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-md transition-colors cursor-pointer"
+                            disabled={isSubmitting}
+                            onClick={() => handleValidarEncaminhar(protocol)}
+                            className="w-full sm:w-auto px-4 py-2 bg-[#1054A3] hover:bg-[#0D4485] text-white font-bold rounded-lg text-xs flex items-center justify-center gap-2 cursor-pointer shadow-xs transition-all disabled:opacity-50"
                           >
-                            Reavaliar Encaminhamento
+                            {isSubmitting ? (
+                              <>
+                                <RefreshCw className="w-4 h-4 animate-spin" />
+                                <span>A Encaminhar...</span>
+                              </>
+                            ) : (
+                              <>
+                                <Send className="w-4 h-4 text-blue-200" />
+                                <span>{isForwarded ? 'Reencaminhar' : 'Validar & Encaminhar'}</span>
+                              </>
+                            )}
                           </button>
                         </div>
                       </div>
-                    ) : (
-                      /* Formulário de Triagem: Dropdown de Destino + Botão "Validar & Encaminhar" */
-                      <div className="pt-2.5 border-t border-slate-100 space-y-2.5">
-                        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-                          {/* Dropdown de Destino (sem emojis) */}
-                          <div className="flex-1">
-                            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
-                              Selecionar Destino Competente *
-                            </label>
-                            <select
-                              value={currentSelectedDestino}
-                              onChange={(e) => setSelectedDestinoMap(prev => ({ ...prev, [protocol.id]: e.target.value }))}
-                              className="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-semibold text-slate-900 focus:outline-none focus:border-[#1054A3] focus:bg-white transition-all cursor-pointer"
-                            >
-                              <optgroup label="Destinos Principais Solicitados">
-                                <option value="admin_geral">Administração (Gabinete do Administrador Geral)</option>
-                                <option value="obras">Direção de Obras (Infraestruturas e Habitação)</option>
-                                <option value="saude">Direção de Saúde</option>
-                                <option value="educacao">Direção de Educação</option>
-                              </optgroup>
-                              <optgroup label="Outras Direções Municipais">
-                                <option value="energia">Direção de Energia e Águas</option>
-                                <option value="transportes">Direção de Transportes e Mobilidade</option>
-                                <option value="promocao">Direção de Promoção Económica</option>
-                                <option value="fiscalizacao">Direção de Fiscalização</option>
-                                <option value="agricultura">Direção da Agricultura e Pescas</option>
-                                <option value="social">Direção da Ação Social</option>
-                                <option value="ambiente">Direção do Ambiente e Saneamento</option>
-                                <option value="comunicacao">Direção de Comunicação Social</option>
-                              </optgroup>
-                              <optgroup label="Instituições e Equipamentos Públicos">
-                                <option value="inst-escola-1">Complexo Escolar nº 4022 - Vila Flor</option>
-                                <option value="inst-escola-2">Escola Primária nº 4015 - Sequele</option>
-                                <option value="inst-hosp-1">Hospital Municipal de Cacuaco</option>
-                                <option value="inst-cs-1">Centro de Saúde do Sequele</option>
-                              </optgroup>
-                            </select>
-                          </div>
 
-                          {/* Botão Validar & Encaminhar */}
-                          <div className="sm:self-end">
-                            <button
-                              type="button"
-                              disabled={isSubmitting}
-                              onClick={() => handleValidarEncaminhar(protocol)}
-                              className="w-full sm:w-auto px-4 py-2 bg-[#1054A3] hover:bg-[#0D4485] text-white font-bold rounded-lg text-xs flex items-center justify-center gap-2 cursor-pointer shadow-xs transition-all disabled:opacity-50"
-                            >
-                              {isSubmitting ? (
-                                <>
-                                  <RefreshCw className="w-4 h-4 animate-spin" />
-                                  <span>A Encaminhar...</span>
-                                </>
-                              ) : (
-                                <>
-                                  <Send className="w-4 h-4 text-blue-200" />
-                                  <span>Validar & Encaminhar</span>
-                                </>
-                              )}
-                            </button>
-                          </div>
-                        </div>
-
-                        {/* Campo Opcional de Observação Interna do Atendente */}
-                        <div>
-                          <input
-                            type="text"
-                            placeholder="Observação opcional para despacho..."
-                            value={observacaoMap[protocol.id] || ''}
-                            onChange={(e) => setObservacaoMap(prev => ({ ...prev, [protocol.id]: e.target.value }))}
-                            className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-[#1054A3] focus:bg-white transition-all"
-                          />
-                        </div>
+                      <div>
+                        <input
+                          type="text"
+                          placeholder={isForwarded ? "Observação opcional de reencaminhamento..." : "Observação opcional para despacho..."}
+                          value={observacaoMap[protocol.id] || ''}
+                          onChange={(e) => setObservacaoMap(prev => ({ ...prev, [protocol.id]: e.target.value }))}
+                          className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-[#1054A3] focus:bg-white transition-all"
+                        />
                       </div>
-                    )}
+                    </div>
 
                   </div>
                 );

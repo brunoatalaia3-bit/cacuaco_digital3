@@ -7,6 +7,7 @@ import { Breadcrumb } from '../components/Breadcrumb';
 import { SectionTitle } from '../components/SectionTitle';
 import { Button } from '../components/Button';
 import { ImageDropzoneUploader } from '../components/common/ImageDropzoneUploader';
+import { createNewProtocol, addComunicadoInstitucional } from '../data/municipalStore';
 
 export const CmpcPage: React.FC = () => {
   // Form state for Comunicar Ocorrência
@@ -22,6 +23,7 @@ export const CmpcPage: React.FC = () => {
   const [dragActive, setDragActive] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [submitted, setSubmitted] = useState(false);
+  const [protocoloGerado, setProtocoloGerado] = useState<string>('');
 
   // Mock Data: Areas de Atuação
   const areasAtuacao = [
@@ -139,8 +141,84 @@ export const CmpcPage: React.FC = () => {
 
   const handleSubmitOcorrencia = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!nome.trim() || !contacto.trim() || !localizacao.trim()) {
+      alert('Por favor preencha todos os campos obrigatórios.');
+      return;
+    }
+
+    const randNum = Math.floor(100000 + Math.random() * 900000);
+    const numProt = `CMPC-2026-${randNum}`;
+    setProtocoloGerado(numProt);
+
+    const distritoFormatado = distrito === 'sede' ? 'Cacuaco Sede' : distrito === 'kicolo' ? 'Kikolo' : 'Mulenvos';
+    const tipoFormatado = tipoOcorrencia === 'inundacao' ? 'Inundação / Cheia' :
+                          tipoOcorrencia === 'vala' ? 'Obstrução de Vala de Drenagem' :
+                          tipoOcorrencia === 'incendio' ? 'Risco de Incêndio / Fios Expostos' :
+                          tipoOcorrencia === 'desabamento' ? 'Risco de Desabamento' :
+                          tipoOcorrencia === 'arvore' ? 'Queda de Árvore na Via' : 'Outra Ocorrência CMPC';
+
+    const descCompleta = `[RELATO DE OCORRÊNCIA CMPC - PROTEÇÃO CIVIL]
+• Tipo de Ocorrência: ${tipoFormatado}
+• Distrito Urbano: ${distritoFormatado}
+• Localização Exata: ${localizacao.trim()}
+• Urgência / Risco Imediato de Vida: ${urgente ? 'SIM (PRIORIDADE MÁXIMA)' : 'NÃO'}
+• Descrição dos Fatos: ${descricao.trim()}
+• Comunicante: ${nome.trim()}
+• Contacto Telefónico: ${contacto.trim()}`;
+
+    // 1. Criar Protocolo oficial no sistema
+    createNewProtocol({
+      protocolo: numProt,
+      cidadaoNome: nome.trim(),
+      cidadaoTelefone: contacto.trim(),
+      distrito: distritoFormatado,
+      bairro: localizacao.trim(),
+      tipoPedido: 'Ocorrência de Proteção Civil',
+      categoria: `Proteção Civil: ${tipoFormatado}`,
+      prioridade: urgente ? 'Urgente' : 'Alta',
+      assunto: `[CMPC ${distritoFormatado.toUpperCase()}] ${tipoFormatado}: ${localizacao.trim()}`,
+      mensagem: descCompleta,
+      anexos: fotoUrl ? [{
+        id: `anx-${Date.now()}`,
+        nomeOriginal: 'evidencia_cmpc.webp',
+        tamanhoFormatado: '180 KB',
+        urlPreview: fotoUrl,
+        tipoMime: 'image/webp'
+      }] : []
+    });
+
+    // 2. Enviar SMS Oficial direto para o Balcão do Atendente (para triagem e reencaminhamento)
+    try {
+      addComunicadoInstitucional({
+        protocolo: numProt,
+        fluxo: 'instituicao_para_direcao',
+        canal: 'sms',
+        urgencia: urgente ? 'Urgente (Alerta SMS Imediato)' : 'Prioritária',
+        remetenteNome: `${nome.trim()} (Munícipe)`,
+        remetenteCargo: 'Comunicante CMPC',
+        remetenteTelefone: contacto.trim(),
+        destinatarioTipo: 'atendente',
+        destinatarioNome: 'Balcão Único de Atendimento ao Munícipe',
+        direcaoDestinoId: 'atendimento',
+        direcaoDestinoNome: 'Balcão de Atendimento',
+        tipoComunicado: 'SMS de Notificação de Protocolo',
+        assunto: `[CMPC ${urgente ? 'URGENTE' : 'OCORRÊNCIA'}] ${numProt} - ${tipoFormatado}`,
+        mensagem: descCompleta,
+        cidadaoNome: nome.trim(),
+        cidadaoTelefone: contacto.trim(),
+        cidadaoBairro: localizacao.trim(),
+        protocoloOriginal: numProt,
+        smsEntregue: true,
+        smsOperadora: 'Unitel',
+        smsNumeroDestino: contacto.trim(),
+        smsDataEntrega: new Date().toLocaleDateString('pt-PT') + ' às ' + new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }),
+        status: 'Recebido'
+      });
+    } catch {}
+
     setSubmitted(true);
   };
+
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-8 animate-in fade-in duration-200">
@@ -395,16 +473,23 @@ export const CmpcPage: React.FC = () => {
               </p>
             </div>
 
-            <div className="bg-white p-4 rounded-lg border border-emerald-200 max-w-xs mx-auto text-left font-mono text-[10px] text-slate-700 space-y-1">
-              <p><strong>Protocolo CMPC:</strong> #CAC-CMPC-{Math.floor(100000 + Math.random() * 900000)}</p>
-              <p><strong>Estado:</strong> Encaminhado p/ Inspeção</p>
+            <div className="bg-white p-4 rounded-xl border border-emerald-300 max-w-sm mx-auto text-left font-mono text-xs text-slate-800 space-y-1.5 shadow-sm">
+              <div className="flex items-center justify-between pb-1 border-b border-emerald-100">
+                <span className="text-[10px] uppercase font-bold text-slate-500">Número de Protocolo:</span>
+                <span className="text-emerald-700 font-extrabold text-sm">{protocoloGerado}</span>
+              </div>
+              <p><strong>Estado:</strong> Recebido no Balcão Único (Em Triagem)</p>
               <p><strong>Distrito:</strong> {distrito.toUpperCase()}</p>
+              <p className="font-sans text-[11px] text-blue-700 pt-2 font-medium leading-snug border-t border-slate-100">
+                Guarde este número de protocolo para consultar o estado do seu processo no <strong>Portal de Contactos & Serviços</strong> ou acompanhar presencialmente.
+              </p>
             </div>
 
-            <Button variant="outline" size="sm" onClick={() => setSubmitted(false)}>
+            <Button variant="outline" size="sm" onClick={() => { setSubmitted(false); setDescricao(''); setLocalizacao(''); setFotoUrl(''); }}>
               Submeter Outra Ocorrência
             </Button>
           </div>
+
         ) : (
           <form onSubmit={handleSubmitOcorrencia} className="space-y-4">
             

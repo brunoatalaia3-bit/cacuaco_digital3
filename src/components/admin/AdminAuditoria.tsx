@@ -467,7 +467,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
+              <table className="w-full text-left border-collapse text-xs min-w-[750px]">
                 <thead>
                   <tr className="bg-slate-50/80 border-b border-slate-200 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
                     <th className="p-3">Data e Hora</th>
@@ -1015,7 +1015,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
 
             {/* TABELA DE DISTRITOS E COMUNA */}
             <div className="overflow-x-auto border border-slate-100 rounded-xl">
-              <table className="w-full text-left text-xs">
+              <table className="w-full text-left text-xs min-w-[550px]">
                 <thead className="bg-slate-50 text-[10px] font-bold text-slate-500 uppercase">
                   <tr>
                     <th className="p-2.5">Distrito / Comuna</th>
@@ -1094,8 +1094,9 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
             </div>
 
             <div className="overflow-x-auto border border-slate-100 rounded-xl">
-              <table className="w-full text-left text-xs">
+              <table className="w-full text-left text-xs min-w-[700px]">
                 <thead className="bg-slate-50 text-[10px] font-bold text-slate-500 uppercase">
+
                   <tr>
                     <th className="p-2.5">Designação da Obra / Projeto</th>
                     <th className="p-2.5">Direção</th>

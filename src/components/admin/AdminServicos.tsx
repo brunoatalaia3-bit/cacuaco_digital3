@@ -627,7 +627,7 @@ export const AdminServicos: React.FC<AdminServicosProps> = ({ onShowFeedback, cu
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="w-full text-left text-xs min-w-[760px]">
             <thead className="bg-slate-100 text-slate-700 font-bold border-b border-slate-200 uppercase text-[10px] tracking-wider">
               <tr>
                 <th className="p-3">Protocolo</th>

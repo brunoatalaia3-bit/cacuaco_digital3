@@ -2466,7 +2466,7 @@ export interface CitizenProtocol {
   bi?: string;
   distrito: string;
   bairro: string;
-  tipoPedido: 'Reclamação' | 'Sugestão' | 'Denúncia' | 'Pedido de Informação' | 'Pedido de Serviço' | 'Ocorrência de Emergência' | 'Requerimento de Criação de Entidade' | 'Outro';
+  tipoPedido: 'Reclamação' | 'Sugestão' | 'Denúncia' | 'Pedido de Informação' | 'Pedido de Serviço' | 'Ocorrência de Emergência' | 'Ocorrência de Proteção Civil' | 'Requerimento de Criação de Entidade' | 'Outro';
   categoria: string;
   prioridade: 'Baixa' | 'Média' | 'Alta' | 'Urgente';
   assunto: string;
@@ -2954,6 +2954,7 @@ export const saveStoredProtocols = (list: CitizenProtocol[]): void => {
     }
 
     window.dispatchEvent(new Event('municipal_protocols_changed'));
+    window.dispatchEvent(new Event('municipal_protocolos_changed'));
   } catch (err) {
     console.error('Erro ao guardar protocolos:', err);
   }
@@ -3055,7 +3056,8 @@ export const createNewProtocol = (data: {
   bi?: string;
   distrito: string;
   bairro: string;
-  tipoPedido?: 'Reclamação' | 'Sugestão' | 'Denúncia' | 'Pedido de Informação' | 'Pedido de Serviço' | 'Outro';
+  tipoPedido?: 'Reclamação' | 'Sugestão' | 'Denúncia' | 'Pedido de Informação' | 'Pedido de Serviço' | 'Ocorrência de Emergência' | 'Ocorrência de Proteção Civil' | 'Outro' | string;
+  protocolo?: string;
   categoria?: string;
   prioridade?: 'Baixa' | 'Média' | 'Alta' | 'Urgente';
   assunto: string;
@@ -3066,7 +3068,7 @@ export const createNewProtocol = (data: {
 }): CitizenProtocol => {
   const currentProtocols = getStoredProtocols();
   const randNum = Math.floor(100000 + Math.random() * 900000);
-  const numProtocolo = `PROT-2026-${randNum}`;
+  const numProtocolo = (data as any).protocolo || `PROT-2026-${randNum}`;
   const nowStr = new Date().toLocaleDateString('pt-PT') + ' ' + new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
 
   const destInfo = mapearDestinoInstitucional(data.categoria || data.tipoPedido || data.assunto);
@@ -3134,7 +3136,7 @@ export const createNewProtocol = (data: {
     bi: data.bi ? data.bi.trim() : '',
     distrito: data.distrito || 'Sede',
     bairro: data.bairro || 'Vila Sede',
-    tipoPedido: data.tipoPedido || 'Pedido de Informação',
+    tipoPedido: (data.tipoPedido as any) || 'Pedido de Informação',
     categoria: data.categoria || 'Geral',
     prioridade: data.prioridade || 'Média',
     assunto: data.assunto.trim(),
@@ -3187,20 +3189,20 @@ export const createNewProtocol = (data: {
     }
   }).catch(e => console.warn('Aviso na gravação remota do protocolo:', e));
 
-  // Envia SMS oficial de alerta COM O PDF ANEXADO para o Painel Administrativo e Direções
+  // Envia SMS oficial de alerta direcionada primariamente para o Balcão do Atendente (para triagem e reencaminhamento)
   try {
     addComunicadoInstitucional({
       protocolo: numProtocolo,
-      fluxo: destInfo.tipo === 'admin_geral' ? 'atendente_para_admin' : 'instituicao_para_direcao',
+      fluxo: 'instituicao_para_direcao',
       canal: 'sms',
       urgencia: data.prioridade === 'Urgente' || data.prioridade === 'Alta' ? 'Prioritária' : 'Normal',
       remetenteNome: data.cidadaoNome.trim(),
       remetenteCargo: 'Munícipe / Solicitante',
       remetenteTelefone: data.cidadaoTelefone.trim(),
-      destinatarioTipo: destInfo.tipo,
-      destinatarioNome: destInfo.nome,
-      direcaoDestinoId: destInfo.id,
-      direcaoDestinoNome: destInfo.nome,
+      destinatarioTipo: 'atendente',
+      destinatarioNome: 'Balcão Único de Atendimento ao Munícipe',
+      direcaoDestinoId: 'atendimento',
+      direcaoDestinoNome: 'Balcão de Atendimento',
       tipoComunicado: 'SMS de Notificação de Protocolo',
       assunto: `REQUERIMENTO: ${numProtocolo} - ${data.assunto}`,
       mensagem: mensagemCompleta,
@@ -3211,9 +3213,11 @@ export const createNewProtocol = (data: {
       protocoloOriginal: numProtocolo,
       smsEntregue: true,
       smsOperadora: 'Unitel',
-      smsNumeroDestino: data.cidadaoTelefone.trim()
+      smsNumeroDestino: data.cidadaoTelefone.trim(),
+      lido: false
     });
   } catch {}
+
 
   // Gera notificação operacional automática para o painel
   addNotification({
@@ -4432,6 +4436,19 @@ export const INITIAL_USERS: UserAccountItem[] = [
     instituicaoDesignada: 'Hospital Municipal de Cacuaco',
     permissoes: ['visualizar', 'editar'],
     modulosAutorizados: ['hospitais'],
+    status: 'Ativa',
+    ultimoAcesso: 'Ativo agora'
+  },
+  {
+    id: 17,
+    nome: 'Maria João (Atendente)',
+    email: 'atendente@cacuaco.gov.ao',
+    senha: 'admin',
+    cargo: 'Atendente do Balcão Único Central',
+    nivel: 'atendimento_municipe',
+    ambitoTipo: 'municipio',
+    permissoes: ['visualizar', 'editar'],
+    modulosAutorizados: ['atendimento', 'protocolos', 'servicos'],
     status: 'Ativa',
     ultimoAcesso: 'Ativo agora'
   }
@@ -5759,7 +5776,7 @@ export const getInitialComunicadosList = (): ComunicadoInstitucional[] => {
       },
       status: 'Enviado por SMS'
     }
-  ];
+  ].map(item => ({ ...item, lido: true })) as ComunicadoInstitucional[];
 };
 
 export const sincronizarComunicadosComFirestore = async (): Promise<ComunicadoInstitucional[]> => {
@@ -5849,6 +5866,10 @@ export const getStoredComunicadosInstitucionais = (
         }
       }
       list = list.map(c => {
+        if (c.lido === undefined) {
+          updated = true;
+          c = { ...c, lido: true };
+        }
         if (c.destinatarioTipo === 'admin_ambos' || c.destinatarioTipo === 'admin_adjunto') {
           updated = true;
           return {
@@ -5860,6 +5881,7 @@ export const getStoredComunicadosInstitucionais = (
         }
         return c;
       });
+
       if (updated) {
         saveStoredComunicadosInstitucionais(list);
       }
@@ -6094,12 +6116,14 @@ export const markAllSmsAsRead = (): void => {
     const updated = list.map(item => {
       if (!item.lido) {
         changed = true;
+        apiSalvarComunicado({ ...item, lido: true }).catch(() => {});
         return { ...item, lido: true };
       }
       return item;
     });
     if (changed) {
       saveStoredComunicadosInstitucionais(updated);
+      window.dispatchEvent(new Event('cacuaco_comunicados_changed'));
     }
   } catch (err) {
     console.error('Erro ao marcar SMS como lidas:', err);

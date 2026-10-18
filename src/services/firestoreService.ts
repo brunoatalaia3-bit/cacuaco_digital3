@@ -8,6 +8,7 @@ import {
   updateDoc, 
   deleteDoc, 
   query, 
+  where,
   orderBy, 
   serverTimestamp,
   onSnapshot,
@@ -288,19 +289,62 @@ export function fsSubscreverProtocolos(callback: (protocolos: FirestoreProtocolo
 }
 
 export async function fsBuscarProtocoloPorNumeroOuBi(queryStr: string): Promise<FirestoreProtocolo | null> {
-  const clean = queryStr.trim().toLowerCase();
+  const trimmed = queryStr.trim();
+  if (!trimmed) return null;
+  const clean = trimmed.toLowerCase();
   const cleanNoDash = clean.replace(/[^a-z0-9]/g, '');
 
+  // 1. Verificações em paralelo por Doc ID direto (PROT, CMPC ou ID direto)
+  const candidateIds = Array.from(new Set([
+    trimmed,
+    trimmed.toUpperCase(),
+    `PROT-2026-${cleanNoDash}`,
+    `CMPC-2026-${cleanNoDash}`,
+    `prot-${cleanNoDash}`
+  ]));
+
   try {
-    // 1. Verificação direta por Doc ID
-    const directDoc = await withFirestoreTimeout(getDoc(doc(db, 'protocolos', queryStr.trim())), 4000, null);
-    if (directDoc && directDoc.exists()) {
-      return { id: directDoc.id, ...directDoc.data() } as FirestoreProtocolo;
+    const docSnaps = await Promise.all(
+      candidateIds.map(cid => withFirestoreTimeout(getDoc(doc(db, 'protocolos', cid)), 2000, null).catch(() => null))
+    );
+    for (const snap of docSnaps) {
+      if (snap && snap.exists()) {
+        return { id: snap.id, ...snap.data() } as FirestoreProtocolo;
+      }
     }
   } catch {}
 
+  // 2. Query direta por campo 'protocolo', 'bi' ou telefone via Firestore
   try {
-    // 2. Busca na coleção
+    const col = collection(db, 'protocolos');
+    const qProt = query(col, where('protocolo', '==', trimmed));
+    const snapProt = await withFirestoreTimeout(getDocs(qProt), 2000, null).catch(() => null);
+    if (snapProt && !snapProt.empty) {
+      const d = snapProt.docs[0];
+      return { id: d.id, ...d.data() } as FirestoreProtocolo;
+    }
+
+    if (trimmed.toUpperCase() !== trimmed) {
+      const qProtUpper = query(col, where('protocolo', '==', trimmed.toUpperCase()));
+      const snapProtUpper = await withFirestoreTimeout(getDocs(qProtUpper), 2000, null).catch(() => null);
+      if (snapProtUpper && !snapProtUpper.empty) {
+        const d = snapProtUpper.docs[0];
+        return { id: d.id, ...d.data() } as FirestoreProtocolo;
+      }
+    }
+
+    if (cleanNoDash.length >= 6) {
+      const qBi = query(col, where('bi', '==', trimmed));
+      const snapBi = await withFirestoreTimeout(getDocs(qBi), 2000, null).catch(() => null);
+      if (snapBi && !snapBi.empty) {
+        const d = snapBi.docs[0];
+        return { id: d.id, ...d.data() } as FirestoreProtocolo;
+      }
+    }
+  } catch {}
+
+  // 3. Busca em memória em toda a lista como último recurso
+  try {
     const all = await fsListarProtocolos();
     const found = all.find(p => {
       const pNum = (p.protocolo || '').toLowerCase();
@@ -309,13 +353,17 @@ export async function fsBuscarProtocoloPorNumeroOuBi(queryStr: string): Promise<
       const pBiNoDash = pBi.replace(/[^a-z0-9]/g, '');
       const pTel = (p.cidadaoTelefone || '').toLowerCase().replace(/[^0-9]/g, '');
       const qTel = clean.replace(/[^0-9]/g, '');
+      const pNome = (p.cidadaoNome || '').toLowerCase();
+      const pAssunto = (p.assunto || '').toLowerCase();
+      const pMsg = (p.mensagem || '').toLowerCase();
 
       return (
         pNum === clean ||
-        (cleanNoDash.length >= 4 && pNumNoDash.includes(cleanNoDash)) ||
+        (cleanNoDash.length >= 3 && pNumNoDash.includes(cleanNoDash)) ||
         pBi === clean ||
-        (cleanNoDash.length >= 6 && pBiNoDash.includes(cleanNoDash)) ||
-        (qTel.length >= 7 && pTel.includes(qTel))
+        (cleanNoDash.length >= 5 && pBiNoDash.includes(cleanNoDash)) ||
+        (qTel.length >= 6 && pTel.includes(qTel)) ||
+        (clean.length >= 3 && (pNome.includes(clean) || pAssunto.includes(clean) || pMsg.includes(clean)))
       );
     });
     return found || null;

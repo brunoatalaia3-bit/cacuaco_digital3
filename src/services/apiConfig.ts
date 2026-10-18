@@ -401,34 +401,51 @@ export async function apiListarProtocolos(filtros: { estado?: string; search?: s
 }
 
 export async function apiConsultarProtocolo(numeroOuBiOuTel: string): Promise<any> {
-  const direct = await fsBuscarProtocoloPorNumeroOuBi(numeroOuBiOuTel);
-  if (direct) {
-    return direct;
-  }
-  const list = await fsListarProtocolos();
-  const q = numeroOuBiOuTel.trim().toLowerCase();
-  const qNoSpecial = q.replace(/[^a-z0-9]/g, '');
+  const queryStr = (numeroOuBiOuTel || '').trim().toLowerCase();
+  const qNoSpecial = queryStr.replace(/[^a-z0-9]/g, '');
+  if (!queryStr) return null;
 
-  const found = list.find(p => {
-    const pNum = (p.protocolo || '').toLowerCase();
-    const pBi = (p.bi || '').toLowerCase();
-    const pTel = (p.cidadaoTelefone || '').toLowerCase().replace(/[^0-9]/g, '');
-    const qTel = q.replace(/[^0-9]/g, '');
+  // 1. Busca instantânea no armazenamento local / cache em memória
+  try {
+    const stored = localStorage.getItem('cacuaco_protocols_prod_v1');
+    if (stored) {
+      const localList: any[] = JSON.parse(stored);
+      const localFound = localList.find(p => {
+        const pNum = (p.protocolo || '').toLowerCase();
+        const pNumNoDash = pNum.replace(/[^a-z0-9]/g, '');
+        const pBi = (p.bi || '').toLowerCase();
+        const pBiNoDash = pBi.replace(/[^a-z0-9]/g, '');
+        const pTel = (p.cidadaoTelefone || '').toLowerCase().replace(/[^0-9]/g, '');
+        const qTel = queryStr.replace(/[^0-9]/g, '');
+        const pNome = (p.cidadaoNome || '').toLowerCase();
 
-    return (
-      pNum === q ||
-      pNum.replace(/[^a-z0-9]/g, '').includes(qNoSpecial) ||
-      pBi === q ||
-      (qNoSpecial.length >= 6 && pBi.replace(/[^a-z0-9]/g, '').includes(qNoSpecial)) ||
-      (qTel.length >= 6 && pTel.includes(qTel))
-    );
-  });
+        return (
+          pNum === queryStr ||
+          (qNoSpecial.length >= 3 && pNumNoDash.includes(qNoSpecial)) ||
+          pBi === queryStr ||
+          (qNoSpecial.length >= 5 && pBiNoDash.includes(qNoSpecial)) ||
+          (qTel.length >= 6 && pTel.includes(qTel)) ||
+          (queryStr.length >= 4 && pNome.includes(queryStr))
+        );
+      });
 
-  if (!found) {
-    throw new Error('Protocolo não encontrado no Firestore.');
-  }
-  return found;
+      if (localFound) {
+        return localFound;
+      }
+    }
+  } catch {}
+
+  // 2. Busca no Cloud Firestore
+  try {
+    const direct = await fsBuscarProtocoloPorNumeroOuBi(numeroOuBiOuTel);
+    if (direct) {
+      return direct;
+    }
+  } catch {}
+
+  return null;
 }
+
 
 export async function apiEditarProtocolo(dados: {
   id?: string | number;
@@ -439,11 +456,31 @@ export async function apiEditarProtocolo(dados: {
   resposta_admin?: string;
   respostaOficial?: string;
   respondidoPor?: string;
+  setorResponsavel?: string;
+  direcaoDestinoId?: string;
+  encaminhadoPorAtendente?: boolean;
   dadosConvocatoria?: any;
   documentoPdf?: any;
   historicoTramitacao?: any[];
 }): Promise<{ success: boolean; message?: string }> {
   try {
+    const docId = String(dados.id || dados.protocolo || dados.numero_protocolo || '');
+    if (docId) {
+      await fsAtualizarProtocolo(docId, {
+        ...(dados.status || dados.estado ? { status: dados.status || dados.estado } : {}),
+        ...(dados.resposta_admin || dados.respostaOficial ? { respostaOficial: dados.resposta_admin || dados.respostaOficial } : {}),
+        ...(dados.respondidoPor ? { respondidoPor: dados.respondidoPor } : {}),
+        ...(dados.setorResponsavel ? { setorResponsavel: dados.setorResponsavel } : {}),
+        ...(dados.direcaoDestinoId ? { direcaoDestinoId: dados.direcaoDestinoId } : {}),
+        ...(dados.encaminhadoPorAtendente !== undefined ? { encaminhadoPorAtendente: dados.encaminhadoPorAtendente } : {}),
+        dataResposta: new Date().toLocaleString('pt-PT'),
+        ...(dados.dadosConvocatoria ? { dadosConvocatoria: dados.dadosConvocatoria } : {}),
+        ...(dados.documentoPdf ? { documentoPdf: dados.documentoPdf } : {}),
+        ...(dados.historicoTramitacao ? { historicoTramitacao: dados.historicoTramitacao } : {})
+      } as any);
+      return { success: true };
+    }
+
     const list = await fsListarProtocolos();
     const found = list.find(p => 
       (dados.id && p.id === String(dados.id)) ||
@@ -455,11 +492,12 @@ export async function apiEditarProtocolo(dados: {
         status: dados.status || dados.estado || found.status,
         respostaOficial: dados.resposta_admin || dados.respostaOficial || found.respostaOficial,
         respondidoPor: dados.respondidoPor || found.respondidoPor,
+        setorResponsavel: dados.setorResponsavel || found.setorResponsavel,
         dataResposta: new Date().toLocaleString('pt-PT'),
         ...(dados.dadosConvocatoria ? { dadosConvocatoria: dados.dadosConvocatoria } : {}),
         ...(dados.documentoPdf ? { documentoPdf: dados.documentoPdf } : {}),
         ...(dados.historicoTramitacao ? { historicoTramitacao: dados.historicoTramitacao } : {})
-      });
+      } as any);
       return { success: true };
     }
     return { success: false, message: 'Protocolo não localizado' };

@@ -1539,7 +1539,7 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
 
       {/* TABELA DE UTILIZADORES */}
       <div className="bg-white border border-slate-200 rounded-2xl overflow-x-auto shadow-xs">
-        <table className="w-full text-left border-collapse text-xs">
+        <table className="w-full text-left border-collapse text-xs min-w-[720px]">
           <thead>
             <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
               <th className="p-3.5">Funcionário & Cargo</th>

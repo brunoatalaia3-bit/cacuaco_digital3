@@ -518,7 +518,7 @@ export const AdminTransportesModule: React.FC<AdminTransportesModuleProps> = ({
       {activeTab === 'pedidos' && (
         <div className="space-y-4">
           <div className="overflow-x-auto border border-slate-200 rounded-2xl bg-white shadow-2xs">
-            <table className="w-full text-left text-xs text-slate-700">
+            <table className="w-full text-left text-xs text-slate-700 min-w-[760px]">
               <thead className="bg-slate-100 text-slate-900 uppercase text-[10px] font-extrabold tracking-wider border-b border-slate-200">
                 <tr>
                   <th className="p-3.5">Protocolo</th>
@@ -683,7 +683,7 @@ export const AdminTransportesModule: React.FC<AdminTransportesModuleProps> = ({
           </div>
 
           <div className="overflow-x-auto border border-slate-200 rounded-2xl bg-white shadow-2xs">
-            <table className="w-full text-left text-xs text-slate-700">
+            <table className="w-full text-left text-xs text-slate-700 min-w-[760px]">
               <thead className="bg-slate-100 text-slate-900 uppercase text-[10px] font-extrabold tracking-wider border-b border-slate-200">
                 <tr>
                   <th className="p-3.5">Protocolo</th>

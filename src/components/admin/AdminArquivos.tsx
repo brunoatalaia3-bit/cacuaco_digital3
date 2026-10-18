@@ -243,7 +243,7 @@ export const AdminArquivos: React.FC<AdminArquivosProps> = ({ onShowFeedback, cu
 
       {/* Tabela de Ficheiros */}
       <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto shadow-xs">
-        <table className="w-full text-left border-collapse text-xs">
+        <table className="w-full text-left border-collapse text-xs min-w-[650px]">
           <thead>
             <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
               <th className="p-3">Nome do Ficheiro</th>

@@ -40,7 +40,7 @@ import { AdminComunicacoesSMS } from '../../components/admin/AdminComunicacoesSM
 import { AdminAtendenteBalcao } from '../../components/admin/AdminAtendenteBalcao';
 import { HealthExplorer } from '../../components/HealthExplorer';
 import { DIRECOES_MUNICIPAIS_DATA } from '../../data/direcoesData';
-import { getStoredNews, authenticateUser, UserAccountItem, getStoredUsers, saveStoredUsers, getStoredProtocols, getStoredComunicadosInstitucionais } from '../../data/municipalStore';
+import { getStoredNews, authenticateUser, UserAccountItem, getStoredUsers, saveStoredUsers, getStoredProtocols, getStoredComunicadosInstitucionais, markAllSmsAsRead } from '../../data/municipalStore';
 import { apiLoginAdmin, USE_PHP_BACKEND } from '../../services/apiConfig';
 import { matchesProtocolToDirecao } from '../../utils/rbac';
 
@@ -219,7 +219,7 @@ export const AdminPage: React.FC = () => {
   const [servicosSubTab, setServicosSubTab] = useState<'servicos_guias' | 'protocolos_direcao' | 'comunicados_direcao' | 'mensagens' | 'contactos'>('servicos_guias');
   const [estruturaSubTab, setEstruturaSubTab] = useState<'direcoes' | 'escolas' | 'hospitais' | 'transportes' | 'promocao'>('direcoes');
   const [utilizadoresSubTab, setUtilizadoresSubTab] = useState<'utilizadores_contas'>('utilizadores_contas');
-  const [gestorDirecaoTab, setGestorDirecaoTab] = useState<'supervisao' | 'instituicoes' | 'protocolos' | 'comunicados'>('supervisao');
+  const [gestorDirecaoTab, setGestorDirecaoTab] = useState<'supervisao' | 'protocolos' | 'comunicados'>('supervisao');
 
   // Identificação de Admin Geral / Admin Adjunto
   const isAdminOrAdjunto = userSession.nivel === 'admin_geral' || userSession.nivel === 'admin_auxiliar' || (userSession as any).role === 'admin' || (userSession as any).role === 'admin_adjunto';
@@ -304,6 +304,13 @@ export const AdminPage: React.FC = () => {
     if (activeMainTab === 'comunicacao') setExpandedMenus(prev => ({ ...prev, comunicacao: true }));
     if (activeMainTab === 'estrutura') setExpandedMenus(prev => ({ ...prev, estrutura: true }));
     if (activeMainTab === 'configuracoes') setExpandedMenus(prev => ({ ...prev, configuracoes: true }));
+  }, [activeMainTab]);
+
+  useEffect(() => {
+    if (activeMainTab === 'servicos') {
+      markAllSmsAsRead();
+      setComunicadosCount(0);
+    }
   }, [activeMainTab]);
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
@@ -2621,7 +2628,7 @@ export const AdminPage: React.FC = () => {
       </header>
 
       {/* Main Layout Area: Sidebar (7 Menus) + Content */}
-      <div className="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="flex-grow max-w-7xl w-full mx-auto px-2.5 sm:px-4 md:px-6 lg:px-8 py-4 sm:py-6 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
         
         {/* DESKTOP SIDEBAR */}
         <aside className="hidden lg:block lg:col-span-3 bg-white border border-slate-200/80 rounded-2xl p-3.5 shadow-xs space-y-3">
@@ -2735,7 +2742,7 @@ export const AdminPage: React.FC = () => {
         )}
 
         {/* ÁREA DE CONTEÚDO PRINCIPAL DO PAINEL */}
-        <main className="lg:col-span-9 space-y-6 min-w-0">
+        <main className="lg:col-span-9 space-y-6 min-w-0 w-full max-w-full overflow-hidden">
 
           {/* MENU 1: DASHBOARD DINÂMICO & INSTITUCIONAL */}
           {activeMainTab === 'dashboard' && (
@@ -3199,7 +3206,7 @@ export const AdminPage: React.FC = () => {
                     <div className="space-y-6">
                       {/* Barra de Abas do Gestor de Direção */}
                       <div className="bg-white border border-slate-200 rounded-2xl p-2 sm:p-2.5 shadow-xs flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex items-center gap-1.5 sm:gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                           <button
                             type="button"
                             onClick={() => setGestorDirecaoTab('supervisao')}
@@ -3211,19 +3218,6 @@ export const AdminPage: React.FC = () => {
                           >
                             <Building2 className="w-4 h-4" />
                             <span>Supervisão da Rede & Informações Concedidas</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => setGestorDirecaoTab('instituicoes')}
-                            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
-                              gestorDirecaoTab === 'instituicoes'
-                                ? 'bg-[#1054A3] text-white shadow-xs'
-                                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                            }`}
-                          >
-                            <Landmark className="w-4 h-4 text-emerald-600" />
-                            <span>Cadastramento & Gestão de Instituições</span>
                           </button>
 
                           <button
@@ -3269,15 +3263,7 @@ export const AdminPage: React.FC = () => {
                         </div>
                       </div>
 
-                      {gestorDirecaoTab === 'instituicoes' ? (
-                        <AdminInstituicoes 
-                          onShowFeedback={showFeedback}
-                          userRole={userSession.nivel}
-                          userEmail={userSession.email}
-                          userDirecaoId={userSession.direcaoId}
-                          userAreaSetorial={userSession.areaSetorial}
-                        />
-                      ) : (gestorDirecaoTab === 'comunicados' || gestorDirecaoTab === 'protocolos') ? (
+                      {(gestorDirecaoTab === 'comunicados' || gestorDirecaoTab === 'protocolos') ? (
                         <AdminComunicacoesSMS 
                           direcaoFiltroId={userSession.direcaoId}
                           direcaoNome={userSession.direcaoNome}

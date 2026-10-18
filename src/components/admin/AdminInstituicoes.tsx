@@ -16,6 +16,8 @@ import { FotoUploadField } from '../common/FotoUploadField';
 import { CursoSelectorField } from '../CursoSelectorField';
 import { usePagination } from '../../hooks/usePagination';
 import { PaginationControls } from '../common/PaginationControls';
+import { collection, onSnapshot } from 'firebase/firestore';
+import { db } from '../../firebase/config';
 
 /*
  =========================================================================
@@ -189,6 +191,38 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
 
   useEffect(() => {
     loadInstituicoes();
+
+    let unsub = () => {};
+    try {
+      unsub = onSnapshot(collection(db, 'instituicoes'), (snapshot) => {
+        if (!snapshot.empty) {
+          const remoteList = snapshot.docs.map(docSnap => ({
+            id: docSnap.id,
+            ...docSnap.data()
+          } as InstituicaoMunicipal));
+
+          const localList = getStoredInstituicoes();
+          const map = new Map<string, InstituicaoMunicipal>();
+          remoteList.forEach(i => map.set(i.id, i));
+          localList.forEach(i => {
+            if (!map.has(i.id)) map.set(i.id, i);
+          });
+          const merged = Array.from(map.values());
+          setInstituicoes(merged);
+          saveInstituicoesList(merged);
+        }
+      }, (err) => console.warn('Erro ao escutar instituições em tempo real:', err));
+    } catch {}
+
+    const handleInstChange = () => {
+      setInstituicoes(getStoredInstituicoes());
+    };
+    window.addEventListener('municipal_instituicoes_changed', handleInstChange);
+
+    return () => {
+      unsub();
+      window.removeEventListener('municipal_instituicoes_changed', handleInstChange);
+    };
   }, []);
 
   const handleOpenNew = () => {
@@ -743,72 +777,75 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
     <div className="space-y-6 animate-in fade-in duration-200">
       
       {/* HEADER DO MÓDULO INSTITUIÇÕES */}
-      <div className="bg-gradient-to-r from-[#0A2540] to-slate-900 border-l-4 border-amber-400 p-5 rounded-2xl text-white shadow-md flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
+      {/* HEADER DO MÓDULO INSTITUIÇÕES RESPONSIVO */}
+      <div className="bg-gradient-to-r from-[#0A2540] to-slate-900 border-l-4 border-amber-400 p-4 sm:p-5 rounded-2xl text-white shadow-md flex flex-col xl:flex-row xl:items-center justify-between gap-4 overflow-hidden">
+        <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2.5">
-            <Building2 className="w-6 h-6 text-amber-400" />
-            <h2 className="text-base font-black uppercase tracking-wide text-white">
+            <Building2 className="w-5 h-5 sm:w-6 sm:h-6 text-amber-400 shrink-0" />
+            <h2 className="text-sm sm:text-base font-black uppercase tracking-wide text-white truncate">
               Módulo Unificado de Instituições Municipais
             </h2>
           </div>
-          <p className="text-xs text-slate-300 mt-1">
+          <p className="text-xs text-slate-300 mt-1 max-w-2xl leading-relaxed">
             Arquitetura centralizada para gestão de Escolas, Hospitais, Centros de Saúde, Mercados, Cantinas e Armazéns de Cacuaco.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 w-full xl:w-auto">
           <button
+            type="button"
             onClick={() => setShowModalComunicado(true)}
-            className="px-3.5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-black rounded-xl text-xs uppercase tracking-wider flex items-center justify-center gap-2 shrink-0 shadow-sm cursor-pointer transition-all"
+            className="px-3.5 py-2.5 bg-blue-600 hover:bg-blue-500 active:scale-[0.98] text-white font-black rounded-xl text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-sm cursor-pointer transition-all shrink-0"
             title="Enviar relatório ou ofício em PDF para a Direção Municipal"
           >
-            <Send className="w-4 h-4 text-amber-300" />
-            <span>Enviar Relatório à Direção (PDF)</span>
+            <Send className="w-4 h-4 text-amber-300 shrink-0" />
+            <span className="truncate">Enviar Relatório (PDF)</span>
           </button>
 
           {canRegisterInstituicao && (
             <button
+              type="button"
               onClick={handleOpenNew}
-              className="px-4 py-2.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-black rounded-xl text-xs uppercase tracking-wider flex items-center justify-center gap-2 shrink-0 shadow-sm cursor-pointer transition-all"
+              className="px-3.5 sm:px-4 py-2.5 bg-amber-400 hover:bg-amber-300 active:scale-[0.98] text-slate-950 font-black rounded-xl text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-sm cursor-pointer transition-all shrink-0"
             >
-              <Plus className="w-4 h-4" />
-              <span>Cadastrar Nova Instituição</span>
+              <Plus className="w-4 h-4 shrink-0" />
+              <span className="truncate">Cadastrar Nova Instituição</span>
             </button>
           )}
 
           {isGestorDirecao && (
-            <div className="flex items-center gap-1.5 flex-wrap">
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => handleToggleAllDirecaoStatus('Inativa')}
-                className="px-3 py-2 bg-rose-600/90 hover:bg-rose-700 text-white font-bold rounded-xl text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-sm cursor-pointer transition-all border border-rose-400/30"
+                className="px-3 py-2 bg-rose-600/90 hover:bg-rose-700 active:scale-[0.98] text-white font-bold rounded-xl text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-sm cursor-pointer transition-all border border-rose-400/30 shrink-0"
                 title="Desativar todas as instituições da Direção (Poder exclusivo do Gestor de Direção)"
               >
-                <PowerOff className="w-3.5 h-3.5 text-rose-200" />
+                <PowerOff className="w-3.5 h-3.5 text-rose-200 shrink-0" />
                 <span>Desativar Todas</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleToggleAllDirecaoStatus('Ativa')}
-                className="px-3 py-2 bg-emerald-600/90 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-sm cursor-pointer transition-all border border-emerald-400/30"
+                className="px-3 py-2 bg-emerald-600/90 hover:bg-emerald-700 active:scale-[0.98] text-white font-bold rounded-xl text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-sm cursor-pointer transition-all border border-emerald-400/30 shrink-0"
                 title="Ativar todas as instituições da Direção (Poder exclusivo do Gestor de Direção)"
               >
-                <Power className="w-3.5 h-3.5 text-emerald-200" />
+                <Power className="w-3.5 h-3.5 text-emerald-200 shrink-0" />
                 <span>Ativar Todas</span>
               </button>
 
-              <span className="text-[11px] font-bold text-amber-300 bg-white/10 border border-white/20 px-3 py-2 rounded-xl flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-amber-400" />
-                <span>Poder de Tutela (Gestor de Direção)</span>
+              <span className="text-[10px] sm:text-[11px] font-bold text-amber-300 bg-white/10 border border-white/20 px-2.5 sm:px-3 py-2 rounded-xl flex items-center gap-1.5 shrink-0">
+                <ShieldCheck className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <span>Poder de Tutela</span>
               </span>
             </div>
           )}
 
           {!canRegisterInstituicao && (
             <span className="text-[11px] font-bold text-slate-300 bg-white/10 border border-white/20 px-3 py-2 rounded-xl flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-slate-400" />
-              <span>Modo Consulta (Cadastro exclusivo de Gestor de Direção)</span>
+              <ShieldCheck className="w-4 h-4 text-slate-400 shrink-0" />
+              <span>Modo Consulta</span>
             </span>
           )}
         </div>
@@ -1534,7 +1571,7 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
 
       {/* LISTAGEM EM TABELA DE INSTITUIÇÕES */}
       <div className="bg-white border border-slate-200 rounded-2xl overflow-x-auto shadow-xs">
-        <table className="w-full text-left border-collapse text-xs">
+        <table className="w-full text-left border-collapse text-xs min-w-[800px]">
           <thead>
             <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
               <th className="p-3">Instituição / Categoria</th>
