@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { 
   Users, UserPlus, Key, Shield, Check, X, Edit3, Trash2, CheckCircle2, XCircle, Search, 
-  ShieldAlert, Lock, CheckSquare, Square, Info, ShieldCheck, UserCheck, UserX, AlertTriangle,
+  ShieldAlert, Lock, CheckSquare, Square, Info, ShieldCheck, UserCheck, AlertTriangle,
   Building2, GraduationCap, Clock, AlertCircle, Eye, SlidersHorizontal, ChevronDown, 
   Layers, Landmark, CheckCheck, RefreshCw, Sparkles, Save, Plus
 } from 'lucide-react';
@@ -205,7 +205,8 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
             permissoes: Array.isArray(u.permissoes) ? u.permissoes : (localItem?.permissoes || ['visualizar']),
             modulosAutorizados: u.modulosAutorizados || localItem?.modulosAutorizados || ['todas'],
             status: (u.status || localItem?.status || 'Ativa') as any,
-            ultimoAcesso: u.ultimo_acesso || u.ultimoAcesso || localItem?.ultimoAcesso || 'Ativo agora'
+            ultimoAcesso: u.ultimo_acesso || u.ultimoAcesso || localItem?.ultimoAcesso || 'Ativo agora',
+            foto: u.foto || localItem?.foto
           };
         });
 
@@ -260,7 +261,8 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
             permissoes: Array.isArray(u.permissoes) ? u.permissoes : (localItem?.permissoes || ['visualizar']),
             modulosAutorizados: u.modulosAutorizados || localItem?.modulosAutorizados || ['todas'],
             status: (u.status || localItem?.status || 'Ativa') as any,
-            ultimoAcesso: u.ultimo_acesso || u.ultimoAcesso || localItem?.ultimoAcesso || 'Ativo agora'
+            ultimoAcesso: u.ultimo_acesso || u.ultimoAcesso || localItem?.ultimoAcesso || 'Ativo agora',
+            foto: u.foto || localItem?.foto
           };
         });
 
@@ -687,26 +689,13 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
       direcaoId: (formData.ambitoTipo === 'direcao' || formData.ambitoTipo === 'instituicao') ? formData.direcaoId : undefined,
       instituicoesIds: formData.ambitoTipo === 'instituicao' ? formData.instituicoesIds.slice(0, 1) : undefined,
       permissoes: formData.nivel === 'visualizador' ? ['visualizar'] : formData.permissoes,
+      foto: editingUser.foto
     });
 
     setEditingUser(null);
     onShowFeedback(`Conta de "${formData.nome}" atualizada com sucesso!`);
   };
 
-  // Revogar Mandato de Gestor de Direção (Libera a direção para nova nomeação)
-  const handleRevogarMandato = async (u: UserAccountItem) => {
-    if (!isAdmin) {
-      alert('AÇÃO BLOQUEADA: Apenas Administradores têm permissão para revogar mandatos.');
-      return;
-    }
-    const dirId = u.direcaoId || (u.areaSetorial ? u.areaSetorial.toLowerCase() : '');
-    const dirNome = LISTA_DIRECOES_MUNICIPAIS.find(d => d.id === dirId)?.nome || u.areaSetorial || 'Direção';
-    if (!confirm(`REVOGAÇÃO FORMAL DE MANDATO:\n\nDeseja revogar o mandato de Gestor de Direção de "${u.nome}" na pasta "${dirNome}"?\n\nA conta será desativada e a direção ficará formalmente VAGA no sistema, permitindo a nomeação de um novo titular.`)) {
-      return;
-    }
-    await apiData.updateUser(u.id, { status: 'Desativada' });
-    onShowFeedback(`Mandato de "${u.nome}" na pasta "${dirNome}" foi REVOGADO. A direção encontra-se agora disponível para nomeação.`);
-  };
 
   // Aprovar Conta Pendente
   const handleAprovarConta = async (id: number | string, nome: string) => {
@@ -1562,16 +1551,31 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
                 <tr key={u.id} className="hover:bg-slate-50/80 transition-colors">
                   {/* Nome e Cargo */}
                   <td className="p-3.5">
-                    <p className="font-bold text-slate-900 leading-snug">{u.nome}</p>
-                    {isAdmin ? (
-                      <p className="text-[11px] text-blue-700 font-mono">{u.email}</p>
-                    ) : (
-                      <p className="text-[10px] text-slate-400 font-mono flex items-center gap-1 mt-0.5">
-                        <Lock className="w-2.5 h-2.5 text-slate-400" />
-                        <span>•••••••••@cacuaco.gov.ao</span>
-                      </p>
-                    )}
-                    <p className="text-[10px] text-slate-500 mt-0.5">{u.cargo}</p>
+                    <div className="flex items-center gap-3">
+                      {u.foto ? (
+                        <img 
+                          src={u.foto} 
+                          alt={u.nome} 
+                          className="w-10 h-10 rounded-full object-cover border border-slate-200 shrink-0 shadow-xs" 
+                        />
+                      ) : (
+                        <div className="w-10 h-10 rounded-full bg-[#1054A3]/10 text-[#1054A3] flex items-center justify-center font-bold text-xs uppercase border border-[#1054A3]/20 shrink-0">
+                          {u.nome?.substring(0, 2) || 'UT'}
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <p className="font-bold text-slate-900 leading-snug truncate">{u.nome}</p>
+                        {isAdmin ? (
+                          <p className="text-[11px] text-blue-700 font-mono truncate">{u.email}</p>
+                        ) : (
+                          <p className="text-[10px] text-slate-400 font-mono flex items-center gap-1 mt-0.5">
+                            <Lock className="w-2.5 h-2.5 text-slate-400" />
+                            <span>•••••••••@cacuaco.gov.ao</span>
+                          </p>
+                        )}
+                        <p className="text-[10px] text-slate-500 mt-0.5 truncate">{u.cargo}</p>
+                      </div>
+                    </div>
                   </td>
 
                   {/* Nível de Acesso */}
@@ -1667,17 +1671,6 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
                       </button>
                     )}
 
-                    {/* Revogar Mandato de Gestor de Direção: Administradores */}
-                    {isAdmin && (u.nivel === 'gestor_direcao' || u.nivel === 'gestor_institucional') && u.status === 'Ativa' && (
-                      <button 
-                        onClick={() => handleRevogarMandato(u)}
-                        className="px-2 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-lg text-[10px] font-bold cursor-pointer inline-flex items-center gap-1 shadow-2xs"
-                        title="Revogar Mandato e Desocupar Cargo na Direção"
-                      >
-                        <UserX className="w-3 h-3 text-amber-700" />
-                        <span>Revogar Mandato</span>
-                      </button>
-                    )}
 
                     {/* Eliminar Conta: Administrador Geral apaga o Adjunto e demais; Administrador-Adjunto apaga demais menos o Geral; NINGUÉM se auto-elimina */}
                     {isAdmin && (() => {
@@ -1734,7 +1727,7 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
 
                     {!isAdmin && u.nivel !== 'visualizador' && (
                       <span className="text-[10px] text-slate-400 font-medium px-2 py-0.5 bg-slate-50 border border-slate-200 rounded">
-                        {u.status === 'Ativa' ? '✓ Conta Ativa' : u.status}
+                        {u.status === 'Ativa' ? 'Conta Ativa' : u.status}
                       </span>
                     )}
                   </td>

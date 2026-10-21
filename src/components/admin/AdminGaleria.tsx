@@ -233,7 +233,7 @@ export const AdminGaleria: React.FC<AdminGaleriaProps> = ({ onShowFeedback, curr
                 Galeria Oficial do Município de Cacuaco
               </span>
               <span className="bg-blue-100 text-[#1054A3] font-bold px-2 py-0.5 rounded text-[10px]">
-                Direção / Operador ➔ Gestor de Conteúdo
+                Direção / Operador → Gestor de Conteúdo
               </span>
             </div>
             <p className="text-slate-600 leading-relaxed font-medium">

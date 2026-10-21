@@ -2975,9 +2975,9 @@ export function formatarMensagemCompletaFichaLicenciamento(params: {
 }): string {
   const d = params.dadosCriacaoEntidade;
   const linhas: string[] = [
-    `📋 FICHA OFICIAL DE REQUERIMENTO & LICENCIAMENTO (Nº ${params.numProtocolo})`,
+    `FICHA OFICIAL DE REQUERIMENTO & LICENCIAMENTO (Nº ${params.numProtocolo})`,
     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
-    `👤 REQUERENTE / PROMOTOR / REPRESENTANTE LEGAL:`,
+    `REQUERENTE / PROMOTOR / REPRESENTANTE LEGAL:`,
     `• Nome: ${params.cidadaoNome}`,
     `• B.I. / NIF do Titular: ${params.bi || d?.nif || 'Não informado'}`,
     `• Contacto Telefónico: ${params.cidadaoTelefone}`,
@@ -2988,7 +2988,7 @@ export function formatarMensagemCompletaFichaLicenciamento(params: {
   if (d && (d.nomeEntidade || d.tipoEntidade || d.nif || d.ramoAtividade)) {
     linhas.push(
       ``,
-      `🏢 CARACTERIZAÇÃO DO ESTABELECIMENTO / PROJETO A LICENCIAR:`,
+      `CARACTERIZAÇÃO DO ESTABELECIMENTO / PROJETO A LICENCIAR:`,
       `• Denominação Oficial: ${d.nomeEntidade || 'Não informada'}${d.sigla ? ` (${d.sigla})` : ''}`,
       `• NIF da Empresa / Entidade: ${d.nif || params.bi || 'Não especificado'}`,
       `• Regime de Gestão: ${d.tipoGestao === 'publica' ? 'Pública' : d.tipoGestao === 'comparticipada' ? 'Comparticipada' : 'Privada'}`,
@@ -3013,7 +3013,7 @@ export function formatarMensagemCompletaFichaLicenciamento(params: {
     if (d.tipoImovel || d.pagaIp || d.epal || d.ende || d.recolhaLixo || (d.infraestruturas && d.infraestruturas.length > 0)) {
       linhas.push(
         ``,
-        `🏠 SITUAÇÃO DO IMÓVEL & SERVIÇOS PÚBLICOS:`,
+        `SITUAÇÃO DO IMÓVEL & SERVIÇOS PÚBLICOS:`,
         `• Tipo de Imóvel: ${d.tipoImovel || 'Imóvel Comercial'}`,
         `• Imposto Predial (IP): ${d.pagaIp ? `Liquidado / Declarado (${d.pagaIp})` : 'Declarado no Processo'}`,
         `• Abastecimento de Água (EPAL): ${d.epal || 'Rede Pública Regularizada'}`,
@@ -3037,13 +3037,13 @@ export function formatarMensagemCompletaFichaLicenciamento(params: {
 
   linhas.push(
     ``,
-    `📌 OBJETO DO REQUERIMENTO:`,
+    `OBJETO DO REQUERIMENTO:`,
     `• Assunto: ${params.assunto}`,
     `• Destinatário: ${params.setorResponsavel || 'Administração Municipal de Cacuaco'}`,
     `• Justificação: ${params.descricaoOriginal || 'Submissão formal de requerimento e documentação legal para análise técnica.'}`,
     ``,
-    `📄 FICHA OFICIAL EM PDF: Gerada pelo sistema com timbre da República de Angola, carimbo do Governo Local e código de validação.`,
-    `📲 NOTIFICAÇÃO SMS: Enviada com sucesso para ${params.cidadaoTelefone} (Rede GSM confirmada). Aguarda convocatória por SMS para comparecência presencial com os documentos originais para assinatura e levantamento da licença.`
+    `FICHA OFICIAL EM PDF: Gerada pelo sistema com timbre da República de Angola, carimbo do Governo Local e código de validação.`,
+    `NOTIFICAÇÃO SMS: Enviada com sucesso para ${params.cidadaoTelefone} (Rede GSM confirmada). Aguarda convocatória por SMS para comparecência presencial com os documentos originais para assinatura e levantamento da licença.`
   );
 
   return linhas.join('\n');
@@ -4504,7 +4504,8 @@ export const sincronizarUtilizadoresComFirestore = async (): Promise<UserAccount
           permissoes: (u.permissoes || existing?.permissoes || ['visualizar']) as any,
           modulosAutorizados: (u.modulosAutorizados || existing?.modulosAutorizados || ['todas']) as any,
           status: (u.status === 'Ativa' || u.ativo === 1 || u.ativo === '1' || u.status === undefined) ? 'Ativa' : u.status,
-          ultimoAcesso: u.ultimoAcesso || u.ultimo_login || existing?.ultimoAcesso || 'Ativo agora'
+          ultimoAcesso: u.ultimoAcesso || u.ultimo_login || existing?.ultimoAcesso || 'Ativo agora',
+          foto: u.foto || existing?.foto
         });
       });
     }
@@ -4680,7 +4681,8 @@ export const updateStoredUser = (id: number | string, updates: Partial<UserAccou
       instituicoesIds: target.instituicoesIds,
       instituicaoId: target.instituicoesIds?.[0],
       permissoes: target.permissoes,
-      modulosAutorizados: target.modulosAutorizados
+      modulosAutorizados: target.modulosAutorizados,
+      foto: target.foto
     }).catch(e => console.warn('Erro ao editar utilizador no Firestore:', e));
   }
 };
@@ -5264,27 +5266,13 @@ export const getStoredContentSMS = (): ContentApprovalSMS[] => {
   try {
     const data = localStorage.getItem(LOCALSTORAGE_KEY_CONTENT_SMS);
     if (data) {
-      return JSON.parse(data);
+      const list: ContentApprovalSMS[] = JSON.parse(data);
+      return list.filter(s => s.id !== 'sms-demo-1');
     }
   } catch (err) {
     console.error('Erro ao ler SMS de aprovação:', err);
   }
-  return [
-    {
-      id: 'sms-demo-1',
-      pautaId: 'news-demo-1',
-      tipo: 'solicitacao',
-      remetenteNome: 'Dr. Mateus Sebastião',
-      remetenteCargo: 'Diretor Municipal da Educação',
-      remetenteDirecao: 'Direção Municipal da Educação',
-      remetenteTelefone: '+244 924 110 990',
-      destinatario: 'Gestor de Conteúdo',
-      tituloPauta: 'Abertura das Jornadas Pedagógicas 2026',
-      mensagemSms: 'Prezado Gestor de Conteúdo: Submeti a pauta sobre as Jornadas Pedagógicas da Educação. Aguardo a sua aprovação e publicação no portal.',
-      dataHora: 'Hoje às 09:30',
-      status: 'pendente'
-    }
-  ];
+  return [];
 };
 
 export const saveStoredContentSMS = (list: ContentApprovalSMS[]): void => {
@@ -5316,109 +5304,13 @@ export const sendContentApprovalSMS = (sms: Omit<ContentApprovalSMS, 'id' | 'dat
  * ============================================================================
  */
 
-export const LOCALSTORAGE_KEY_COMUNICADOS = 'cacuaco_comunicados_instituicao_direcao';
+export const LOCALSTORAGE_KEY_COMUNICADOS = 'cacuaco_comunicados_instituicao_direcao_v6';
 
 // PDF simulado básico em Base64 para download funcional imediato de relatórios iniciais
 const SAMPLE_PDF_DATA_URL = 'data:application/pdf;base64,JVBERi0xLjQKJcTl8uXrp/Og0MTGCjQgMCBvYmoKPDwKL0NyZWF0b3IgKFBvcnRhbCBNdW5pY2lwYWwgZGUgQ2FjdWFjbyAtIEFkbWluaXN0cmHDp8OjbyBNdW5pY2lwYWwpCi9Qcm9kdWNlciAoR292ZXJubyBkZSBBbmdvbGEpCi9UaXRsZSAoUmVsYXTDs3JpbyBPZmljaWFsIEluc3RpdHVjaW9uYWwpCj4+CmVuZG9iagoxIDAgb2JqCjw8Ci9UeXBlIC9DYXRhbG9nCi9QYWdlcyAyIDAgUgo+PgplbmRvYmoKMiAwIG9iago8PAovVHlwZSAvUGFnZXMKL0tpZHMgWzMgMCBSXQovQ291bnQgMQo+PgplbmRvYmoKMyAwIG9iago8PAovVHlwZSAvUGFnZQovUGFyZW50IDIgMCBSCi9NZWRpYUJveCBbMCAwIDU5NSA4NDJdCi9Db250ZW50cyA1IDAgUgovUmVzb3VyY2VzIDw8Ci9Gb250IDw8Ci9GMSA2IDAgUgo+Pgo+Pgo+PgplbmRvYmoKNiAwIG9iago8PAovVHlwZSAvRm9udAovU3VidHlwZSAvVHlwZTEKL0Jhc2VGb250IC9IZWx2ZXRpY2EKL0VuY29kaW5nIC9XaW5BbnNpRW5jb2RpbmcKPj4KZW5kb2JqCjUgMCBvYmoKPDwKL0xlbmd0aCAxNzUKPj4Kc3RyZWFtCkJUCi9GMSAxNCBUZgoxIDAgMCAxIDUwIDc3MCBUbQooUkVQw5pCTElDQSBERSBBTkdPTEEgLSBHT1ZFUk5PIExPQ0FMKSBUagowIC0yNSBUZAovRjEgMTIgVGYKKEFETUlOSVNUSkHDh8ODTyBNVU5JQ0lQQUwgREUgQ0FDVUFDTykgVGoKMCAtMzAgVGMKKFJlbGF0w7NyaW8gT2ZpY2lhbCBJbnN0aXR1Y2lvbmFsIGRlIEV4cGVkaWVudGUpIFRqCkVUCmVuZHN0cmVhbQplbmRvYmoKeHJlZgowIDcKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMTM1IDAwMDAwIG4gCjAwMDAwMDAxODQgMDAwMDAgbiAKMDAwMDAwMDIzNSAwMDAwMCBuIAowMDAwMDAwMDE1IDAwMDAwIG4gCjAwMDAwMDA0MjkgMDAwMDAgbiAKMDAwMDAwMDMzNiAwMDAwMCBuIAp0cmFpbGVyCjw8Ci9TaXplIDcKL1Jvb3QgMSAwIFIKPj4Kc3RhcnR4cmVmCjY1NAolJUVPRg==';
 
 export const getInitialComunicadosList = (): ComunicadoInstitucional[] => {
   return [
-    {
-      id: 'com-atend-001',
-      numeroOficio: 'SMS-ATEND-2026/041',
-      protocolo: 'SMS-ATEND-2026/041',
-      dataEnvio: '2026-03-12',
-      horaEnvio: '08:15',
-      fluxo: 'atendente_para_admin',
-      canal: 'sms',
-      urgencia: 'Urgente (Alerta SMS Imediato)',
-      remetenteNome: 'Maria João (Atendente Balcão Único Central)',
-      remetenteCargo: 'Técnico de Atendimento ao Munícipe',
-      remetenteTelefone: '+244 923 000 771',
-      destinatarioTipo: 'admin_geral',
-      destinatarioNome: 'Gabinete do Administrador Geral',
-      destinatarioTelefone: '+244 923 112 233',
-      direcaoDestinoId: 'admin_geral',
-      direcaoDestinoNome: 'Administração Municipal (Gabinete do Administrador Geral)',
-      tipoComunicado: 'SMS Munícipe Redirecionada',
-      assunto: 'SMS URGENTE REDIRECIONADA: Rutura de conduta principal de água no Bairro Mayé Mayé',
-      mensagem: 'Cidadão Domingos Kiala (+244 924 112 334) esteve no Balcão Único a relatar inundação de residências devido a rutura de conduta da EPAL junto à Escola nº 4022. Redireciono este alerta urgente para apreciação e despacho superior do Administrador Geral.',
-      cidadaoNome: 'Domingos Kiala',
-      cidadaoTelefone: '+244 924 112 334',
-      cidadaoBairro: 'Mayé Mayé',
-      protocoloOriginal: 'PROT-2026-00384',
-      atendenteOrigemNome: 'Maria João',
-      smsEntregue: true,
-      smsOperadora: 'Unitel',
-      smsNumeroDestino: '+244 923 112 233',
-      smsDataEntrega: '2026-03-12 08:16',
-      status: 'Recebido'
-    },
-    {
-      id: 'com-atend-002',
-      numeroOficio: 'SMS-ATEND-2026/039',
-      protocolo: 'SMS-ATEND-2026/039',
-      dataEnvio: '2026-03-11',
-      horaEnvio: '14:20',
-      fluxo: 'atendente_para_admin',
-      canal: 'sms',
-      urgencia: 'Prioritária',
-      remetenteNome: 'Carlos Bernardo (Atendente Balcão Sequele)',
-      remetenteCargo: 'Técnico de Atendimento ao Munícipe',
-      remetenteTelefone: '+244 924 333 444',
-      destinatarioTipo: 'admin_geral',
-      destinatarioNome: 'Gabinete do Administrador Geral',
-      destinatarioTelefone: '+244 923 112 233',
-      direcaoDestinoId: 'admin_geral',
-      direcaoDestinoNome: 'Administração Municipal (Gabinete do Administrador Geral)',
-      tipoComunicado: 'SMS Munícipe Redirecionada',
-      assunto: 'SMS REDIRECIONADA: Reclamação sobre iluminação pública e segurança no Bloco 8 do Sequele',
-      mensagem: 'Munícipe Teresa António (+244 931 556 778) solicita intervenção urgente na reposição de lâmpadas dos postes do Bloco 8 para prevenir delitos noturnos. Reclamação registada e redirecionada para apreciação do Administrador Geral e despacho à Direção de Energia e Águas.',
-      cidadaoNome: 'Teresa António',
-      cidadaoTelefone: '+244 931 556 778',
-      cidadaoBairro: 'Centralidade do Sequele',
-      protocoloOriginal: 'PROT-2026-00362',
-      atendenteOrigemNome: 'Carlos Bernardo',
-      smsEntregue: true,
-      smsOperadora: 'Africell',
-      smsNumeroDestino: '+244 923 112 233',
-      smsDataEntrega: '2026-03-11 14:21',
-      status: 'Em Análise'
-    },
-    {
-      id: 'com-dir-esc-001',
-      numeroOficio: 'SMS-EDU-2026/088',
-      protocolo: 'SMS-EDU-2026/088',
-      dataEnvio: '2026-03-11',
-      horaEnvio: '08:30',
-      fluxo: 'direcao_para_escola',
-      canal: 'sms',
-      urgencia: 'Urgente (Alerta SMS Imediato)',
-      remetenteNome: 'Dr. Pedro Panzo',
-      remetenteCargo: 'Director Municipal da Educação',
-      remetenteEmail: 'pedro.panzo@educacao.cacuaco.gov.ao',
-      remetenteTelefone: '+244 923 001 122',
-      direcaoOrigemId: 'educacao',
-      direcaoOrigemNome: 'Direção Municipal da Educação',
-      destinatarioTipo: 'todas_escolas',
-      destinatarioNome: 'Todas as Escolas do Município de Cacuaco (Diretores)',
-      destinatarioTelefone: '+244 923 881 200 (Grupo Directores)',
-      direcaoDestinoId: 'escolas_todas',
-      direcaoDestinoNome: 'Rede Escolar de Cacuaco',
-      tipoComunicado: 'SMS de Alerta',
-      assunto: 'Convocatória Urgente: Reunião Preparatória das Provas Nacionais e Inspeção Escolar',
-      mensagem: 'AVISO URGENTE DME: Convocam-se todos os Diretores de Escolas do Município de Cacuaco para reunião de coordenação pedagógica na próxima quinta-feira às 09h00 no Salão Nobre da Administração. Trazer mapas de efetividade e dados de matrículas.',
-      smsEntregue: true,
-      smsOperadora: 'Unitel',
-      smsNumeroDestino: '+244 923 881 200',
-      smsDataEntrega: '2026-03-11 08:31 (Entregue a 42 Directores)',
-      documentoPdf: {
-        nome: 'Circular_Convocatoria_DME_ProvasNacionais_2026.pdf',
-        tamanho: '1.10 MB',
-        dataUrl: SAMPLE_PDF_DATA_URL
-      },
-      status: 'Enviado por SMS'
-    },
     {
       id: 'com-dir-adm-002',
       numeroOficio: 'OF-EDU-ADM-2026/019',
@@ -5552,59 +5444,6 @@ export const getInitialComunicadosList = (): ComunicadoInstitucional[] => {
       status: 'Recebido'
     },
     {
-      id: 'com-dir-atend-006',
-      numeroOficio: 'SMS-OBR-2026/032',
-      protocolo: 'SMS-OBR-2026/032',
-      dataEnvio: '2026-03-12',
-      horaEnvio: '11:45',
-      fluxo: 'direcao_para_admin',
-      canal: 'sms',
-      urgencia: 'Normal',
-      remetenteNome: 'Eng. Mateus Afonso',
-      remetenteCargo: 'Diretor Municipal de Obras e Urbanismo',
-      remetenteTelefone: '+244 923 440 880',
-      direcaoOrigemId: 'obras',
-      direcaoOrigemNome: 'Direção Municipal de Obras e Urbanismo',
-      destinatarioTipo: 'atendente',
-      destinatarioNome: 'Equipa de Atendimento (Balcão Único)',
-      direcaoDestinoId: 'atendimento',
-      direcaoDestinoNome: 'Balcão Único de Atendimento',
-      tipoComunicado: 'SMS de Alerta',
-      assunto: 'Aviso Operacional: Calendário de Vistorias Técnicas nos Bairros Mayé Mayé e Kicolo',
-      mensagem: 'Informamos a equipa do Balcão Único que a Direção de Obras disponibilizou equipas de campo para vistorias de vedação e alinhamento às terças e quintas-feiras. Podem orientar os munícipes a anexar croquis de localização nos respetivos protocolos.',
-      smsEntregue: true,
-      smsOperadora: 'Africell',
-      smsNumeroDestino: '+244 923 000 771',
-      smsDataEntrega: '2026-03-12 11:46',
-      status: 'Enviado por SMS'
-    },
-    {
-      id: 'com-sms-convocatoria-01',
-      numeroOficio: 'SMS-EDU-2026/019',
-      protocolo: 'SMS-EDU-2026/019',
-      dataEnvio: '11 Mar',
-      horaEnvio: '08:30',
-      fluxo: 'direcao_para_admin',
-      canal: 'sms',
-      urgencia: 'Urgente (Alerta SMS Imediato)',
-      remetenteNome: 'Dir. Educação',
-      remetenteCargo: 'Direção Municipal da Educação',
-      destinatarioTipo: 'atendente',
-      destinatarioNome: 'Bruno Atalaia',
-      direcaoDestinoId: 'atendimento',
-      direcaoDestinoNome: 'Balcão Único Central',
-      tipoComunicado: 'Circular Convocatória',
-      assunto: 'Convocatória Urgente: Reunião Preparatória',
-      mensagem: 'Solicita-se a presença de todos os responsáveis de setor para alinhamento das provas no auditório principal às 09:00.',
-      documentoPdf: {
-        nome: 'Convocatoria_Reuniao_Preparatoria.pdf',
-        tamanho: '520 KB',
-        dataUrl: SAMPLE_PDF_DATA_URL
-      },
-      smsEntregue: true,
-      status: 'Recebido'
-    },
-    {
       id: 'com-dir-atend-007',
       numeroOficio: 'OF-EDU-ATEND-2026/012',
       protocolo: 'OF-EDU-ATEND-2026/012',
@@ -5632,33 +5471,6 @@ export const getInitialComunicadosList = (): ComunicadoInstitucional[] => {
       status: 'Recebido'
     },
     {
-      id: 'com-dir-atend-008',
-      numeroOficio: 'SMS-SAU-ATEND-2026/041',
-      protocolo: 'SMS-SAU-ATEND-2026/041',
-      dataEnvio: '2026-03-12',
-      horaEnvio: '14:20',
-      fluxo: 'direcao_para_admin',
-      canal: 'sms',
-      urgencia: 'Prioritária',
-      remetenteNome: 'Dra. Elsa Gomes',
-      remetenteCargo: 'Directora Municipal da Saúde',
-      remetenteTelefone: '+244 923 550 120',
-      direcaoOrigemId: 'saude',
-      direcaoOrigemNome: 'Direção Municipal da Saúde',
-      destinatarioTipo: 'atendente',
-      destinatarioNome: 'Equipa de Atendimento (Balcão Único)',
-      direcaoDestinoId: 'atendimento',
-      direcaoDestinoNome: 'Balcão Único de Atendimento ao Munícipe',
-      tipoComunicado: 'SMS de Alerta',
-      assunto: 'Aviso Sanitário: Campanha Intensiva de Vacinação no Centro de Saúde do Sequele',
-      mensagem: 'Alerta para a equipa do Balcão Único: Todos os munícipes que se apresentem a solicitar cartões de vacinação ou profilaxia devem ser orientados prioritariamente para o Centro do Sequele e Posto Central de Cacuaco com atendimento das 08h às 15h.',
-      smsEntregue: true,
-      smsOperadora: 'Unitel',
-      smsNumeroDestino: '+244 923 000 771',
-      smsDataEntrega: '2026-03-12 14:21',
-      status: 'Enviado por SMS'
-    },
-    {
       id: 'com-admin-atend-009',
       numeroOficio: 'OF-ADM-GERAL-2026/108',
       protocolo: 'OF-ADM-GERAL-2026/108',
@@ -5683,98 +5495,6 @@ export const getInitialComunicadosList = (): ComunicadoInstitucional[] => {
         dataUrl: SAMPLE_PDF_DATA_URL
       },
       status: 'Recebido'
-    },
-    {
-      id: 'com-conteudo-010',
-      numeroOficio: 'SMS-PUB-EDU-2026/012',
-      protocolo: 'SMS-PUB-EDU-2026/012',
-      dataEnvio: '2026-03-13',
-      horaEnvio: '09:15',
-      fluxo: 'direcao_para_admin',
-      canal: 'sms',
-      urgencia: 'Normal',
-      remetenteNome: 'Dr. Manuel dos Santos',
-      remetenteCargo: 'Diretor Municipal da Educação',
-      direcaoOrigemId: 'educacao',
-      direcaoOrigemNome: 'Direção Municipal da Educação',
-      destinatarioTipo: 'gestor_conteudo',
-      destinatarioNome: 'Gestor de Conteúdo (Redação do Portal)',
-      direcaoDestinoId: 'conteudo',
-      direcaoDestinoNome: 'Redação & Conteúdo do Portal',
-      tipoComunicado: 'SMS de Solicitação',
-      assunto: 'Pedido de Publicação no Portal: Calendário de Provas Trimestrais e Abertura de Matrículas',
-      mensagem: 'Solicitamos ao Gestor de Conteúdo a publicação no portal institucional da nota de imprensa e calendário oficial das provas do 2º trimestre do ensino primário e secundário de Cacuaco. Em anexo segue o PDF com o edital homologado e dados de atendimento.',
-      smsEntregue: true,
-      smsOperadora: 'Unitel',
-      smsNumeroDestino: '+244 923 881 200',
-      smsDataEntrega: '2026-03-13 09:16',
-      documentoPdf: {
-        nome: 'Edital_Calendario_Provas_Trimestrais_2026.pdf',
-        tamanho: '1.25 MB',
-        dataUrl: SAMPLE_PDF_DATA_URL
-      },
-      status: 'Enviado por SMS'
-    },
-    {
-      id: 'com-conteudo-011',
-      numeroOficio: 'SMS-PUB-ESC-2026/007',
-      protocolo: 'SMS-PUB-ESC-2026/007',
-      dataEnvio: '2026-03-12',
-      horaEnvio: '11:40',
-      fluxo: 'direcao_para_admin',
-      canal: 'sms',
-      urgencia: 'Normal',
-      remetenteNome: 'Prof. António Mateus',
-      remetenteCargo: 'Diretor da Escola Primária Nº 4002',
-      instituicaoOrigemNome: 'Escola Primária Nº 4002',
-      destinatarioTipo: 'gestor_conteudo',
-      destinatarioNome: 'Gestor de Conteúdo (Redação do Portal)',
-      direcaoDestinoId: 'conteudo',
-      direcaoDestinoNome: 'Redação & Conteúdo do Portal',
-      tipoComunicado: 'SMS de Notícia',
-      assunto: 'Pedido de Notícia no Portal: Inauguração do Novo Laboratório de Informática da Escola 4002',
-      mensagem: 'Prezado Gestor de Conteúdo, solicitamos a cobertura e divulgação no portal oficial da entrega da nova sala de informática com 25 computadores para os alunos do ensino primário. Segue anexo o PDF com o texto descritivo e fotos da cerimónia para publicação.',
-      smsEntregue: true,
-      smsOperadora: 'Africell',
-      smsNumeroDestino: '+244 923 881 200',
-      smsDataEntrega: '2026-03-12 11:41',
-      documentoPdf: {
-        nome: 'Inauguracao_Laboratorio_Escola4002.pdf',
-        tamanho: '1.80 MB',
-        dataUrl: SAMPLE_PDF_DATA_URL
-      },
-      status: 'Enviado por SMS'
-    },
-    {
-      id: 'com-conteudo-012',
-      numeroOficio: 'SMS-PUB-SAU-2026/029',
-      protocolo: 'SMS-PUB-SAU-2026/029',
-      dataEnvio: '2026-03-11',
-      horaEnvio: '15:20',
-      fluxo: 'direcao_para_admin',
-      canal: 'sms',
-      urgencia: 'Prioritária',
-      remetenteNome: 'Dra. Elsa Gomes',
-      remetenteCargo: 'Directora Municipal da Saúde',
-      direcaoOrigemId: 'saude',
-      direcaoOrigemNome: 'Direção Municipal da Saúde',
-      destinatarioTipo: 'gestor_conteudo',
-      destinatarioNome: 'Gestor de Conteúdo (Redação do Portal)',
-      direcaoDestinoId: 'conteudo',
-      direcaoDestinoNome: 'Redação & Conteúdo do Portal',
-      tipoComunicado: 'SMS de Alerta',
-      assunto: 'Publicação Urgente: Calendário e Postos Móveis da Campanha de Vacinação em Cacuaco',
-      mensagem: 'Solicitamos a inserção em destaque no portal oficial do mapa dos postos móveis de vacinação infantil que vão operar nos bairros Kicolo, Funda e Sequele no próximo fim de semana. Segue anexo o PDF com o cronograma detalhado.',
-      smsEntregue: true,
-      smsOperadora: 'Movicel',
-      smsNumeroDestino: '+244 923 881 200',
-      smsDataEntrega: '2026-03-11 15:21',
-      documentoPdf: {
-        nome: 'Mapa_Postos_Vacinacao_Cacuaco_2026.pdf',
-        tamanho: '950 KB',
-        dataUrl: SAMPLE_PDF_DATA_URL
-      },
-      status: 'Enviado por SMS'
     }
   ].map(item => ({ ...item, lido: true })) as ComunicadoInstitucional[];
 };
@@ -5851,6 +5571,12 @@ export const getStoredComunicadosInstitucionais = (
   try {
     const raw = localStorage.getItem(LOCALSTORAGE_KEY_COMUNICADOS);
     let list: ComunicadoInstitucional[] = raw ? JSON.parse(raw) : [];
+    const FAKE_SMS_IDS = new Set([
+      'com-atend-001', 'com-atend-002', 'com-dir-esc-001', 'com-dir-atend-006',
+      'com-sms-convocatoria-01', 'com-dir-atend-008', 'com-conteudo-010',
+      'com-conteudo-011', 'com-conteudo-012', 'sms-demo-1'
+    ]);
+    list = list.filter(c => !FAKE_SMS_IDS.has(c.id) && !c.id?.startsWith('sms-demo-'));
     if (!raw || list.length === 0) {
       list = getInitialComunicadosList();
       saveStoredComunicadosInstitucionais(list);

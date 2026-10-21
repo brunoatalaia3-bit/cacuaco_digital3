@@ -170,7 +170,7 @@ export const AdminAprovacoes: React.FC<AdminAprovacoesProps> = ({
             </div>
             <p className="text-slate-600 text-[11px] leading-relaxed">
               Matrículas, turmas, escalas e cadastros de unidades: 
-              <strong className="text-slate-800"> Operador ➔ Gestor de Instituição (Diretor) / Gestor de Direção</strong> (Decisão & Autorização).
+              <strong className="text-slate-800"> Operador → Gestor de Instituição (Diretor) / Gestor de Direção</strong> (Decisão & Autorização).
             </p>
           </div>
 
@@ -181,7 +181,7 @@ export const AdminAprovacoes: React.FC<AdminAprovacoesProps> = ({
             </div>
             <p className="text-slate-600 text-[11px] leading-relaxed">
               Notícias, Eventos e Fotos da Galeria: 
-              <strong className="text-slate-800"> Operador ➔ Gestor de Conteúdo</strong> (sem necessidade de aprovação do Diretor da Escola/Unidade).
+              <strong className="text-slate-800"> Operador → Gestor de Conteúdo</strong> (sem necessidade de aprovação do Diretor da Escola/Unidade).
             </p>
           </div>
         </div>

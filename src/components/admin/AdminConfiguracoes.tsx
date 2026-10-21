@@ -4,7 +4,7 @@ import {
   User, Plus, Trash2, Edit3, ShieldAlert, BookOpen, Building2, CheckCircle2, Image as ImageIcon,
   Eye, ExternalLink, Compass, Landmark, ShieldCheck, MessageSquare, AlertTriangle,
   Upload, Camera, BellRing, Sparkles, RefreshCw, AlertCircle, BarChart3, School, HeartPulse, Store,
-  Smartphone, Sliders, Send, Shield
+  Smartphone, Sliders, Send, Shield, X
 } from 'lucide-react';
 import { 
   getAdministrationData, 
@@ -1853,10 +1853,10 @@ export const AdminConfiguracoes: React.FC<AdminConfiguracoesProps> = ({
                       <button
                         type="button"
                         onClick={() => handleRemoveCategoria(cat)}
-                        className="text-slate-400 hover:text-red-600 ml-1 cursor-pointer"
+                        className="text-slate-400 hover:text-red-600 ml-1 cursor-pointer inline-flex items-center"
                         title="Remover categoria"
                       >
-                        ✕
+                        <X className="w-3 h-3" />
                       </button>
                     </span>
                   ))}
@@ -1952,9 +1952,9 @@ export const AdminConfiguracoes: React.FC<AdminConfiguracoesProps> = ({
               </h4>
               <button 
                 onClick={() => setShowAdjuntoModal(false)}
-                className="text-slate-400 hover:text-slate-600 font-bold text-sm cursor-pointer p-1.5 rounded-lg hover:bg-slate-100"
+                className="text-slate-400 hover:text-slate-600 cursor-pointer p-1.5 rounded-lg hover:bg-slate-100"
               >
-                ✕
+                <X className="w-5 h-5" />
               </button>
             </div>
 
@@ -2037,9 +2037,9 @@ export const AdminConfiguracoes: React.FC<AdminConfiguracoesProps> = ({
               </h4>
               <button 
                 onClick={() => setShowDistritoModal(false)}
-                className="text-slate-400 hover:text-slate-600 font-bold text-sm cursor-pointer p-1.5 rounded-lg hover:bg-slate-100"
+                className="text-slate-400 hover:text-slate-600 cursor-pointer p-1.5 rounded-lg hover:bg-slate-100"
               >
-                ✕
+                <X className="w-5 h-5" />
               </button>
             </div>
 

@@ -1,6 +1,11 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Validação de conectividade
+    match /test/{documentId} {
+      allow read, write: if true;
+    }
+
     // Protocolos públicos criados pelos munícipes e despachos
     match /protocolos/{documentId} {
       allow read, write: if true;

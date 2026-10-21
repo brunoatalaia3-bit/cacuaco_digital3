@@ -93,9 +93,15 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
                           c.destinatarioTipo === 'todos' ||
                           c.direcaoDestinoId === 'atendimento' ||
                           c.direcaoDestinoId === 'todos' ||
+                          c.destinatarioNome?.toLowerCase().includes('atend') ||
+                          c.destinatarioNome?.toLowerCase().includes('balc') ||
                           c.destinatarioNome?.toLowerCase().includes('bruno') ||
                           c.destinatarioNome?.toLowerCase().includes('atalaia') ||
-                          c.destinatarioNome?.toLowerCase().includes('atendimento');
+                          (userNome && c.destinatarioNome?.toLowerCase().includes(userNome.toLowerCase())) ||
+                          (userEmail && ((c as any).destinatarioEmail?.toLowerCase() === userEmail.toLowerCase() || c.remetenteEmail?.toLowerCase() === userEmail.toLowerCase())) ||
+                          c.canal === 'sms' ||
+                          Boolean(c.smsEntregue) ||
+                          c.tipoComunicado?.toLowerCase().includes('sms');
       const isCircularGeral = c.canal === 'circular_geral' || c.tipoComunicado === 'Ordem de Serviço';
       return isAtendente || isCircularGeral;
     });
@@ -179,9 +185,15 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
             c.destinatarioTipo === 'todos' ||
             c.direcaoDestinoId === 'atendimento' ||
             c.direcaoDestinoId === 'todos' ||
+            c.destinatarioNome?.toLowerCase().includes('atend') ||
+            c.destinatarioNome?.toLowerCase().includes('balc') ||
             c.destinatarioNome?.toLowerCase().includes('bruno') ||
             c.destinatarioNome?.toLowerCase().includes('atalaia') ||
-            c.destinatarioNome?.toLowerCase().includes('atendimento') ||
+            (userNome && c.destinatarioNome?.toLowerCase().includes(userNome.toLowerCase())) ||
+            (userEmail && ((c as any).destinatarioEmail?.toLowerCase() === userEmail.toLowerCase() || c.remetenteEmail?.toLowerCase() === userEmail.toLowerCase())) ||
+            c.canal === 'sms' ||
+            Boolean(c.smsEntregue) ||
+            c.tipoComunicado?.toLowerCase().includes('sms') ||
             c.canal === 'circular_geral' ||
             c.tipoComunicado === 'Ordem de Serviço'
           );
@@ -204,9 +216,15 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
         c.destinatarioTipo === 'todos' ||
         c.direcaoDestinoId === 'atendimento' ||
         c.direcaoDestinoId === 'todos' ||
+        c.destinatarioNome?.toLowerCase().includes('atend') ||
+        c.destinatarioNome?.toLowerCase().includes('balc') ||
         c.destinatarioNome?.toLowerCase().includes('bruno') ||
         c.destinatarioNome?.toLowerCase().includes('atalaia') ||
-        c.destinatarioNome?.toLowerCase().includes('atendimento') ||
+        (userNome && c.destinatarioNome?.toLowerCase().includes(userNome.toLowerCase())) ||
+        (userEmail && ((c as any).destinatarioEmail?.toLowerCase() === userEmail.toLowerCase() || c.remetenteEmail?.toLowerCase() === userEmail.toLowerCase())) ||
+        c.canal === 'sms' ||
+        Boolean(c.smsEntregue) ||
+        c.tipoComunicado?.toLowerCase().includes('sms') ||
         c.canal === 'circular_geral' ||
         c.tipoComunicado === 'Ordem de Serviço'
       );

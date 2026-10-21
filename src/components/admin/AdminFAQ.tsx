@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { HelpCircle, Plus, Edit3, Trash2, CheckCircle2, Tag, Search, Eye } from 'lucide-react';
+import { HelpCircle, Plus, Edit3, Trash2, CheckCircle2, Tag, Search, Eye, X } from 'lucide-react';
 import { getStoredFaqs, saveFaqsList, StoredFAQItem } from '../../data/municipalStore';
 
 interface AdminFAQProps {
@@ -184,9 +184,9 @@ export const AdminFAQ: React.FC<AdminFAQProps> = ({ onShowFeedback, userRole }) 
             <button 
               type="button" 
               onClick={() => setShowModal(false)}
-              className="text-slate-400 hover:text-slate-600 font-bold text-sm cursor-pointer"
+              className="text-slate-400 hover:text-slate-600 cursor-pointer"
             >
-              ✕
+              <X className="w-4 h-4" />
             </button>
           </div>
 

@@ -527,8 +527,9 @@ export const AdminSaudeDetalheModal: React.FC<AdminSaudeDetalheModalProps> = ({
                     </h4>
                     <div className="flex flex-wrap gap-1.5">
                       {currentUnidade.servicos.map((srv, idx) => (
-                        <span key={idx} className="px-2.5 py-1 bg-white border border-slate-200 rounded-lg text-slate-700 font-medium text-[11px]">
-                          ✓ {srv}
+                        <span key={idx} className="px-2.5 py-1 bg-white border border-slate-200 rounded-lg text-slate-700 font-medium text-[11px] inline-flex items-center gap-1">
+                          <Check className="w-3 h-3 text-teal-600 shrink-0" />
+                          <span>{srv}</span>
                         </span>
                       ))}
                     </div>

@@ -694,7 +694,8 @@ export const apiData = {
       permissoes: user.permissoes || ['visualizar'],
       modulosAutorizados: user.modulosAutorizados || ['todas'],
       status: user.status || 'Ativa',
-      ultimoAcesso: user.ultimoAcesso || 'Ativo agora'
+      ultimoAcesso: user.ultimoAcesso || 'Ativo agora',
+      foto: user.foto
     });
 
     await fsSalvarUtilizador(payload);

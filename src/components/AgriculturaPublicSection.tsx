@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { 
   Wheat, Landmark, Sparkles, Phone, Mail, MapPin, Clock, 
   Calendar, CheckCircle2, ArrowRight, FileText, Check,
-  Fish, Award, HelpingHand, Sprout, Filter, AlertCircle
+  Fish, Award, HelpingHand, Sprout, Filter, AlertCircle, Star
 } from 'lucide-react';
 import { 
   DirecaoAgriculturaData, 
@@ -311,8 +311,9 @@ export const AgriculturaPublicSection: React.FC = () => {
                         Informativo Setorial
                       </span>
                       {aviso.destaque && (
-                        <span className="text-[10px] font-extrabold text-emerald-700">
-                          ★ Destaque
+                        <span className="text-[10px] font-extrabold text-emerald-700 inline-flex items-center gap-1">
+                          <Star className="w-3 h-3 fill-emerald-600 text-emerald-600" />
+                          <span>Destaque</span>
                         </span>
                       )}
                     </div>

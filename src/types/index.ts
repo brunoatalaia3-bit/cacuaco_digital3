@@ -127,6 +127,7 @@ export interface UserAccountItem {
   modulosAutorizados?: string[]; // Módulos específicos autorizados pelo Gestor de Direção para Visualizadores (Nível 8)
   status: UserAccountStatus;
   ultimoAcesso?: string;
+  foto?: string; // Fotografia de perfil do utilizador
   // Campos auxiliares opcionais para compatibilidade
   ambito?: string;
   areaSetorial?: string;

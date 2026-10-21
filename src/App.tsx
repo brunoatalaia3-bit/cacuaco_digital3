@@ -11,6 +11,7 @@ import { SearchBar } from './components/SearchBar';
 import { Home } from './pages/Home';
 import { limparBase64LegadoLocalStorage } from './utils/imageOptimizer';
 import { apiLimparLocalStorageLegado } from './services/apiConfig';
+import { Building2 } from 'lucide-react';
 
 const Administration = lazy(() => import('./pages/Administration').then(m => ({ default: m.Administration })));
 const Contactos = lazy(() => import('./pages/Contactos').then(m => ({ default: m.Contactos })));
@@ -64,8 +65,8 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
       return (
         <div className="min-h-screen bg-slate-100 flex items-center justify-center p-6 text-slate-800">
           <div className="bg-white p-8 rounded-2xl shadow-xl max-w-md w-full text-center space-y-4 border border-slate-200">
-            <div className="w-16 h-16 bg-blue-50 text-[#1054A3] rounded-full flex items-center justify-center mx-auto text-2xl font-bold">
-              🏛️
+            <div className="w-16 h-16 bg-blue-50 text-[#1054A3] rounded-full flex items-center justify-center mx-auto">
+              <Building2 className="w-8 h-8 text-[#1054A3]" />
             </div>
             <h2 className="text-xl font-extrabold text-slate-900">Portal Municipal de Cacuaco</h2>
             <p className="text-sm text-slate-600">

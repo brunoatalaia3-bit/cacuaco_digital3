@@ -43,6 +43,7 @@ import { DIRECOES_MUNICIPAIS_DATA } from '../../data/direcoesData';
 import { getStoredNews, authenticateUser, UserAccountItem, getStoredUsers, saveStoredUsers, getStoredProtocols, getStoredComunicadosInstitucionais, markAllSmsAsRead } from '../../data/municipalStore';
 import { apiLoginAdmin, USE_PHP_BACKEND } from '../../services/apiConfig';
 import { matchesProtocolToDirecao } from '../../utils/rbac';
+import { AdminPerfilModal } from '../../components/admin/AdminPerfilModal';
 
 /**
  * PAINEL ADMINISTRATIVO COM ARQUITETURA BASEADA EM:
@@ -83,6 +84,8 @@ export interface AdminUserSession {
   nome: string;
   cargo: string;
   email: string;
+  senha?: string;
+  foto?: string;
   nivel: NivelAcesso;
   ambitoTipo: AmbitoTipo;
   direcaoId?: string;
@@ -315,6 +318,7 @@ export const AdminPage: React.FC = () => {
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState<boolean>(false);
+  const [showProfileModal, setShowProfileModal] = useState<boolean>(false);
   const profileDropdownRef = useRef<HTMLDivElement>(null);
   const [noticiasCount, setNoticiasCount] = useState<number>(() => getStoredNews(true).length);
 
@@ -1097,863 +1101,11 @@ export const AdminPage: React.FC = () => {
     ];
   };
 
-  // 3. Minha Atividade (Trilha de Auditoria do Utilizador Conectado)
-  const getMinhaAtividade = (): MinhaAtividadeItem[] => {
-    if ((userSession.nivel as string) === 'gestor_instituicao') {
-      const scopeName = userSession.instituicaoDesignada || userSession.ambito || 'ITTTIC';
-      return [
-        {
-          id: 'act-inst-1',
-          momento: 'Hoje, 14:32',
-          descricao: `Acompanhou relatório pedagógico da unidade (${scopeName})`,
-          detalhe: 'Consulta e acompanhamento da frequência escolar.',
-        },
-        {
-          id: 'act-inst-2',
-          momento: 'Hoje, 11:15',
-          descricao: 'Verificou quadro docente e distribuição de turmas',
-          detalhe: 'Supervisão dos 38 professores e 16 salas de aula.',
-        },
-        {
-          id: 'act-inst-3',
-          momento: 'Ontem, 16:42',
-          descricao: 'Validou relatório de infraestrutura e laboratórios',
-          detalhe: 'Encaminhado à Direção Municipal da Educação.',
-        },
-        {
-          id: 'act-inst-4',
-          momento: 'Ontem, 10:20',
-          descricao: 'Acompanhou registo de novas matrículas da secretaria',
-          detalhe: '850 alunos matriculados ativos.',
-        },
-      ];
-    }
+  // 3. Funcoes desativadas conforme diretiva de interface
+  const getMinhaAtividade = (): MinhaAtividadeItem[] => [];
+  const getProcessosPendentes = (): ProcessoPendenteItem[] => [];
+  const getAcessosRapidos = () => [];
 
-    if (userSession.nivel === 'gestor_institucional') {
-      const scopeName = userSession.ambito || 'Instituições';
-      return [
-        {
-          id: 'act-inst-1',
-          momento: 'Hoje, 14:32',
-          descricao: `Acompanhou dados da unidade (${scopeName})`,
-          detalhe: 'Consulta das informações técnicas e quadro directivo.',
-        },
-        {
-          id: 'act-inst-2',
-          momento: 'Hoje, 13:10',
-          descricao: 'Verificou informação de contactos e capacidade',
-          detalhe: 'Número de salas e infraestruturas.',
-        },
-        {
-          id: 'act-inst-3',
-          momento: 'Ontem, 16:42',
-          descricao: 'Submeteu relatório de instalações',
-          detalhe: 'Encaminhado para a Direção Municipal responsável.',
-        },
-      ];
-    }
-
-    if (userSession.nivel === 'gestor_direcao') {
-      const dir = LISTA_DIRECOES_MUNICIPAIS.find(d => d.id === userSession.direcaoId);
-      const dirNome = dir ? dir.nome : (userSession.areaSetorial || 'Direção');
-
-      if (userSession.direcaoId === 'fiscalizacao') {
-        return [
-          {
-            id: 'act-fisc-1',
-            momento: 'Hoje, 15:30',
-            descricao: 'Despachou 3 autos de infração comercial',
-            detalhe: 'Encaminhados para regularização no Kicolo.',
-          },
-          {
-            id: 'act-fisc-2',
-            momento: 'Hoje, 11:20',
-            descricao: 'Aprovou plano de vistoria aos mercados',
-            detalhe: 'Operação conjunta com as autoridades policiais.',
-          },
-          {
-            id: 'act-fisc-3',
-            momento: 'Ontem, 16:45',
-            descricao: 'Emitiu comunicado sobre normas de posturas',
-            detalhe: 'Orientações aos comerciantes e munícipes.',
-          },
-          {
-            id: 'act-fisc-4',
-            momento: 'Ontem, 10:00',
-            descricao: 'Atualizou relatório de conformidade de obras',
-            detalhe: 'Validação de 14 vistorias de construção.',
-          },
-        ];
-      }
-
-      if (userSession.direcaoId === 'agricultura') {
-        return [
-          {
-            id: 'act-agri-1',
-            momento: 'Hoje, 15:00',
-            descricao: 'Registou nova cooperativa de produtores dos Mulenvos',
-            detalhe: 'Associação com 45 produtores rurais.',
-          },
-          {
-            id: 'act-agri-2',
-            momento: 'Hoje, 11:45',
-            descricao: 'Programou feira da produção agrícola',
-            detalhe: 'Edição municipal agendada para a próxima semana.',
-          },
-          {
-            id: 'act-agri-3',
-            momento: 'Ontem, 16:00',
-            descricao: 'Emitiu relatório de fomento pesqueiro',
-            detalhe: 'Acompanhamento do setor de pesca artesanal.',
-          },
-          {
-            id: 'act-agri-4',
-            momento: 'Ontem, 09:30',
-            descricao: 'Atualizou catálogo de apoio a produtores',
-            detalhe: 'Orientações para obtenção de sementes e alfaias.',
-          },
-        ];
-      }
-
-      if (userSession.direcaoId === 'social') {
-        return [
-          {
-            id: 'act-soc-1',
-            momento: 'Hoje, 14:40',
-            descricao: 'Aprovou inclusão de 20 famílias no apoio social',
-            detalhe: 'Validação de inquéritos socioeconómicos.',
-          },
-          {
-            id: 'act-soc-2',
-            momento: 'Hoje, 11:00',
-            descricao: 'Publicou calendário do campeonato juvenil',
-            detalhe: 'Torneio inter-bairros de futsal de Cacuaco.',
-          },
-          {
-            id: 'act-soc-3',
-            momento: 'Ontem, 17:00',
-            descricao: 'Registou evento cultural da juventude',
-            detalhe: 'Encontro com associações juvenis na Casa da Juventude.',
-          },
-          {
-            id: 'act-soc-4',
-            momento: 'Ontem, 10:15',
-            descricao: 'Atualizou dados dos centros comunitários',
-            detalhe: 'Capacidade e atividades nos espaços municipais.',
-          },
-        ];
-      }
-
-      return [
-        {
-          id: 'act-dir-1',
-          momento: 'Hoje, 15:10',
-          descricao: `Publicou circular oficial da Direção (${dirNome})`,
-          detalhe: 'Documento distribuído para as unidades municipais.',
-        },
-        {
-          id: 'act-dir-2',
-          momento: 'Hoje, 13:10',
-          descricao: 'Editou informação de um serviço oficial',
-          detalhe: 'Procedimento e guia atualizados no portal.',
-        },
-        {
-          id: 'act-dir-3',
-          momento: 'Ontem, 16:42',
-          descricao: 'Aprovou a atualização cadastral de unidade',
-          detalhe: 'Validação de dados institucionais.',
-        },
-        {
-          id: 'act-dir-4',
-          momento: 'Ontem, 10:20',
-          descricao: 'Atualizou dados setoriais do município',
-          detalhe: 'Registo e indicadores atualizados.',
-        },
-      ];
-    }
-
-    if ((userSession.nivel as string) === 'operador') {
-      return [
-        {
-          id: 'act-op-1',
-          momento: 'Hoje, 14:50',
-          descricao: 'Submeteu 4 fichas de dados para revisão',
-          detalhe: 'Encaminhadas ao Gestor da Direção.',
-        },
-        {
-          id: 'act-op-2',
-          momento: 'Hoje, 11:30',
-          descricao: 'Criou rascunho de comunicado setorial',
-          detalhe: 'Guardado para validação posterior.',
-        },
-        {
-          id: 'act-op-3',
-          momento: 'Ontem, 16:20',
-          descricao: 'Atualizou lista de contactos e localizações',
-          detalhe: 'Ajuste nas coordenadas geográficas.',
-        },
-        {
-          id: 'act-op-4',
-          momento: 'Ontem, 09:40',
-          descricao: 'Concluiu registo de dados técnicos',
-          detalhe: 'Formulários arquivados com sucesso.',
-        },
-      ];
-    }
-
-    if (userSession.nivel === 'atendente') {
-      return [
-        {
-          id: 'act-atend-1',
-          momento: 'Hoje, 14:15',
-          descricao: 'Registou despacho no Protocolo #0087',
-          detalhe: 'Encaminhamento para a Direção setorial.',
-        },
-        {
-          id: 'act-atend-2',
-          momento: 'Hoje, 11:20',
-          descricao: 'Atribuiu resposta ao Pedido de Informação #1024',
-          detalhe: 'Atestado de Residência — Notificação emitida ao munícipe.',
-        },
-        {
-          id: 'act-atend-3',
-          momento: 'Hoje, 09:30',
-          descricao: 'Encaminhou processo de munícipe para validação',
-          detalhe: 'Triagem técnica realizada com sucesso.',
-        },
-        {
-          id: 'act-atend-4',
-          momento: 'Ontem, 16:40',
-          descricao: 'Concluiu 3 atendimentos ao munícipe',
-          detalhe: 'Serviços de certidão e esclarecimento de taxas.',
-        },
-      ];
-    }
-
-    if (userSession.nivel === 'visualizador') {
-      return [
-        {
-          id: 'act-vis-1',
-          momento: 'Hoje, 14:00',
-          descricao: 'Consulta realizada à listagem de dados',
-          detalhe: 'Visualização dos registos autorizados no seu âmbito.',
-        },
-        {
-          id: 'act-vis-2',
-          momento: 'Hoje, 11:15',
-          descricao: 'Visualização do catálogo de serviços',
-          detalhe: 'Consulta aos requisitos de atendimento público.',
-        },
-        {
-          id: 'act-vis-3',
-          momento: 'Ontem, 15:30',
-          descricao: 'Relatório estatístico emitido em modo leitura',
-          detalhe: 'Exportação de dados consolidados.',
-        },
-      ];
-    }
-
-    // Administrador Geral
-    return [
-      {
-        id: 'act-adm-1',
-        momento: 'Hoje, 14:30',
-        descricao: 'Validou criação de conta de utilizador',
-        detalhe: 'Atribuição de nível e âmbito de segurança.',
-      },
-      {
-        id: 'act-adm-2',
-        momento: 'Hoje, 11:00',
-        descricao: 'Aprovou publicação de comunicado oficial',
-        detalhe: 'Aviso sobre o plano de asfaltagem 2026.',
-      },
-      {
-        id: 'act-adm-3',
-        momento: 'Ontem, 17:00',
-        descricao: 'Ajustou permissões de acesso e segurança',
-        detalhe: 'Atualização de níveis de autorização.',
-      },
-      {
-        id: 'act-adm-4',
-        momento: 'Ontem, 09:15',
-        descricao: 'Executou verificação de integridade e auditoria',
-        detalhe: 'Logs de segurança do portal sem inconformidades.',
-      },
-    ];
-  };
-
-  // 4. Pendências da sua responsabilidade (Adaptadas estritamente ao nível e âmbito)
-  const getProcessosPendentes = (): ProcessoPendenteItem[] => {
-    if ((userSession.nivel as string) === 'gestor_instituicao') {
-      return [
-        {
-          id: 'p-inst-1',
-          codigo: 'ACOMP-ESCOLA',
-          titulo: 'Acompanhamento do relatório de frequência e aproveitamento',
-          modulo: 'Gestão Escolar',
-          data: 'Hoje às 11:20',
-          urgencia: 'normal',
-          targetTab: 'estrutura',
-          targetSubTab: 'escolas',
-        },
-        {
-          id: 'p-inst-2',
-          codigo: 'QUADRO-CORPO',
-          titulo: 'Verificação da escala do corpo docente por turno',
-          modulo: 'Corpo Técnico',
-          data: 'Ontem às 15:40',
-          urgencia: 'media',
-          targetTab: 'utilizadores',
-          targetSubTab: 'utilizadores_contas',
-        },
-      ];
-    }
-
-    if (userSession.nivel === 'gestor_institucional') {
-      return [
-        {
-          id: 'p-inst-1',
-          codigo: 'CAD-INST',
-          titulo: '1 processo de acompanhamento da instituição',
-          modulo: 'Quadro Institucional',
-          data: 'Hoje às 11:20',
-          urgencia: 'normal',
-          targetTab: 'estrutura',
-          targetSubTab: 'escolas',
-        },
-      ];
-    }
-
-    if (userSession.nivel === 'gestor_direcao') {
-      if (userSession.direcaoId === 'fiscalizacao') {
-        return [
-          {
-            id: 'p-fisc-1',
-            codigo: 'VIST-01',
-            titulo: '6 vistorias técnicas pendentes de despacho do Gestor',
-            modulo: 'Direção de Fiscalização',
-            data: 'Hoje às 10:15',
-            urgencia: 'alta',
-            targetTab: 'estrutura',
-            targetSubTab: 'direcoes',
-          },
-          {
-            id: 'p-fisc-2',
-            codigo: 'AUTO-04',
-            titulo: 'Notificação a estabelecimento comercial aguarda validação',
-            modulo: 'Autos de Fiscalização',
-            data: 'Ontem às 16:30',
-            urgencia: 'media',
-            targetTab: 'estrutura',
-            targetSubTab: 'direcoes',
-          },
-        ];
-      }
-
-      if (userSession.direcaoId === 'agricultura') {
-        return [
-          {
-            id: 'p-agri-1',
-            codigo: 'FOM-02',
-            titulo: '3 projetos de fomento agrícola aguardam parecer da Direção',
-            modulo: 'Agricultura e Pescas',
-            data: 'Hoje às 09:30',
-            urgencia: 'alta',
-            targetTab: 'estrutura',
-            targetSubTab: 'direcoes',
-          },
-          {
-            id: 'p-agri-2',
-            codigo: 'COOP-11',
-            titulo: 'Validação do registo de cooperativa de pescadores',
-            modulo: 'Associativismo Rural',
-            data: 'Ontem às 14:20',
-            urgencia: 'normal',
-            targetTab: 'estrutura',
-            targetSubTab: 'direcoes',
-          },
-        ];
-      }
-
-      if (userSession.direcaoId === 'social') {
-        return [
-          {
-            id: 'p-soc-1',
-            codigo: 'SOC-08',
-            titulo: '7 pedidos de apoio social prioritário aguardam despacho',
-            modulo: 'Ação Social',
-            data: 'Hoje às 10:00',
-            urgencia: 'alta',
-            targetTab: 'estrutura',
-            targetSubTab: 'direcoes',
-          },
-          {
-            id: 'p-soc-2',
-            codigo: 'EVT-CULT',
-            titulo: 'Aprovação da programação cultural para o fim de semana',
-            modulo: 'Cultura e Juventude',
-            data: 'Ontem às 15:00',
-            urgencia: 'media',
-            targetTab: 'comunicacao',
-            targetSubTab: 'eventos',
-          },
-        ];
-      }
-
-      return [
-        {
-          id: 'p-dir-1',
-          codigo: 'REV-DIR-01',
-          titulo: '2 registos setoriais aguardam revisão do Gestor',
-          modulo: 'Direção Municipal',
-          data: 'Hoje às 10:15',
-          urgencia: 'alta',
-          targetTab: 'estrutura',
-          targetSubTab: 'direcoes',
-        },
-        {
-          id: 'p-dir-2',
-          codigo: 'REL-SET-04',
-          titulo: 'Aprovação de relatório setorial da Direção',
-          modulo: 'Direção Municipal',
-          data: '18/08/2026',
-          urgencia: 'normal',
-          targetTab: 'estrutura',
-          targetSubTab: 'direcoes',
-        },
-      ];
-    }
-
-    if (userSession.nivel === 'admin_auxiliar') {
-      return [
-        {
-          id: 'p-aux-1',
-          codigo: 'NOT-ED-01',
-          titulo: '1 notícia aguarda revisão e publicação editorial',
-          modulo: 'Notícias & Imprensa',
-          data: 'Hoje às 10:15',
-          urgencia: 'alta',
-          targetTab: 'comunicacao',
-          targetSubTab: 'noticias',
-        },
-        {
-          id: 'p-aux-2',
-          codigo: 'PROT-AUX-02',
-          titulo: '3 protocolos de atendimento pendentes de despacho',
-          modulo: 'Serviços & Protocolos',
-          data: 'Hoje às 09:30',
-          urgencia: 'alta',
-          targetTab: 'servicos',
-          targetSubTab: 'mensagens',
-        },
-        {
-          id: 'p-aux-3',
-          codigo: 'APROV-OP-03',
-          titulo: '1 alteração cadastral aguardando validação de sub-chefia',
-          modulo: 'Aprovações & Workflow',
-          data: 'Ontem às 16:45',
-          urgencia: 'media',
-          targetTab: 'utilizadores',
-          targetSubTab: 'aprovacoes_workflow',
-        },
-      ];
-    }
-
-    if ((userSession.nivel as string) === 'operador_institucional' || (userSession.nivel as string) === 'operador') {
-      return [
-        {
-          id: 'p-op-1',
-          codigo: 'RASC-CAD-01',
-          titulo: 'Ficha de dados e documentação em preparação',
-          modulo: 'Operação de Ficha',
-          data: 'Hoje às 11:45',
-          urgencia: 'media',
-          targetTab: 'estrutura',
-          targetSubTab: 'escolas',
-        },
-        {
-          id: 'p-op-2',
-          codigo: 'DOC-REQ-02',
-          titulo: 'Upload de comprovativo de vistoria pendente',
-          modulo: 'Operação de Ficha',
-          data: 'Ontem às 16:10',
-          urgencia: 'normal',
-          targetTab: 'estrutura',
-          targetSubTab: 'escolas',
-        },
-      ];
-    }
-
-    if (userSession.nivel === 'gestor_conteudo') {
-      return [
-        {
-          id: 'p-cont-1',
-          codigo: 'NOT-RASC-01',
-          titulo: '2 rascunhos de notícias a aguardar redação final',
-          modulo: 'Comunicação Social',
-          data: 'Hoje às 11:30',
-          urgencia: 'alta',
-          targetTab: 'comunicacao',
-          targetSubTab: 'noticias',
-        },
-        {
-          id: 'p-cont-2',
-          codigo: 'EVT-SCHED-02',
-          titulo: 'Programação de evento municipal para publicar na agenda',
-          modulo: 'Eventos & Agenda',
-          data: 'Hoje às 10:00',
-          urgencia: 'media',
-          targetTab: 'comunicacao',
-          targetSubTab: 'eventos',
-        },
-      ];
-    }
-
-    if (userSession.nivel === 'atendimento_municipe' || userSession.nivel === 'atendente') {
-      return [
-        {
-          id: 'p-atend-1',
-          codigo: 'PED-#1024',
-          titulo: 'Solicitação de Atestado de Residência Online aguarda despacho',
-          modulo: 'Atendimento ao Munícipe',
-          data: 'Hoje às 11:20',
-          urgencia: 'alta',
-          targetTab: 'servicos',
-          targetSubTab: 'mensagens',
-        },
-        {
-          id: 'p-atend-2',
-          codigo: 'PROT-#0087',
-          titulo: 'Protocolo de Vistoria aguardando encaminhamento setorial',
-          modulo: 'Protocolos',
-          data: 'Hoje às 09:45',
-          urgencia: 'alta',
-          targetTab: 'servicos',
-          targetSubTab: 'mensagens',
-        },
-        {
-          id: 'p-atend-3',
-          codigo: 'MSG-#103',
-          titulo: 'Dúvida sobre procedimentos públicos aguarda resposta',
-          modulo: 'Atendimento ao Munícipe',
-          data: 'Hoje às 08:30',
-          urgencia: 'media',
-          targetTab: 'servicos',
-          targetSubTab: 'mensagens',
-        },
-      ];
-    }
-
-    if (userSession.nivel === 'visualizador') {
-      return []; // Perfil em modo de consulta — sem pendências operacionais
-    }
-
-    // Administrador Geral (Nível 1 - Supervisão Máxima, Despacho e Configurações)
-    return [
-      {
-        id: 'p-adm-1',
-        codigo: 'USR-SEC-01',
-        titulo: '2 contas de utilizador aguardam autorização e criação',
-        modulo: 'Utilizadores & Permissões',
-        data: 'Hoje às 09:10',
-        urgencia: 'alta',
-        targetTab: 'utilizadores',
-        targetSubTab: 'utilizadores_contas',
-      },
-      {
-        id: 'p-adm-2',
-        codigo: 'APR-DADOS-02',
-        titulo: '2 pedidos de alteração cadastral submetidos para despacho',
-        modulo: 'Aprovações & Workflow',
-        data: 'Ontem às 16:30',
-        urgencia: 'alta',
-        targetTab: 'utilizadores',
-        targetSubTab: 'aprovacoes_workflow',
-      },
-      {
-        id: 'p-adm-3',
-        codigo: 'AUD-SEC-03',
-        titulo: 'Relatório de integridade e auditoria semanal disponível',
-        modulo: 'Auditoria do Sistema',
-        data: 'Hoje às 08:00',
-        urgencia: 'normal',
-        targetTab: 'utilizadores',
-        targetSubTab: 'auditoria',
-      },
-    ];
-  };
-
-  // 5. Acessos Rápidos (Poucos e Relevantes por Nível e Âmbito)
-  const getAcessosRapidos = () => {
-    const items: { label: string; tab: MainMenuType; subTab?: string; icon: React.ReactNode; primary?: boolean }[] = [];
-
-    if (userSession.nivel === 'admin_auxiliar') {
-      items.push({
-        label: '+ Publicar Nova Notícia',
-        tab: 'comunicacao',
-        subTab: 'noticias',
-        icon: <Plus className="w-4 h-4 text-emerald-600" />,
-        primary: true,
-      });
-      items.push({
-        label: 'Documentos & Protocolos',
-        tab: 'servicos',
-        subTab: 'comunicados_direcao',
-        icon: <FileText className="w-4 h-4 text-[#1054A3]" />,
-      });
-      items.push({
-        label: 'Aprovações da Operação',
-        tab: 'utilizadores',
-        subTab: 'aprovacoes_workflow',
-        icon: <CheckCircle2 className="w-4 h-4 text-amber-600" />,
-      });
-      items.push({
-        label: 'Gestão de Contas (Níveis 3 a 8)',
-        tab: 'utilizadores',
-        subTab: 'utilizadores_contas',
-        icon: <Users className="w-4 h-4 text-purple-600" />,
-      });
-      return items;
-    }
-
-    if (userSession.nivel === 'gestor_institucional' || userSession.nivel === 'gestor_direcao') {
-      items.push({
-        label: 'Instituições da Minha Área',
-        tab: 'estrutura',
-        subTab: 'direcoes',
-        icon: <Building2 className="w-4 h-4 text-[#1054A3]" />,
-        primary: true,
-      });
-      items.push({
-        label: 'Documentos & Protocolos',
-        tab: 'servicos',
-        subTab: 'comunicados_direcao',
-        icon: <FileText className="w-4 h-4 text-emerald-600" />,
-      });
-      items.push({
-        label: 'Aprovar Alterações da Área',
-        tab: 'utilizadores',
-        subTab: 'aprovacoes_workflow',
-        icon: <CheckCircle2 className="w-4 h-4 text-[#1054A3]" />,
-      });
-      return items;
-    }
-
-    if ((userSession.nivel as string) === 'gestor_instituicao') {
-      items.push({
-        label: 'Gerir Dados da Instituição',
-        tab: 'estrutura',
-        subTab: 'escolas',
-        icon: <GraduationCap className="w-4 h-4 text-[#1054A3]" />,
-        primary: true,
-      });
-      items.push({
-        label: 'Documentos & Protocolos',
-        tab: 'servicos',
-        subTab: 'comunicados_direcao',
-        icon: <FileText className="w-4 h-4 text-slate-700" />,
-      });
-      return items;
-    }
-
-    if ((userSession.nivel as string) === 'operador_institucional' || (userSession.nivel as string) === 'operador') {
-      items.push({
-        label: 'Preencher / Atualizar Ficha',
-        tab: 'estrutura',
-        subTab: 'escolas',
-        icon: <FileText className="w-4 h-4 text-[#1054A3]" />,
-        primary: true,
-      });
-      items.push({
-        label: 'Documentos & Protocolos',
-        tab: 'servicos',
-        subTab: 'comunicados_direcao',
-        icon: <FileText className="w-4 h-4 text-slate-700" />,
-      });
-      return items;
-    }
-
-    if (userSession.nivel === 'atendimento_municipe' || userSession.nivel === 'atendente') {
-      items.push({
-        label: 'Documentos & Protocolos',
-        tab: 'servicos',
-        subTab: 'comunicados_direcao',
-        icon: <FileText className="w-4 h-4 text-white" />,
-        primary: true,
-      });
-      return items;
-    }
-
-    if (userSession.nivel === 'gestor_conteudo') {
-      items.push({
-        label: 'Pedidos de Publicação (Envio Direto)',
-        tab: 'servicos',
-        subTab: 'comunicados_direcao',
-        icon: <FileText className="w-4 h-4 text-emerald-600" />,
-        primary: true,
-      });
-      items.push({
-        label: '+ Redigir Nova Notícia',
-        tab: 'comunicacao',
-        subTab: 'noticias',
-        icon: <Plus className="w-4 h-4 text-[#1054A3]" />,
-      });
-      items.push({
-        label: 'Configurações do Portal',
-        tab: 'configuracoes',
-        icon: <Settings className="w-4 h-4 text-slate-700" />,
-      });
-      items.push({
-        label: 'Agenda de Eventos',
-        tab: 'comunicacao',
-        subTab: 'eventos',
-        icon: <Calendar className="w-4 h-4 text-[#1054A3]" />,
-      });
-      items.push({
-        label: 'Galeria Fotográfica',
-        tab: 'comunicacao',
-        subTab: 'galeria',
-        icon: <Image className="w-4 h-4 text-purple-600" />,
-      });
-      items.push({
-        label: 'Perguntas Frequentes (FAQ)',
-        tab: 'comunicacao',
-        subTab: 'faq',
-        icon: <HelpCircle className="w-4 h-4 text-slate-700" />,
-      });
-      return items;
-    }
-
-    if (userSession.nivel === 'visualizador') {
-      if (userSession.ambitoTipo === 'direcao' && userSession.direcaoId) {
-        const dirId = userSession.direcaoId;
-        if (dirId === 'saude') {
-          items.push({
-            label: 'Consultar Hospitais e Centros de Saúde',
-            tab: 'estrutura',
-            subTab: 'hospitais',
-            icon: <Building2 className="w-4 h-4 text-emerald-600" />,
-            primary: true,
-          });
-          items.push({
-            label: 'Documentos & Protocolos da Saúde',
-            tab: 'servicos',
-            subTab: 'comunicados_direcao',
-            icon: <FileText className="w-4 h-4 text-[#1054A3]" />,
-          });
-        } else if (dirId === 'educacao') {
-          items.push({
-            label: 'Consultar Escolas & Institutos',
-            tab: 'estrutura',
-            subTab: 'escolas',
-            icon: <GraduationCap className="w-4 h-4 text-[#1054A3]" />,
-            primary: true,
-          });
-          items.push({
-            label: 'Documentos & Protocolos da Educação',
-            tab: 'servicos',
-            subTab: 'comunicados_direcao',
-            icon: <FileText className="w-4 h-4 text-blue-600" />,
-          });
-        } else if (dirId === 'transportes') {
-          items.push({
-            label: 'Consultar Operadores de Transportes',
-            tab: 'estrutura',
-            subTab: 'transportes',
-            icon: <Layers className="w-4 h-4 text-amber-600" />,
-            primary: true,
-          });
-          items.push({
-            label: 'Documentos & Protocolos de Transportes',
-            tab: 'servicos',
-            subTab: 'comunicados_direcao',
-            icon: <FileText className="w-4 h-4 text-[#1054A3]" />,
-          });
-        } else if (dirId === 'promocao') {
-          items.push({
-            label: 'Consultar Mercados & Comércio',
-            tab: 'estrutura',
-            subTab: 'promocao',
-            icon: <Store className="w-4 h-4 text-emerald-600" />,
-            primary: true,
-          });
-          items.push({
-            label: 'Documentos & Protocolos Comerciais',
-            tab: 'servicos',
-            subTab: 'comunicados_direcao',
-            icon: <FileText className="w-4 h-4 text-[#1054A3]" />,
-          });
-        } else {
-          items.push({
-            label: 'Ficha da Direção Municipal',
-            tab: 'estrutura',
-            subTab: 'direcoes',
-            icon: <Building2 className="w-4 h-4 text-[#1054A3]" />,
-            primary: true,
-          });
-          items.push({
-            label: 'Documentos & Protocolos do Setor',
-            tab: 'servicos',
-            subTab: 'comunicados_direcao',
-            icon: <FileText className="w-4 h-4 text-slate-700" />,
-          });
-        }
-
-        items.push({
-          label: 'Consultar Notícias & Avisos',
-          tab: 'comunicacao',
-          subTab: 'noticias',
-          icon: <Newspaper className="w-4 h-4 text-slate-700" />,
-        });
-        items.push({
-          label: 'Consultar Registos de Auditoria',
-          tab: 'utilizadores',
-          subTab: 'auditoria',
-          icon: <Shield className="w-4 h-4 text-purple-600" />,
-        });
-        return items;
-      }
-
-      // Visualizador Geral (Âmbito Município)
-      items.push({
-        label: 'Consultar Todas as Direções & Rede',
-        tab: 'estrutura',
-        subTab: 'direcoes',
-        icon: <Landmark className="w-4 h-4 text-[#1054A3]" />,
-        primary: true,
-      });
-      items.push({
-        label: 'Documentos & Protocolos',
-        tab: 'servicos',
-        subTab: 'comunicados_direcao',
-        icon: <FileText className="w-4 h-4 text-[#1054A3]" />,
-      });
-      return items;
-    }
-
-    // Administrador Geral (Nível 1 - Supervisão Máxima)
-    items.push({
-      label: 'Gerir Utilizadores & Permissões',
-      tab: 'utilizadores',
-      subTab: 'utilizadores_contas',
-      icon: <Users className="w-4 h-4 text-[#1054A3]" />,
-      primary: true,
-    });
-    items.push({
-      label: 'Documentos & Protocolos',
-      tab: 'servicos',
-      subTab: 'comunicados_direcao',
-      icon: <FileText className="w-4 h-4 text-[#1054A3]" />,
-    });
-    items.push({
-      label: 'Direções & Estrutura Municipal',
-      tab: 'estrutura',
-      subTab: 'direcoes',
-      icon: <Landmark className="w-4 h-4 text-[#1054A3]" />,
-    });
-
-    return items;
-  };
 
   const handleMarcarMensagemRespondida = (id: number) => {
     if (!canPerformAction(userSession, 'editar')) {
@@ -2507,121 +1659,35 @@ export const AdminPage: React.FC = () => {
             </div>
           </div>
 
-          {/* User Session Profile Button & Popover */}
-          <div className="relative shrink-0" ref={profileDropdownRef}>
+          {/* Botão de Perfil do Utilizador com Foto */}
+          <div className="relative shrink-0">
             <button
-              onClick={() => setProfileMenuOpen(prev => !prev)}
-              className={`flex items-center gap-2 px-2 py-1.5 sm:px-3 sm:py-1.5 rounded-xl transition-all cursor-pointer select-none ${
-                profileMenuOpen
-                  ? 'bg-white/25 ring-2 ring-amber-400 shadow-inner'
-                  : 'hover:bg-white/15 active:bg-white/20'
-              }`}
-              title="Abrir Perfil e Detalhes da Sessão"
-              aria-label="Abrir Perfil e Detalhes da Sessão"
-              aria-expanded={profileMenuOpen}
+              onClick={() => setShowProfileModal(true)}
+              className="flex items-center gap-2 px-2 py-1.5 sm:px-3 sm:py-1.5 rounded-xl hover:bg-white/15 active:bg-white/20 transition-all cursor-pointer select-none"
+              title="Abrir Meu Perfil (Editar E-mail, Senha e Fotografia)"
+              aria-label="Abrir Meu Perfil"
             >
-              <div className="w-8 h-8 rounded-full bg-amber-400 text-slate-950 font-black flex items-center justify-center text-xs shadow-xs shrink-0 ring-2 ring-white/30">
-                <User className="w-4 h-4 text-slate-950" />
-              </div>
+              {userSession.foto ? (
+                <img 
+                  src={userSession.foto} 
+                  alt={userSession.nome} 
+                  className="w-8 h-8 rounded-full object-cover ring-2 ring-white/60 shadow-xs shrink-0" 
+                />
+              ) : (
+                <div className="w-8 h-8 rounded-full bg-amber-400 text-slate-950 font-black flex items-center justify-center text-xs shadow-xs shrink-0 ring-2 ring-white/30">
+                  <User className="w-4 h-4 text-slate-950" />
+                </div>
+              )}
               <div className="hidden sm:block text-left">
                 <p className="text-xs font-bold text-white leading-tight flex items-center gap-1">
                   <span>{userSession.nome}</span>
-                  <ChevronDown className={`w-3 h-3 text-amber-300 transition-transform duration-200 ${profileMenuOpen ? 'rotate-180' : ''}`} />
+                  <ChevronDown className="w-3 h-3 text-amber-300" />
                 </p>
                 <div className="flex items-center gap-1.5">
                   <span className="text-[10px] text-sky-100 font-semibold truncate max-w-[150px]">{userSession.cargo}</span>
                 </div>
               </div>
             </button>
-
-            {/* Profile Popover / Dropdown - Visual idêntico à imagem solicitada */}
-            {profileMenuOpen && (
-              <div 
-                className="absolute right-0 mt-2.5 w-[360px] sm:w-[500px] max-w-[calc(100vw-24px)] bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-150 text-slate-800"
-                style={{ filter: 'drop-shadow(0 25px 35px rgba(0, 0, 0, 0.2))' }}
-              >
-                {/* Cabeçalho do Popover */}
-                <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
-                  <div className="flex items-center gap-2 flex-wrap min-w-0">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#1054A3] truncate">
-                      ADMINISTRAÇÃO MUNICIPAL DE CACUACO
-                    </span>
-                    <span className="text-slate-300 hidden min-[400px]:inline">•</span>
-                    <span className="text-[11px] font-medium text-slate-500 hidden min-[400px]:inline">
-                      Painel de Gestão Municipal
-                    </span>
-                  </div>
-                  <button
-                    onClick={() => setProfileMenuOpen(false)}
-                    className="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer shrink-0 ml-2"
-                    title="Fechar Perfil"
-                    aria-label="Fechar"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-
-                {/* Conteúdo Principal do Perfil - Fiel à imagem */}
-                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-                  <div className="space-y-2 min-w-0 flex-1">
-                    <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight leading-tight">
-                      {userSession.nome}
-                    </h2>
-
-                    {/* Cargo */}
-                    <div className="flex items-center gap-1.5 pt-0.5">
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100 text-slate-800 text-xs font-semibold">
-                        <User className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                        <span className="truncate">{userSession.cargo}</span>
-                      </span>
-                    </div>
-
-                    {/* Nível de Acesso e Âmbito / Direção */}
-                    <div className="flex items-center gap-2 flex-wrap pt-1">
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-blue-50 text-[#1054A3] text-xs font-bold border border-blue-200">
-                        <Shield className="w-3.5 h-3.5 text-[#1054A3] shrink-0" />
-                        <span>{getRoleDisplayName(userSession.nivel)}</span>
-                      </span>
-                      {userSession.ambito && userSession.nivel !== 'admin_geral' && (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-50 text-amber-900 text-xs font-semibold border border-amber-200">
-                          <Building2 className="w-3.5 h-3.5 text-amber-700 shrink-0" />
-                          <span>{userSession.ambito}</span>
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-
-                </div>
-
-                {/* Modo Somente Leitura se Visualizador */}
-                {userSession.nivel === 'visualizador' && (
-                  <div className="mt-4 bg-amber-50 border border-amber-200 p-3 rounded-lg flex items-center gap-2.5 text-amber-900 text-xs">
-                    <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0" />
-                    <span>Modo de visualização e consulta estrita ativo nesta sessão.</span>
-                  </div>
-                )}
-
-                {/* Rodapé com Email e Ação de Logout */}
-                <div className="mt-5 pt-3.5 border-t border-slate-100 flex items-center justify-between gap-3 flex-wrap">
-                  <div className="text-[11px] text-slate-500 font-mono flex items-center gap-1.5 truncate">
-                    <span className="w-1.5 h-1.5 rounded-full bg-slate-400 shrink-0" />
-                    <span className="truncate">{userSession.email}</span>
-                  </div>
-                  <button
-                    onClick={() => {
-                      setProfileMenuOpen(false);
-                      handleLogout();
-                    }}
-                    className="px-3.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer shrink-0"
-                    title="Terminar Sessão Atual"
-                  >
-                    <LogOut className="w-3.5 h-3.5 text-rose-600" />
-                    <span>Terminar Sessão</span>
-                  </button>
-                </div>
-              </div>
-            )}
           </div>
 
         </div>
@@ -2635,15 +1701,23 @@ export const AdminPage: React.FC = () => {
           
           {/* Card Resumo do Perfil Ativo */}
           <button
-            onClick={() => setProfileMenuOpen(true)}
+            onClick={() => setShowProfileModal(true)}
             className="w-full text-left p-3 bg-slate-50 hover:bg-slate-100/90 border border-slate-100 hover:border-blue-200 rounded-xl space-y-2 transition-all cursor-pointer group"
-            title="Clique para ver o Perfil e Sessão Ativa"
+            title="Clique para ver e editar o seu perfil"
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="p-2 bg-blue-50 text-[#1054A3] rounded-lg shrink-0 group-hover:bg-[#1054A3] group-hover:text-white transition-colors">
-                  <UserCheck className="w-4 h-4" />
-                </div>
+                {userSession.foto ? (
+                  <img 
+                    src={userSession.foto} 
+                    alt={userSession.nome} 
+                    className="w-9 h-9 rounded-full object-cover ring-2 ring-[#1054A3]/20 shrink-0" 
+                  />
+                ) : (
+                  <div className="p-2 bg-blue-50 text-[#1054A3] rounded-lg shrink-0 group-hover:bg-[#1054A3] group-hover:text-white transition-colors">
+                    <UserCheck className="w-4 h-4" />
+                  </div>
+                )}
                 <div className="min-w-0">
                   <p className="text-xs font-bold text-slate-900 truncate group-hover:text-[#1054A3] transition-colors">{userSession.nome}</p>
                   <p className="text-[10px] text-slate-500 font-medium truncate">{userSession.cargo}</p>
@@ -2702,16 +1776,24 @@ export const AdminPage: React.FC = () => {
                 <button
                   onClick={() => {
                     setMobileMenuOpen(false);
-                    setProfileMenuOpen(true);
+                    setShowProfileModal(true);
                   }}
                   className="w-full text-left p-3 bg-slate-50 hover:bg-slate-100 border border-slate-100 rounded-xl transition-all cursor-pointer group"
-                  title="Ver Detalhes do Perfil e Sessão"
+                  title="Ver e Editar Perfil Institucional"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="p-2 bg-blue-50 text-[#1054A3] rounded-lg shrink-0 group-hover:bg-[#1054A3] group-hover:text-white transition-colors">
-                        <UserCheck className="w-4 h-4" />
-                      </div>
+                      {userSession.foto ? (
+                        <img 
+                          src={userSession.foto} 
+                          alt={userSession.nome} 
+                          className="w-9 h-9 rounded-full object-cover ring-2 ring-[#1054A3]/20 shrink-0" 
+                        />
+                      ) : (
+                        <div className="p-2 bg-blue-50 text-[#1054A3] rounded-lg shrink-0 group-hover:bg-[#1054A3] group-hover:text-white transition-colors">
+                          <UserCheck className="w-4 h-4" />
+                        </div>
+                      )}
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-slate-900 truncate">{userSession.nome}</p>
                         <p className="text-[10px] text-slate-500 font-medium truncate">{userSession.cargo}</p>
@@ -2765,14 +1847,14 @@ export const AdminPage: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Bloco 2: 4 KPIs → [📩 Mensagens] [📋 Protocolos] [📄 Documentos] [⚠️ Pendentes] */}
+                  {/* Bloco 2: 4 KPIs */}
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                     <div 
                       onClick={() => handleNavigate('servicos', 'comunicados_direcao')}
                       className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs hover:border-[#1054A3] transition-all cursor-pointer group"
                     >
                       <div className="flex items-center justify-between mb-1">
-                        <span className="text-[11px] font-bold text-slate-500 uppercase">📩 Mensagens</span>
+                        <span className="text-[11px] font-bold text-slate-500 uppercase">Mensagens</span>
                         <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#1054A3]" />
                       </div>
                       <p className="text-2xl font-black text-slate-900">{comunicadosCount}</p>
@@ -2784,7 +1866,7 @@ export const AdminPage: React.FC = () => {
                       className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs hover:border-[#1054A3] transition-all cursor-pointer group"
                     >
                       <div className="flex items-center justify-between mb-1">
-                        <span className="text-[11px] font-bold text-slate-500 uppercase">📋 Protocolos</span>
+                        <span className="text-[11px] font-bold text-slate-500 uppercase">Protocolos</span>
                         <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#1054A3]" />
                       </div>
                       <p className="text-2xl font-black text-slate-900">
@@ -2798,7 +1880,7 @@ export const AdminPage: React.FC = () => {
                       className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs hover:border-[#1054A3] transition-all cursor-pointer group"
                     >
                       <div className="flex items-center justify-between mb-1">
-                        <span className="text-[11px] font-bold text-slate-500 uppercase">📄 Documentos</span>
+                        <span className="text-[11px] font-bold text-slate-500 uppercase">Documentos</span>
                         <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#1054A3]" />
                       </div>
                       <p className="text-2xl font-black text-slate-900">
@@ -2812,7 +1894,7 @@ export const AdminPage: React.FC = () => {
                       className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs hover:border-[#1054A3] transition-all cursor-pointer group"
                     >
                       <div className="flex items-center justify-between mb-1">
-                        <span className="text-[11px] font-bold text-slate-500 uppercase">⚠️ Pendentes</span>
+                        <span className="text-[11px] font-bold text-slate-500 uppercase">Pendentes</span>
                         <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#1054A3]" />
                       </div>
                       <p className="text-2xl font-black text-amber-600">
@@ -2820,73 +1902,6 @@ export const AdminPage: React.FC = () => {
                       </p>
                       <p className="text-[11px] text-slate-500 font-medium truncate">Despachos Pendentes</p>
                     </div>
-                  </div>
-
-                  {/* Bloco 3: Fila de decisões (máx 3 itens, cada um com [→]) */}
-                  <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs space-y-3">
-                    <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                      <h3 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider flex items-center gap-2">
-                        <CheckSquare className="w-4 h-4 text-[#1054A3]" />
-                        Fila de Decisões & Despachos
-                      </h3>
-                      <span className="text-[10px] text-slate-500 font-bold">Máximo 3 itens prioritários</span>
-                    </div>
-                    <div className="space-y-2">
-                      {getStoredComunicadosInstitucionais()
-                        .filter(c => c.status === 'Recebido' || c.status === 'Em Análise')
-                        .slice(0, 3)
-                        .map(item => (
-                          <div 
-                            key={item.id} 
-                            onClick={() => handleNavigate('servicos', 'comunicados_direcao')}
-                            className="flex items-center justify-between p-3 bg-slate-50 hover:bg-blue-50/60 border border-slate-200 rounded-xl cursor-pointer transition-all group"
-                          >
-                            <div className="min-w-0 pr-3">
-                              <p className="text-xs font-bold text-slate-900 truncate">{item.assunto}</p>
-                              <p className="text-[10px] text-slate-500 truncate">{item.remetenteNome} • {item.dataEnvio}</p>
-                            </div>
-                            <button className="px-3 py-1 bg-[#1054A3] text-white font-bold text-[11px] rounded-lg shrink-0 group-hover:bg-blue-700 flex items-center gap-1 cursor-pointer">
-                              <span>Ver</span>
-                              <ArrowRight className="w-3 h-3" />
-                            </button>
-                          </div>
-                        ))}
-                      {getStoredComunicadosInstitucionais().filter(c => c.status === 'Recebido' || c.status === 'Em Análise').length === 0 && (
-                        <p className="text-xs text-slate-500 italic py-2 text-center">Sem pendências para decisão no momento.</p>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Bloco 4: Atalhos [📩 Mensagens] [📋 Protocolos] [📄 Documentos] [👥 Utilizadores] */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    <button 
-                      onClick={() => handleNavigate('servicos', 'comunicados_direcao')}
-                      className="p-3 bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[#1054A3] font-extrabold text-xs rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-all"
-                    >
-                      <Mail className="w-4 h-4" />
-                      <span>📩 Mensagens</span>
-                    </button>
-                    <button 
-                      onClick={() => handleNavigate('servicos', 'protocolos_direcao')}
-                      className="p-3 bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 font-extrabold text-xs rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-all"
-                    >
-                      <ClipboardList className="w-4 h-4" />
-                      <span>📋 Protocolos</span>
-                    </button>
-                    <button 
-                      onClick={() => handleNavigate('servicos', 'comunicados_direcao')}
-                      className="p-3 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 font-extrabold text-xs rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-all"
-                    >
-                      <FileText className="w-4 h-4" />
-                      <span>📄 Documentos</span>
-                    </button>
-                    <button 
-                      onClick={() => handleNavigate('utilizadores', 'utilizadores_contas')}
-                      className="p-3 bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-900 font-extrabold text-xs rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-all"
-                    >
-                      <Users className="w-4 h-4" />
-                      <span>👥 Utilizadores</span>
-                    </button>
                   </div>
                 </div>
               )}
@@ -2908,14 +1923,14 @@ export const AdminPage: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Bloco 2: 4 KPIs → [👥 Utilizadores] [🔔 Contas Pendentes] [📩 Mensagens] [🏛️ Direções] */}
+                  {/* Bloco 2: 4 KPIs */}
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                     <div 
                       onClick={() => handleNavigate('utilizadores', 'utilizadores_contas')}
                       className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs hover:border-[#1054A3] transition-all cursor-pointer group"
                     >
                       <div className="flex items-center justify-between mb-1">
-                        <span className="text-[11px] font-bold text-slate-500 uppercase">👥 Utilizadores</span>
+                        <span className="text-[11px] font-bold text-slate-500 uppercase">Utilizadores</span>
                         <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#1054A3]" />
                       </div>
                       <p className="text-2xl font-black text-slate-900">{getStoredUsers().length}</p>
@@ -2927,7 +1942,7 @@ export const AdminPage: React.FC = () => {
                       className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs hover:border-[#1054A3] transition-all cursor-pointer group"
                     >
                       <div className="flex items-center justify-between mb-1">
-                        <span className="text-[11px] font-bold text-slate-500 uppercase">🔔 Contas Pendentes</span>
+                        <span className="text-[11px] font-bold text-slate-500 uppercase">Contas Pendentes</span>
                         <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#1054A3]" />
                       </div>
                       <p className="text-2xl font-black text-amber-600">
@@ -2941,7 +1956,7 @@ export const AdminPage: React.FC = () => {
                       className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs hover:border-[#1054A3] transition-all cursor-pointer group"
                     >
                       <div className="flex items-center justify-between mb-1">
-                        <span className="text-[11px] font-bold text-slate-500 uppercase">📩 Mensagens</span>
+                        <span className="text-[11px] font-bold text-slate-500 uppercase">Mensagens</span>
                         <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#1054A3]" />
                       </div>
                       <p className="text-2xl font-black text-slate-900">{comunicadosCount}</p>
@@ -2953,7 +1968,7 @@ export const AdminPage: React.FC = () => {
                       className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs hover:border-[#1054A3] transition-all cursor-pointer group"
                     >
                       <div className="flex items-center justify-between mb-1">
-                        <span className="text-[11px] font-bold text-slate-500 uppercase">🏛️ Direções</span>
+                        <span className="text-[11px] font-bold text-slate-500 uppercase">Direções</span>
                         <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#1054A3]" />
                       </div>
                       <p className="text-2xl font-black text-slate-900">10</p>
@@ -3037,38 +2052,6 @@ export const AdminPage: React.FC = () => {
                           </div>
                         ))}
                     </div>
-                  </div>
-
-                  {/* Bloco 5: [👥 Utilizadores] [🏛️ Direções] [📋 Protocolos] [📊 Auditoria] */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    <button 
-                      onClick={() => handleNavigate('utilizadores', 'utilizadores_contas')}
-                      className="p-3 bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[#1054A3] font-extrabold text-xs rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-all"
-                    >
-                      <Users className="w-4 h-4" />
-                      <span>👥 Utilizadores</span>
-                    </button>
-                    <button 
-                      onClick={() => handleNavigate('estrutura', 'direcoes')}
-                      className="p-3 bg-[#1054A3] hover:bg-blue-700 border border-[#1054A3] text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-all"
-                    >
-                      <Building2 className="w-4 h-4" />
-                      <span>🏛️ Direções</span>
-                    </button>
-                    <button 
-                      onClick={() => handleNavigate('servicos', 'protocolos_direcao')}
-                      className="p-3 bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 font-extrabold text-xs rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-all"
-                    >
-                      <ClipboardList className="w-4 h-4" />
-                      <span>📋 Protocolos</span>
-                    </button>
-                    <button 
-                      onClick={() => handleNavigate('utilizadores', 'utilizadores_contas')}
-                      className="p-3 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 font-extrabold text-xs rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-all"
-                    >
-                      <Activity className="w-4 h-4" />
-                      <span>📊 Auditoria</span>
-                    </button>
                   </div>
                 </div>
               )}
@@ -3996,145 +2979,6 @@ export const AdminPage: React.FC = () => {
                           ))}
                         </div>
                       </div>
-
-                      {/* Atividade e Pendências do Âmbito para outros papéis */}
-                      <div className="space-y-6">
-                        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                          {/* Minha Atividade */}
-                          <div className="lg:col-span-6 bg-white border border-slate-200 rounded-xl p-5 sm:p-6 shadow-xs space-y-4">
-                            <div className="border-b border-slate-100 pb-3">
-                              <h2 className="text-sm sm:text-base font-bold text-slate-900">
-                                Minha Atividade
-                              </h2>
-                              <p className="text-xs text-slate-500 mt-0.5">
-                                Registos e ações recentes associadas à sua conta.
-                              </p>
-                            </div>
-
-                            {getMinhaAtividade().length === 0 ? (
-                              <div className="py-8 text-center text-xs text-slate-500">
-                                <Clock className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                                <p className="font-semibold text-slate-700">Sem registos recentes</p>
-                              </div>
-                            ) : (
-                              <div className="space-y-2.5">
-                                {getMinhaAtividade().map((act) => (
-                                  <div
-                                    key={act.id}
-                                    className="p-3 bg-slate-50/80 border border-slate-200/80 rounded-lg flex items-start justify-between gap-3 text-xs"
-                                  >
-                                    <div className="min-w-0 space-y-1">
-                                      <p className="font-semibold text-slate-900 leading-snug">
-                                        {act.descricao}
-                                      </p>
-                                      {act.detalhe && (
-                                        <p className="text-[11px] text-slate-500 leading-snug">
-                                          {act.detalhe}
-                                        </p>
-                                      )}
-                                    </div>
-                                    <span className="text-[10px] font-bold text-[#1054A3] bg-blue-50 px-2 py-0.5 rounded shrink-0 whitespace-nowrap border border-blue-100">
-                                      {act.momento}
-                                    </span>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-
-                          {/* Pendências da Responsabilidade */}
-                          <div className="lg:col-span-6 bg-white border border-slate-200 rounded-xl p-5 sm:p-6 shadow-xs space-y-4">
-                            <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                              <div>
-                                <h2 className="text-sm sm:text-base font-bold text-slate-900">
-                                  Pendências da sua Responsabilidade
-                                </h2>
-                                <p className="text-xs text-slate-500 mt-0.5">
-                                  Processos e itens sob sua alçada no âmbito atribuído.
-                                </p>
-                              </div>
-                              <span className="text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md shrink-0">
-                                {getProcessosPendentes().length} pendência{getProcessosPendentes().length !== 1 ? 's' : ''}
-                              </span>
-                            </div>
-
-                            {getProcessosPendentes().length === 0 ? (
-                              <div className="py-8 text-center text-xs text-slate-500">
-                                <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2 opacity-80" />
-                                <p className="font-semibold text-slate-700">Sem pendências no momento</p>
-                                <p className="text-[11px] text-slate-400 mt-0.5">Todos os processos sob a sua responsabilidade estão em dia.</p>
-                              </div>
-                            ) : (
-                              <div className="space-y-2.5">
-                                {getProcessosPendentes().map((proc) => (
-                                  <div
-                                    key={proc.id}
-                                    onClick={() => {
-                                      if (proc.targetTab && userSession.nivel !== 'visualizador') {
-                                        handleNavigate(proc.targetTab, proc.targetSubTab);
-                                      }
-                                    }}
-                                    className={`p-3 bg-slate-50/80 border border-slate-200/80 rounded-lg flex items-start justify-between gap-3 group ${
-                                      proc.targetTab && userSession.nivel !== 'visualizador' 
-                                        ? 'hover:bg-white hover:border-[#1054A3] transition-all cursor-pointer' 
-                                        : ''
-                                    }`}
-                                  >
-                                    <div className="min-w-0 space-y-1">
-                                      <div className="flex items-center gap-2 flex-wrap">
-                                        <span className="text-[10px] font-bold text-[#1054A3] bg-blue-50 px-1.5 py-0.5 rounded border border-blue-100">
-                                          {proc.codigo}
-                                        </span>
-                                        <span className="text-[10px] text-slate-500 font-medium">
-                                          • {proc.modulo}
-                                        </span>
-                                      </div>
-                                      <h3 className="text-xs font-semibold text-slate-900 group-hover:text-[#1054A3] leading-snug">
-                                        {proc.titulo}
-                                      </h3>
-                                      <p className="text-[10px] text-slate-400">
-                                        {proc.data}
-                                      </p>
-                                    </div>
-                                    {proc.targetTab && userSession.nivel !== 'visualizador' && (
-                                      <div className="shrink-0 flex items-center gap-1 text-[11px] font-semibold text-[#1054A3] group-hover:translate-x-0.5 transition-transform mt-1">
-                                        <span>Tratar</span>
-                                        <ChevronRight className="w-3.5 h-3.5" />
-                                      </div>
-                                    )}
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Acessos Rápidos do Papel */}
-                        {getAcessosRapidos().length > 0 && userSession.nivel !== 'visualizador' && (
-                          <div className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 shadow-xs space-y-3">
-                            <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wide">
-                              Acessos Rápidos da Função
-                            </h2>
-                            <div className="flex flex-wrap gap-2.5">
-                              {getAcessosRapidos().map((item, idx) => (
-                                <button
-                                  key={idx}
-                                  type="button"
-                                  onClick={() => handleNavigate(item.tab, item.subTab)}
-                                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                                    item.primary
-                                      ? 'bg-[#1054A3] text-white hover:bg-[#0D4485] shadow-xs'
-                                      : 'bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100 hover:text-slate-900'
-                                  }`}
-                                >
-                                  {item.icon}
-                                  <span>{item.label}</span>
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                      </div>
                     </div>
                   )}
 
@@ -4445,8 +3289,19 @@ export const AdminPage: React.FC = () => {
           )}
 
         </main>
-
       </div>
+
+      {/* MODAL DE PERFIL DO UTILIZADOR (ALTERAR E-MAIL, PALAVRA-PASSE E FOTOGRAFIA) */}
+      {showProfileModal && (
+        <AdminPerfilModal 
+          isOpen={showProfileModal}
+          onClose={() => setShowProfileModal(false)}
+          userSession={userSession}
+          onUpdateSession={(updated) => setUserSession(prev => ({ ...prev, ...updated }))}
+          onShowFeedback={showFeedback}
+          onLogout={handleLogout}
+        />
+      )}
 
     </div>
   );

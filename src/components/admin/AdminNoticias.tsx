@@ -733,7 +733,7 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
                 Regra Editorial & Comunicação Institucional
               </span>
               <span className="bg-blue-100 text-[#1054A3] font-bold px-2 py-0.5 rounded text-[10px]">
-                Operador / Direção ➔ Gestor de Conteúdo
+                Operador / Direção → Gestor de Conteúdo
               </span>
             </div>
             <p className="text-slate-600 leading-relaxed font-medium">
@@ -1402,9 +1402,9 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
               <button 
                 type="button" 
                 onClick={() => setShowNewsModal(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 font-bold text-lg cursor-pointer"
+                className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 cursor-pointer"
               >
-                ✕
+                <X className="w-5 h-5" />
               </button>
             </div>
 
@@ -1649,9 +1649,9 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
               <button 
                 type="button" 
                 onClick={() => setShowFeedbackModal(false)}
-                className="p-1 text-slate-400 hover:text-slate-600 font-bold text-sm cursor-pointer rounded-lg hover:bg-slate-100"
+                className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer rounded-lg hover:bg-slate-100"
               >
-                ✕
+                <X className="w-4 h-4" />
               </button>
             </div>
 
@@ -1726,9 +1726,9 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
               <button 
                 type="button" 
                 onClick={() => setShowSiteGalleryModal(false)}
-                className="p-1 text-slate-400 hover:text-slate-600 font-bold text-base cursor-pointer rounded-lg hover:bg-slate-100"
+                className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer rounded-lg hover:bg-slate-100"
               >
-                ✕
+                <X className="w-5 h-5" />
               </button>
             </div>
 
@@ -1817,9 +1817,9 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
               <button 
                 type="button" 
                 onClick={() => setShowAlertModal(false)}
-                className="p-1 text-slate-400 hover:text-slate-600 font-bold text-sm cursor-pointer rounded-lg hover:bg-slate-100"
+                className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer rounded-lg hover:bg-slate-100"
               >
-                ✕
+                <X className="w-4 h-4" />
               </button>
             </div>
 
@@ -1913,9 +1913,9 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
               <button 
                 type="button" 
                 onClick={() => setShowLivePreview(false)}
-                className="p-1 text-slate-400 hover:text-slate-600 font-bold text-base cursor-pointer rounded-lg hover:bg-slate-100"
+                className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer rounded-lg hover:bg-slate-100"
               >
-                ✕
+                <X className="w-5 h-5" />
               </button>
             </div>
 

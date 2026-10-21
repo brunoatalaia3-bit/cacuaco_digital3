@@ -268,7 +268,7 @@ export const ImageDropzoneUploader: React.FC<ImageDropzoneUploaderProps> = ({
                 Otimização concluída com sucesso ({stats.reducaoPercentual}% de compressão)
               </p>
               <p className="text-[10px] text-emerald-800 font-mono">
-                {formatBytes(stats.tamanhoOriginal)} ➔ {formatBytes(stats.tamanhoOtimizado)} ({stats.largura}×{stats.altura}px)
+                {formatBytes(stats.tamanhoOriginal)} → {formatBytes(stats.tamanhoOtimizado)} ({stats.largura}×{stats.altura}px)
               </p>
             </div>
           </div>

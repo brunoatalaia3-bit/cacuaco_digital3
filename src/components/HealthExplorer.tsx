@@ -22,7 +22,8 @@ import {
   Upload,
   Paperclip,
   Trash2,
-  FileDown
+  FileDown,
+  Star
 } from 'lucide-react';
 import { addProtocolo, CitizenProtocol, getStoredHealthFacilities, saveHealthFacilities, HealthFacility, sincronizarInstituicoesComFirestore, normalizeHealthFacility } from '../data/municipalStore';
 import { descarregarPdfSeguro, converterProtocoloParaPdfOptions } from '../utils/pdfDocumentGenerator';
@@ -980,8 +981,9 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
                       <span className="bg-rose-50 text-rose-700 border border-rose-100 px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider">
                         {facility.category}
                       </span>
-                      <span className="bg-amber-50 text-amber-700 border border-amber-100 px-1.5 py-0.5 rounded text-[9px] font-bold">
-                        ★ {facility.rating.toFixed(1)}
+                      <span className="bg-amber-50 text-amber-700 border border-amber-100 px-1.5 py-0.5 rounded text-[9px] font-bold flex items-center gap-0.5">
+                        <Star className="w-2.5 h-2.5 fill-amber-500 text-amber-500" />
+                        <span>{facility.rating.toFixed(1)}</span>
                       </span>
                     </div>
                   </div>
@@ -1084,8 +1086,9 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
                   <span className="bg-white/20 text-white px-2 py-0.5 rounded-full text-[8px] font-bold uppercase tracking-wider">
                     {selectedFacility.category}
                   </span>
-                  <span className="bg-white/20 text-white px-2 py-0.5 rounded-full text-[8px] font-bold">
-                    ★ {selectedFacility.rating.toFixed(1)}
+                  <span className="bg-white/20 text-white px-2 py-0.5 rounded-full text-[8px] font-bold flex items-center gap-0.5">
+                    <Star className="w-2.5 h-2.5 fill-white text-white" />
+                    <span>{selectedFacility.rating.toFixed(1)}</span>
                   </span>
                 </div>
                 <h3 className="text-base sm:text-lg font-bold tracking-tight leading-snug font-sans text-white">

@@ -197,7 +197,8 @@ export async function apiEditarUtilizador(dados: any): Promise<{ success: boolea
         permissoes: dados.permissoes,
         modulosAutorizados: dados.modulosAutorizados,
         status: dados.status || 'Ativa',
-        ultimoAcesso: dados.ultimoAcesso
+        ultimoAcesso: dados.ultimoAcesso,
+        foto: dados.foto
       });
       return { success: true };
     }

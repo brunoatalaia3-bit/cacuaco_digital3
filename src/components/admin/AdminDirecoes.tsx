@@ -8,7 +8,7 @@ import {
   ArrowRightLeft, Download, ShieldCheck, Eye, Share2, AlertTriangle,
   Send, RefreshCw, ChevronRight, FileSpreadsheet, FileDown, UserCheck,
   CheckSquare, MessageSquare, Briefcase, ExternalLink, Droplet, TrendingUp,
-  Sliders, Calendar, HelpCircle
+  Sliders, Calendar, HelpCircle, Lock
 } from 'lucide-react';
 import { 
   DIRECOES_MUNICIPAIS_DATA,
@@ -576,10 +576,10 @@ export const AdminDirecoes: React.FC<AdminDirecoesProps> = ({
               {searchTerm && (
                 <button
                   onClick={() => setSearchTerm('')}
-                  className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 text-xs font-bold"
+                  className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 transition-colors"
                   title="Limpar pesquisa"
                 >
-                  ✕
+                  <X className="w-3.5 h-3.5" />
                 </button>
               )}
             </div>
@@ -774,8 +774,9 @@ export const AdminDirecoes: React.FC<AdminDirecoesProps> = ({
                     <span>Editar Dados da Direção</span>
                   </button>
                 ) : (
-                  <div className="mt-2 py-1 px-2.5 bg-slate-100 rounded-lg text-[10px] text-slate-500 font-semibold text-center border border-slate-200">
-                    🔒 Somente Leitura (Gestor Titular)
+                  <div className="mt-2 py-1 px-2.5 bg-slate-100 rounded-lg text-[10px] text-slate-500 font-semibold text-center border border-slate-200 flex items-center justify-center gap-1">
+                    <Lock className="w-3 h-3 text-slate-400" />
+                    <span>Somente Leitura (Gestor Titular)</span>
                   </div>
                 )}
               </div>

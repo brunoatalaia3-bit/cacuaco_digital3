@@ -12,7 +12,7 @@ import {
   apiListarUtilizadores
 } from '../services/apiConfig';
 import firebaseConfig from '../../firebase-applet-config.json';
-import { Database, CheckCircle2, AlertCircle, RefreshCw } from 'lucide-react';
+import { Database, CheckCircle2, AlertCircle, RefreshCw, X } from 'lucide-react';
 
 interface TestResult {
   id: string;
@@ -316,9 +316,9 @@ export function Diagnostico() {
                 <h4 className="font-semibold text-slate-900 text-sm">Resposta da Base de Dados Cloud Firestore</h4>
                 <button
                   onClick={() => setActiveLog(null)}
-                  className="text-slate-400 hover:text-slate-600 text-sm font-semibold"
+                  className="text-slate-400 hover:text-slate-600 cursor-pointer"
                 >
-                  ✕
+                  <X className="w-4 h-4" />
                 </button>
               </div>
               <pre className="p-4 overflow-auto text-xs font-mono bg-slate-950 text-emerald-400 rounded-b-2xl">

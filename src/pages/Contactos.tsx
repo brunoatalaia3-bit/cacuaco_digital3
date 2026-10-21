@@ -19,9 +19,9 @@ import { descarregarPdfSeguro, converterProtocoloParaPdfOptions } from '../utils
  * MÓDULO PÚBLICO: FALE CONNOSCO / ATENDIMENTO AO MUNÍCIPE (CAPÍTULO 8)
  * 
  * Canais Principais:
- * 1. 💬 CONTACTO GERAL
- * 2. ⚠️ CMPC – COMISSÃO MUNICIPAL DE PROTEÇÃO CIVIL
- * 3. 👥 CONSELHOS MUNICIPAIS
+ * 1. CONTACTO GERAL
+ * 2. CMPC – COMISSÃO MUNICIPAL DE PROTEÇÃO CIVIL
+ * 3. CONSELHOS MUNICIPAIS
  * 
  * (Nota: O Cadastramento Comercial é realizado na Direção Municipal de Promoção do Desenvolvimento Económico Integrado)
  */
