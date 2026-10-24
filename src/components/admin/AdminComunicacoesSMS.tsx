@@ -4,7 +4,7 @@ import {
   CheckCircle2, AlertCircle, Clock, ChevronDown,
   ChevronUp, ArrowRight, ShieldCheck, Download,
   Mail, ClipboardList, Shield, Landmark, Lock, Edit3, MessageSquare,
-  Building2, GraduationCap, Globe, Smartphone, FileDown
+  Building2, GraduationCap, Globe, Smartphone, FileDown, Eye, Image as ImageIcon
 } from 'lucide-react';
 import {
   ComunicadoInstitucional
@@ -63,6 +63,20 @@ interface DocumentoProtocoloItem {
     dataUrl?: string;
     dataUpload?: string;
   };
+  documentoAnexo?: {
+    nome: string;
+    tamanho: string;
+    dataUrl?: string;
+    dataUpload?: string;
+  };
+  fichaOficialPdf?: {
+    nome: string;
+    tamanho: string;
+    dataUrl?: string;
+    dataUpload?: string;
+  };
+  fotoUrl?: string;
+  nomeEntidade?: string;
   despachoOficial?: {
     texto?: string;
     responsavel?: string;
@@ -113,6 +127,7 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
   const [selectedItemForDespacho, setSelectedItemForDespacho] = useState<DocumentoProtocoloItem | null>(null);
   const [despachoTexto, setDespachoTexto] = useState<string>('');
   const [novoStatus, setNovoStatus] = useState<string>('Despachado');
+  const [selectedPhotoModal, setSelectedPhotoModal] = useState<{ url: string; titulo: string } | null>(null);
 
   // Modal Convocatória para Assinatura Presencial (Notificação SMS)
   const [showModalConvocar, setShowModalConvocar] = useState<boolean>(false);
@@ -256,6 +271,45 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
       }
     }
   };
+
+  // Download da Ficha Oficial Municipal (timbrada com dados cadastrais e foto do estabelecimento se houver)
+  const handleDownloadFichaOficial = (item: DocumentoProtocoloItem) => {
+    const nome = item.fichaOficialPdf?.nome || `Ficha_Oficial_${item.protocoloNum.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
+    const dataUrl = item.fichaOficialPdf?.dataUrl;
+    let fallbackOptions = item.rawProtocol ? converterProtocoloParaPdfOptions(item.rawProtocol) : undefined;
+    if (!fallbackOptions && item.rawComunicado) {
+      fallbackOptions = {
+        numeroProtocolo: item.rawComunicado.protocolo || item.rawComunicado.numeroOficio,
+        cidadaoNome: item.rawComunicado.cidadaoNome || item.rawComunicado.remetenteNome || 'Munícipe / Solicitante',
+        cidadaoTelefone: item.rawComunicado.remetenteTelefone || '+244 923 000 000',
+        cidadaoEmail: item.rawComunicado.remetenteEmail,
+        distrito: 'Cacuaco',
+        bairro: item.rawComunicado.cidadaoBairro || 'Vila Sede',
+        assunto: item.rawComunicado.assunto,
+        mensagem: item.rawComunicado.mensagem || 'Comunicação oficial interna expedida na Administração de Cacuaco.',
+        dataSubmissao: item.rawComunicado.dataEnvio || new Date().toLocaleDateString('pt-PT'),
+        setorResponsavel: item.rawComunicado.destinatarioNome || item.rawComunicado.direcaoDestinoNome || 'Administração Municipal',
+        status: item.rawComunicado.status || 'Recebido'
+      };
+    }
+    descarregarPdfSeguro(nome, dataUrl, fallbackOptions);
+    if (onShowFeedback) {
+      onShowFeedback('A descarregar Ficha Oficial Municipal...');
+    }
+  };
+
+  // Download do Documento Anexado enviado pelo munícipe/requerente
+  const handleDownloadDocEnviado = (item: DocumentoProtocoloItem) => {
+    const doc = item.documentoAnexo || item.documentoPdf;
+    if (!doc) return;
+    const nome = doc.nome || `Documento_Anexo_${item.protocoloNum}.pdf`;
+    descarregarPdfSeguro(nome, doc.dataUrl);
+    if (onShowFeedback) {
+      onShowFeedback(`A descarregar documento "${nome}"...`);
+    }
+  };
+
+
 
   // Submissão do Documento / Protocolo
   const handleSubmitEnvio = (e: React.FormEvent) => {
@@ -593,6 +647,22 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
       const pdfDataUrl = p.dadosCriacaoEntidade?.documentoPdf?.dataUrl || p.documentoPdf?.dataUrl || p.anexos?.[0]?.urlPreview || '';
       const pdfTamanho = p.dadosCriacaoEntidade?.documentoPdf?.tamanho || p.documentoPdf?.tamanho || p.anexos?.[0]?.tamanhoFormatado || '1.24 MB';
 
+      const docAnexo = p.documentoAnexo || (p.anexos && p.anexos.length > 0 ? {
+        nome: p.anexos[0].nomeOriginal,
+        tamanho: p.anexos[0].tamanhoFormatado,
+        dataUrl: p.anexos[0].urlPreview,
+        dataUpload: p.dataSubmissao
+      } : (p.documentoPdf && !p.documentoPdf.nome.toLowerCase().includes('ficha_oficial') ? p.documentoPdf : undefined));
+
+      const fichaOficial = p.fichaOficialPdf || (p.dadosCriacaoEntidade?.documentoPdf?.nome?.toLowerCase().includes('ficha') ? p.dadosCriacaoEntidade.documentoPdf : {
+        nome: `Ficha_Oficial_${p.protocolo.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`,
+        tamanho: '1.25 MB',
+        dataUrl: p.dadosCriacaoEntidade?.documentoPdf?.dataUrl || p.documentoPdf?.dataUrl
+      });
+
+      const fotoEstabelecimento = p.fotoUrl || p.dadosCriacaoEntidade?.foto_url || p.dadosCriacaoEntidade?.imagens?.[0];
+      const nomeEnt = p.dadosCriacaoEntidade?.nomeEntidade || p.dadosCriacaoEntidade?.nome;
+
       list.push({
         id: `cp-${p.id}`,
         tipoFluxo: 'protocolo_utente',
@@ -612,6 +682,10 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
           tamanho: pdfTamanho,
           dataUrl: pdfDataUrl
         },
+        documentoAnexo: docAnexo,
+        fichaOficialPdf: fichaOficial,
+        fotoUrl: fotoEstabelecimento,
+        nomeEntidade: nomeEnt,
         despachoOficial: p.respostaOficial ? {
           texto: p.respostaOficial,
           responsavel: p.respondidoPor,
@@ -650,6 +724,9 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
             tamanho: '1.20 MB',
             dataUrl: SAMPLE_PDF_DATA_URL
           },
+          documentoAnexo: c.documentoAnexo || (c.documentoPdf && !c.documentoPdf.nome.toLowerCase().includes('ficha_oficial') && !c.documentoPdf.nome.toLowerCase().includes('oficio_') ? c.documentoPdf : undefined),
+          fichaOficialPdf: c.fichaOficialPdf || (c.documentoPdf && c.documentoPdf.nome.toLowerCase().includes('ficha') ? c.documentoPdf : undefined),
+          fotoUrl: c.fotoUrl,
           despachoOficial: c.despachoOficial ? {
             texto: c.despachoOficial.despachoTexto || c.despachoOficial.texto,
             responsavel: c.despachoOficial.despachadoPor || c.despachoOficial.responsavel,
@@ -680,6 +757,9 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
             tamanho: '1.45 MB',
             dataUrl: SAMPLE_PDF_DATA_URL
           },
+          documentoAnexo: c.documentoAnexo,
+          fichaOficialPdf: c.fichaOficialPdf,
+          fotoUrl: c.fotoUrl,
           despachoOficial: c.despachoOficial ? {
             texto: c.despachoOficial.despachoTexto || c.despachoOficial.texto,
             responsavel: c.despachoOficial.despachadoPor || c.despachoOficial.responsavel,
@@ -1265,23 +1345,27 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
                       </button>
                     )}
 
-                    {(item.documentoPdf || item.rawProtocol) && (
+                    {item.documentoAnexo && (
                       <button
                         type="button"
-                        onClick={() => {
-                          const targetPdf = item.documentoPdf || {
-                            nome: `Ficha_Oficial_${item.protocoloNum}.pdf`,
-                            dataUrl: ''
-                          };
-                          handleDownloadPdf(targetPdf, item.rawProtocol);
-                        }}
-                        className="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 text-xs font-medium rounded-md border border-slate-300 flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
-                        title="Descarregar Ficha / Documento Oficial em PDF"
+                        onClick={() => handleDownloadDocEnviado(item)}
+                        className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-semibold rounded-md border border-amber-300 flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
+                        title={`Descarregar documento anexado pelo requerente: ${item.documentoAnexo.nome}`}
                       >
-                        <FileText className="w-3.5 h-3.5 text-slate-500" />
-                        <span>PDF</span>
+                        <FileDown className="w-3.5 h-3.5 text-amber-700" />
+                        <span>Doc. Enviado</span>
                       </button>
                     )}
+
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadFichaOficial(item)}
+                      className="px-2.5 py-1 bg-white hover:bg-slate-100 text-[#1054A3] text-xs font-semibold rounded-md border border-slate-300 flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
+                      title="Descarregar Ficha Oficial Timbrada do Município em PDF"
+                    >
+                      <FileText className="w-3.5 h-3.5 text-[#1054A3]" />
+                      <span>Ficha Oficial</span>
+                    </button>
 
                     {isGestorConteudo ? (
                       <button
@@ -1368,23 +1452,82 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
                       </div>
                     )}
 
-                    {item.documentoPdf && (
-                      <div className="pt-2 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    {/* FOTOGRAFIA DO ESTABELECIMENTO / FACHADA */}
+                    {item.fotoUrl && (
+                      <div className="bg-white border border-slate-200 rounded-lg p-2.5 flex items-center justify-between gap-3 shadow-2xs">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <img
+                            src={item.fotoUrl}
+                            alt="Fotografia do Estabelecimento"
+                            onClick={() => setSelectedPhotoModal({ url: item.fotoUrl!, titulo: item.nomeEntidade || item.titulo })}
+                            className="w-16 h-14 sm:w-20 sm:h-16 object-cover rounded-md border border-slate-300 shadow-2xs cursor-pointer hover:opacity-85 transition-opacity shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Fotografia da Fachada / Estabelecimento</span>
+                            <span className="text-xs font-semibold text-slate-800 truncate block">{item.nomeEntidade || item.titulo}</span>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedPhotoModal({ url: item.fotoUrl!, titulo: item.nomeEntidade || item.titulo })}
+                              className="text-[11px] text-[#1054A3] hover:underline font-semibold mt-0.5 inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Eye className="w-3 h-3" />
+                              <span>Ver Fotografia Ampliada</span>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* DOWNLOADS: FICHA OFICIAL E DOCUMENTO ENVIADO PELO MUNÍCIPE */}
+                    <div className="space-y-2 pt-1 border-t border-slate-200">
+                      {/* 1. Ficha Oficial do Município */}
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white p-2.5 rounded-lg border border-slate-200">
                         <div className="flex items-center gap-2 min-w-0">
-                          <FileText className="w-4 h-4 text-red-600 shrink-0" />
-                          <span className="font-semibold text-slate-800 truncate">{item.documentoPdf.nome}</span>
-                          <span className="text-slate-400 font-mono text-[11px] shrink-0">({item.documentoPdf.tamanho})</span>
+                          <FileText className="w-4 h-4 text-[#1054A3] shrink-0" />
+                          <div className="min-w-0">
+                            <span className="font-semibold text-slate-800 truncate block text-xs">
+                              {item.fichaOficialPdf?.nome || `Ficha_Oficial_${item.protocoloNum}.pdf`}
+                            </span>
+                            <span className="text-slate-400 font-mono text-[10px] block">
+                              Ficha Cadastral Timbrada Oficial da Administração Municipal
+                            </span>
+                          </div>
                         </div>
                         <button
                           type="button"
-                          onClick={() => handleDownloadPdf(item.documentoPdf!, item.rawProtocol, item.rawComunicado)}
-                          className="px-2.5 py-1 bg-white hover:bg-slate-100 text-[#1054A3] text-xs font-semibold rounded-md border border-slate-300 flex items-center gap-1.5 cursor-pointer shadow-2xs self-start sm:self-auto"
+                          onClick={() => handleDownloadFichaOficial(item)}
+                          className="px-3 py-1.5 bg-[#1054A3] hover:bg-[#0D4485] text-white text-xs font-semibold rounded-md flex items-center gap-1.5 cursor-pointer shadow-2xs self-start sm:self-auto shrink-0"
                         >
                           <Download className="w-3.5 h-3.5" />
-                          <span>{isGestorConteudo ? 'Baixar PDF para Publicação' : 'Baixar PDF Oficial'}</span>
+                          <span>Baixar Ficha Oficial</span>
                         </button>
                       </div>
-                    )}
+
+                      {/* 2. Documento Anexado pelo Munícipe (se houver) */}
+                      {item.documentoAnexo && (
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-amber-50/70 p-2.5 rounded-lg border border-amber-200/80">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <FileDown className="w-4 h-4 text-amber-700 shrink-0" />
+                            <div className="min-w-0">
+                              <span className="font-semibold text-slate-800 truncate block text-xs">
+                                {item.documentoAnexo.nome}
+                              </span>
+                              <span className="text-amber-800/80 text-[10px] block font-medium">
+                                Documento Anexado pelo Munícipe / Solicitante ({item.documentoAnexo.tamanho})
+                              </span>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadDocEnviado(item)}
+                            className="px-3 py-1.5 bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-semibold rounded-md border border-amber-300 flex items-center gap-1.5 cursor-pointer shadow-2xs self-start sm:self-auto shrink-0"
+                          >
+                            <Download className="w-3.5 h-3.5 text-amber-800" />
+                            <span>Baixar Doc. Enviado</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
 
                     {item.despachoOficial && (
                       <div className="pt-2 border-t border-slate-200 text-slate-900 text-xs">
@@ -1927,6 +2070,47 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL DE VISUALIZAÇÃO DE FOTOGRAFIA DO ESTABELECIMENTO */}
+      {selectedPhotoModal && (
+        <div className="fixed inset-0 bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 z-50 overflow-y-auto animate-in fade-in duration-150">
+          <div className="bg-white rounded-2xl max-w-2xl w-full p-4 sm:p-5 space-y-4 shadow-2xl border border-slate-200 my-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="min-w-0">
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Fotografia da Fachada / Estabelecimento</span>
+                <h3 className="font-bold text-xs sm:text-sm text-slate-900 truncate">
+                  {selectedPhotoModal.titulo}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedPhotoModal(null)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="rounded-xl overflow-hidden bg-slate-950 flex items-center justify-center max-h-[70vh]">
+              <img
+                src={selectedPhotoModal.url}
+                alt={selectedPhotoModal.titulo}
+                className="max-h-[70vh] w-auto max-w-full object-contain"
+              />
+            </div>
+
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                onClick={() => setSelectedPhotoModal(null)}
+                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg transition-colors cursor-pointer"
+              >
+                Fechar
+              </button>
+            </div>
           </div>
         </div>
       )}

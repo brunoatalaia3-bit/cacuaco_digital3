@@ -105,12 +105,24 @@ export interface MinhaAtividadeItem {
   detalhe?: string;
 }
 
-const getRoleDisplayName = (nivel: NivelAcesso): string => {
-  return getNivelLabel(nivel);
+const getRoleDisplayName = (
+  nivel: NivelAcesso, 
+  direcaoId?: string, 
+  instituicoesIds?: string[], 
+  instituicaoDesignada?: string, 
+  cargo?: string
+): string => {
+  return getNivelLabel(nivel, direcaoId, instituicoesIds, instituicaoDesignada, cargo);
 };
 
-const getRoleBadgeText = (nivel: NivelAcesso): string => {
-  return getNivelBadge(nivel);
+const getRoleBadgeText = (
+  nivel: NivelAcesso, 
+  direcaoId?: string, 
+  instituicoesIds?: string[], 
+  instituicaoDesignada?: string, 
+  cargo?: string
+): string => {
+  return getNivelBadge(nivel, direcaoId, instituicoesIds, instituicaoDesignada, cargo);
 };
 
 /**
@@ -476,7 +488,7 @@ export const AdminPage: React.FC = () => {
           instituicaoDesignada: u.instituicaoDesignada,
           ambito: u.ambito || getAmbitoLabel(userAmbitoTipo, u.direcaoId, u.instituicoesIds),
           permissoes: u.permissoes || (userNivel === 'admin_geral' ? ['visualizar', 'criar', 'editar', 'eliminar', 'aprovar', 'administrar'] : ['visualizar', 'criar', 'editar']),
-          badge: getRoleBadgeText(userNivel)
+          badge: getRoleBadgeText(userNivel, u.direcaoId, u.instituicoesIds, u.instituicaoDesignada, u.cargo)
         };
 
         setLoginError('');
@@ -515,7 +527,7 @@ export const AdminPage: React.FC = () => {
         instituicaoDesignada: user.instituicaoDesignada,
         ambito: user.ambito || getAmbitoLabel(user.ambitoTipo, user.direcaoId, user.instituicoesIds),
         permissoes: user.permissoes || ['visualizar'],
-        badge: getRoleBadgeText(user.nivel)
+        badge: getRoleBadgeText(user.nivel, user.direcaoId, user.instituicoesIds, user.instituicaoDesignada, user.cargo)
       });
       setIsAuthenticated(true);
       setActiveMainTab('dashboard');

@@ -7,6 +7,7 @@ import { AdminUserSession } from '../../pages/admin/AdminPage';
 import { updateStoredUser } from '../../data/municipalStore';
 import { apiData } from '../../services/apiData';
 import { comprimirArquivoParaDataUrl } from '../../utils/imageOptimizer';
+import { getNivelBadge } from '../../utils/rbac';
 
 interface AdminPerfilModalProps {
   isOpen: boolean;
@@ -326,7 +327,9 @@ export const AdminPerfilModal: React.FC<AdminPerfilModalProps> = ({
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 text-[#1054A3] text-xs font-bold border border-blue-200">
                   <ShieldCheck className="w-3.5 h-3.5 text-[#1054A3] shrink-0" />
-                  <span>{userSession.badge || 'Utilizador Municipal'}</span>
+                  <span>
+                    {getNivelBadge(userSession.nivel, userSession.direcaoId, userSession.instituicoesIds, userSession.instituicaoDesignada, userSession.cargo) || userSession.badge || 'Utilizador Municipal'}
+                  </span>
                 </span>
                 {userSession.ambito && userSession.nivel !== 'admin_geral' && (
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-900 text-xs font-semibold border border-amber-200">

@@ -341,6 +341,27 @@ export interface ComunicadoInstitucional {
     dataUpload?: string;
   };
 
+  // Documento específico enviado pelo munícipe
+  documentoAnexo?: {
+    id?: string;
+    nome: string;
+    tamanho: string;
+    dataUrl?: string;
+    dataUpload?: string;
+  };
+
+  // Ficha Oficial em PDF gerada pelo sistema
+  fichaOficialPdf?: {
+    id?: string;
+    nome: string;
+    tamanho: string;
+    dataUrl?: string;
+    dataUpload?: string;
+  };
+
+  // Fotografia da fachada / estabelecimento ou imagem do anexo
+  fotoUrl?: string;
+
   status: 'Recebido' | 'Em Análise' | 'Despachado' | 'Arquivado' | 'Enviado por SMS';
   lido?: boolean;
   despachoOficial?: {

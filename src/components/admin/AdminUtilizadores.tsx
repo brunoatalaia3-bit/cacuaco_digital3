@@ -896,7 +896,7 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
                     <p className="text-[10px] text-slate-500">{pend.email} • {pend.cargo}</p>
                     <div className="flex items-center gap-1.5 mt-1">
                       <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-50 text-[#1054A3] border border-blue-100">
-                        {getNivelLabel(pend.nivel)}
+                        {getNivelLabel(pend.nivel, pend.direcaoId, pend.instituicoesIds, pend.instituicaoDesignada, pend.cargo)}
                       </span>
                       <span className="px-1.5 py-0.5 rounded text-[9px] font-medium bg-slate-100 text-slate-600">
                         {getAmbitoLabel(pend.ambitoTipo, pend.direcaoId, pend.instituicoesIds)}
@@ -1000,14 +1000,14 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
             onChange={(e) => setFiltroNivel(e.target.value)}
             className="w-full text-xs p-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold text-slate-700 focus:outline-none focus:border-blue-600"
           >
-            <option value="todos">Todos os Níveis ({utilizadores.length})</option>
-            <option value="admin_geral">Nível 1 – Admin Geral</option>
-            <option value="admin_auxiliar">Nível 2 – Admin Auxiliar</option>
-            <option value="gestor_institucional">Nível 3 – Gestor de Direção</option>
-            <option value="coordenador_instituicao">Nível 4 – Coordenador de Instituição (Tudo em Um)</option>
-            <option value="atendimento_municipe">Nível 6 – Atendimento ao Munícipe</option>
-            <option value="gestor_conteudo">Nível 7 – Gestor de Conteúdo</option>
-            <option value="visualizador">Nível 8 – Visualizador</option>
+            <option value="todos">Todas as Funções ({utilizadores.length})</option>
+            <option value="admin_geral">Administrador Geral</option>
+            <option value="admin_auxiliar">Administrador-Adjunto</option>
+            <option value="gestor_institucional">Direção Municipal</option>
+            <option value="coordenador_instituicao">Coordenação de Instituição / Escola</option>
+            <option value="atendimento_municipe">Atendente Geral (Balcão Único)</option>
+            <option value="gestor_conteudo">Gestor de Conteúdo</option>
+            <option value="visualizador">Visualizador</option>
           </select>
         </div>
 
@@ -1119,14 +1119,14 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
                 )}
               </div>
 
-              {/* 2. CONCEITO 1: NÍVEL DE ACESSO */}
+              {/* 2. FUNÇÃO INSTITUCIONAL */}
               <div className="bg-slate-50/80 p-3.5 sm:p-4 border border-slate-200/80 rounded-xl space-y-2.5">
                 <div>
                   <label className="block text-[11px] font-bold text-slate-900 uppercase mb-1">
-                    1. Nível de Acesso (Papel Operacional) *
+                    1. Função / Cargo Institucional *
                   </label>
                   <p className="text-[11px] text-slate-500 mb-2">
-                    Define a autoridade e as regras de responsabilidade do utilizador.
+                    Define a autoridade e as regras de responsabilidade institucional do utilizador.
                   </p>
                   <select 
                     value={formData.nivel}
@@ -1134,29 +1134,26 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
                     className="w-full text-xs p-2.5 bg-white border border-slate-300 rounded-xl font-bold text-slate-800 focus:border-blue-600 focus:outline-none cursor-pointer"
                   >
                     {currentUserRole === 'admin_geral' && (
-                      <option value="admin_geral">Nível 1 – Administrador Geral (Supervisor Máximo)</option>
+                      <option value="admin_geral">Administrador Geral</option>
                     )}
                     {currentUserRole === 'admin_geral' && (
-                      <option value="admin_auxiliar">Nível 2 – Administrador Auxiliar (Sub-Chefe)</option>
+                      <option value="admin_auxiliar">Administrador-Adjunto</option>
                     )}
-                    <option value="gestor_institucional">Nível 3 – Gestor de Direção (Diretor Municipal Setorial)</option>
-                    <option value="coordenador_instituicao">Nível 4 – Coordenador de Instituição (Coordenador, Gestor & Operador - Tudo em Um)</option>
-                    <option value="atendimento_municipe">Nível 6 – Atendente (Balcão Único - Atendimento)</option>
-                    <option value="gestor_conteudo">Nível 7 – Gestor de Conteúdo (Jornalista Municipal)</option>
-                    <option value="visualizador">Nível 8 – Visualizador (Auditor / Fiscalizador)</option>
+                    <option value="gestor_institucional">Direção Municipal (Diretor Setorial)</option>
+                    <option value="coordenador_instituicao">Coordenação de Instituição / Escola</option>
+                    <option value="atendimento_municipe">Atendente Geral (Balcão Único)</option>
+                    <option value="gestor_conteudo">Gestor de Conteúdo</option>
+                    <option value="visualizador">Visualizador (Auditor / Consulta)</option>
                   </select>
 
-                  {/* Resumo Sucinto do Nível Selecionado */}
+                  {/* Resumo Sucinto da Atribuição */}
                   {(() => {
                     const info = getNivelInfo(formData.nivel);
                     return (
                       <div className="mt-2 px-3 py-2 rounded-xl bg-blue-50/70 border border-blue-100 flex items-center justify-between text-xs gap-3">
                         <p className="text-slate-700 text-[11px] leading-snug">
-                          <strong className="text-slate-900">Atribuição:</strong> {info.funcao}
+                          <strong className="text-slate-900">Atribuição Institucional:</strong> {info.funcao}
                         </p>
-                        <span className="shrink-0 text-[10px] text-blue-700 font-bold bg-white px-2 py-0.5 rounded-full border border-blue-200">
-                          Nível {info.numero}/8
-                        </span>
                       </div>
                     );
                   })()}
@@ -1532,7 +1529,7 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
           <thead>
             <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
               <th className="p-3.5">Funcionário & Cargo</th>
-              <th className="p-3.5">Nível de Acesso</th>
+              <th className="p-3.5">Função Institucional</th>
               <th className="p-3.5">Âmbito de Jurisdição</th>
               <th className="p-3.5 text-right">Ações</th>
             </tr>
@@ -1578,18 +1575,18 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
                     </div>
                   </td>
 
-                  {/* Nível de Acesso */}
+                  {/* Função Institucional */}
                   <td className="p-3.5">
                     <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold border ${
                       u.nivel === 'admin_geral' ? 'bg-purple-100 text-purple-900 border-purple-300' :
                       u.nivel === 'admin_auxiliar' ? 'bg-indigo-100 text-indigo-900 border-indigo-300' :
                       u.nivel === 'gestor_institucional' || u.nivel === 'gestor_direcao' ? 'bg-blue-100 text-blue-900 border-blue-300' :
-                      (u.nivel as string) === 'ROLE_DIRECTOR' || (u.nivel as string) === 'director' || (u.nivel as string) === 'ponto_focal_instituicao' || (u.nivel as string) === 'ROLE_INSTITUTION_FOCAL_POINT' || (u.nivel as string) === 'gestor_instituicao' || (u.nivel as string) === 'operador_institucional' || (u.nivel as string) === 'operador' ? 'bg-cyan-100 text-cyan-900 border-cyan-300' :
+                      (u.nivel as string) === 'ROLE_DIRECTOR' || (u.nivel as string) === 'director' || (u.nivel as string) === 'ponto_focal_instituicao' || (u.nivel as string) === 'ROLE_INSTITUTION_FOCAL_POINT' || (u.nivel as string) === 'gestor_instituicao' || (u.nivel as string) === 'operador_institucional' || (u.nivel as string) === 'operador' || u.nivel === 'coordenador_instituicao' ? 'bg-cyan-100 text-cyan-900 border-cyan-300' :
                       u.nivel === 'atendimento_municipe' || (u.nivel as string) === 'atendente' ? 'bg-teal-100 text-teal-900 border-teal-300' :
                       u.nivel === 'gestor_conteudo' ? 'bg-rose-100 text-rose-900 border-rose-300' :
                       'bg-slate-100 text-slate-700 border-slate-300'
                     }`}>
-                      {(u.nivel as string) === 'ROLE_DIRECTOR' || (u.nivel as string) === 'director' || (u.nivel as string) === 'ponto_focal_instituicao' || (u.nivel as string) === 'ROLE_INSTITUTION_FOCAL_POINT' || (u.nivel as string) === 'gestor_instituicao' || (u.nivel as string) === 'operador_institucional' || (u.nivel as string) === 'operador' ? 'N4. Director da Instituição' : getNivelBadge(u.nivel)}
+                      {getNivelBadge(u.nivel, u.direcaoId, u.instituicoesIds, u.instituicaoDesignada, u.cargo)}
                     </span>
                   </td>
 
@@ -1785,7 +1782,7 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
             <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3.5">
               <div className="bg-amber-50/70 p-3 rounded-xl border border-amber-200 text-xs text-amber-900 space-y-1">
                 <p className="font-bold flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4 text-amber-700" /> Regra do Nível 8 (Visualizador):
+                  <ShieldCheck className="w-4 h-4 text-amber-700" /> Perfil de Visualizador Institucional:
                 </p>
                 <p className="text-[11px] text-amber-800 leading-relaxed">
                   O Administrador criou a conta e definiu a Direção. Como Gestor de Direção, selecione exatamente quais informações da sua Direção este Visualizador poderá consultar (estritamente em modo leitura).
@@ -1891,7 +1888,7 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs font-bold text-slate-900">{userToDelete.nome}</p>
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-200 text-slate-800">
-                    {getNivelBadge(userToDelete.nivel)}
+                    {getNivelBadge(userToDelete.nivel, userToDelete.direcaoId, userToDelete.instituicoesIds, userToDelete.instituicaoDesignada, userToDelete.cargo)}
                   </span>
                 </div>
                 <p className="text-xs text-blue-700 font-mono">{userToDelete.email}</p>

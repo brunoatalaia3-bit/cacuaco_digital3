@@ -239,12 +239,29 @@ export function gerarPdfOficialProtocolo(dados: PdfDocumentOptions): jsPDF {
     desenharSecaoCabecalho(doc, 'II. CARACTERIZAÇÃO DA ENTIDADE / ESTABELECIMENTO A LICENCIAR', margin, y, contentWidth);
     y += 6.5;
 
+    const fotoData = ent.foto_url || (ent.imagens && ent.imagens.length > 0 ? ent.imagens[0] : null);
+    const temFoto = Boolean(fotoData && typeof fotoData === 'string' && fotoData.startsWith('data:image'));
+    const blocoAltura = temFoto ? 32 : 21;
+
     doc.setFillColor(252, 253, 255);
     doc.setDrawColor(228, 235, 245);
-    doc.roundedRect(margin, y, contentWidth, 21, 1.5, 1.5, 'FD');
+    doc.roundedRect(margin, y, contentWidth, blocoAltura, 1.5, 1.5, 'FD');
+
+    if (temFoto) {
+      try {
+        const fmt = fotoData.includes('png') ? 'PNG' : 'JPEG';
+        doc.addImage(fotoData, fmt, margin + contentWidth - 36, y + 2.5, 33, 22);
+        doc.setFontSize(6);
+        doc.setTextColor(100, 115, 130);
+        doc.text('Fotografia do Estabelecimento', margin + contentWidth - 36, y + 27.5);
+      } catch (err) {
+        console.warn('Não foi possível embutir imagem da entidade no PDF:', err);
+      }
+    }
 
     const tipoGestao = ent.tipoGestao === 'publica' ? 'Pública' : ent.tipoGestao === 'comparticipada' ? 'Comparticipada' : 'Privada';
     const categoria = ent.categoria || ent.nivelEnsinoOuEspecialidade || 'Educação / Ensino Geral';
+    const maxTextWidth = temFoto ? 80 : 120;
 
     doc.setFontSize(8);
     doc.setFont('helvetica', 'normal');
@@ -252,14 +269,16 @@ export function gerarPdfOficialProtocolo(dados: PdfDocumentOptions): jsPDF {
     doc.text('Denominação Oficial:', margin + 3, y + 4.5);
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(25, 35, 50);
-    doc.text(truncateText(doc, ent.nomeEntidade || 'Não informada', 90), margin + 36, y + 4.5);
+    doc.text(truncateText(doc, ent.nomeEntidade || 'Não informada', temFoto ? 65 : 90), margin + 36, y + 4.5);
 
-    doc.setFont('helvetica', 'normal');
-    doc.setTextColor(90, 100, 115);
-    doc.text('NIF / Registo:', margin + 120, y + 4.5);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(25, 35, 50);
-    doc.text(ent.nif || reqBi, margin + 142, y + 4.5);
+    if (!temFoto) {
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(90, 100, 115);
+      doc.text('NIF / Registo:', margin + 120, y + 4.5);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(25, 35, 50);
+      doc.text(ent.nif || reqBi, margin + 142, y + 4.5);
+    }
 
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(90, 100, 115);
@@ -273,7 +292,7 @@ export function gerarPdfOficialProtocolo(dados: PdfDocumentOptions): jsPDF {
     doc.text('Actividade / Categoria:', margin + 75, y + 9.5);
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(25, 35, 50);
-    doc.text(truncateText(doc, categoria, 45), margin + 110, y + 9.5);
+    doc.text(truncateText(doc, categoria, temFoto ? 30 : 45), margin + 110, y + 9.5);
 
     const enderecoEntidade = `${ent.distrito || reqDistrito}, Bairro ${ent.bairro || reqBairro}${ent.rua ? ' - ' + ent.rua : ''}`;
     doc.setFont('helvetica', 'normal');
@@ -281,7 +300,7 @@ export function gerarPdfOficialProtocolo(dados: PdfDocumentOptions): jsPDF {
     doc.text('Endereço da Sede:', margin + 3, y + 14.5);
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(25, 35, 50);
-    doc.text(truncateText(doc, enderecoEntidade, 120), margin + 32, y + 14.5);
+    doc.text(truncateText(doc, enderecoEntidade, maxTextWidth), margin + 32, y + 14.5);
 
     if (ent.capacidadeQtd) {
       doc.setFont('helvetica', 'normal');
@@ -292,7 +311,7 @@ export function gerarPdfOficialProtocolo(dados: PdfDocumentOptions): jsPDF {
       doc.text(`${ent.capacidadeQtd} Utentes / Alunos / Postos`, margin + 35, y + 19);
     }
 
-    y += 26;
+    y += blocoAltura + 5;
   }
 
   // 5. SECÇÃO III: OBJETO DO REQUERIMENTO & CONTEÚDO ENVIADO

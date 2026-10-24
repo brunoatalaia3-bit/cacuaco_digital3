@@ -2429,6 +2429,7 @@ export type TipoEntidadeCriacao =
 export interface ProtocoloCriacaoEntidade {
   tipoEntidade: TipoEntidadeCriacao;
   nomeEntidade: string;
+  nome?: string;
   sigla?: string;
   distrito: string;
   bairro: string;
@@ -2499,6 +2500,21 @@ export interface CitizenProtocol {
     dataUrl?: string;
     dataUpload?: string;
   };
+  documentoAnexo?: {
+    id?: string;
+    nome: string;
+    tamanho: string;
+    dataUrl?: string;
+    dataUpload?: string;
+  };
+  fichaOficialPdf?: {
+    id?: string;
+    nome: string;
+    tamanho: string;
+    dataUrl?: string;
+    dataUpload?: string;
+  };
+  fotoUrl?: string;
   historicoTramitacao: {
     data: string;
     acao: string;
@@ -2512,197 +2528,7 @@ export type ProtocolItem = CitizenProtocol;
 
 const LOCALSTORAGE_KEY_PROTOCOLS = 'cacuaco_protocols_prod_v1';
 
-export const INITIAL_PROTOCOLS: CitizenProtocol[] = [
-  {
-    id: 'prot-2026-101',
-    protocolo: 'PROT-2026-00101',
-    cidadaoNome: 'António Kipungo Manuel',
-    cidadaoEmail: 'antonio.kipungo@email.co.ao',
-    cidadaoTelefone: '+244 923 445 119',
-    bi: '004819234LA088',
-    distrito: 'Kicolo',
-    bairro: 'Paraíso',
-    tipoPedido: 'Denúncia',
-    categoria: 'Ocupação Ilegal & Urbanismo',
-    prioridade: 'Alta',
-    assunto: 'Denúncia de Ocupação Indevida de Linha de Água e Valeta no Kicolo',
-    mensagem: 'Cidadãos estão a erguer construções precárias por cima da linha natural de escoamento pluvial no Bairro Paraíso, bloqueando a passagem das águas e ameaçando inundar várias habitações na próxima chuvada.',
-    dataSubmissao: '2026-03-13 10:15',
-    setorResponsavel: 'Atendimento Geral ao Munícipe',
-    status: 'Recebido',
-    historicoTramitacao: [
-      {
-        data: '2026-03-13 10:15',
-        acao: 'Submetido no Portal do Munícipe',
-        responsavel: 'Portal do Munícipe (Online)',
-        setor: 'Balcão Único Virtual',
-        observacao: 'Requerimento registado via portal com sucesso. Aguarda triagem do Atendente.'
-      }
-    ]
-  },
-  {
-    id: 'prot-2026-102',
-    protocolo: 'PROT-2026-00102',
-    cidadaoNome: 'Teresa Baptista de Sousa',
-    cidadaoEmail: 'teresa.baptista@gmail.com',
-    cidadaoTelefone: '+244 931 778 224',
-    bi: '006734190LA052',
-    distrito: 'Sequele',
-    bairro: 'Bloco 7',
-    tipoPedido: 'Reclamação',
-    categoria: 'Saneamento & Águas',
-    prioridade: 'Urgente',
-    assunto: 'Reclamação sobre Rutura de Tubo de Água Potável e Inundações no Bloco 7',
-    mensagem: 'Verifica-se um vazamento massivo de água potável há 3 dias consecutivos em frente ao Bloco 7 da Centralidade do Sequele. A via pedonal está intransitável e os edifícios circundantes estão sem pressão na rede.',
-    dataSubmissao: '2026-03-13 09:40',
-    setorResponsavel: 'Atendimento Geral ao Munícipe',
-    status: 'Recebido',
-    historicoTramitacao: [
-      {
-        data: '2026-03-13 09:40',
-        acao: 'Submetido no Portal do Munícipe',
-        responsavel: 'Portal do Munícipe (Online)',
-        setor: 'Balcão Único Virtual',
-        observacao: 'Registo de reclamação urgente do munícipe.'
-      }
-    ]
-  },
-  {
-    id: 'prot-2026-103',
-    protocolo: 'PROT-2026-00103',
-    cidadaoNome: 'Mateus Gaspar Bento',
-    cidadaoEmail: 'mateus.bento@cooperativa.ao',
-    cidadaoTelefone: '+244 944 652 110',
-    bi: '002983412LA019',
-    distrito: 'Sede de Cacuaco',
-    bairro: 'Vila Sede',
-    tipoPedido: 'Sugestão',
-    categoria: 'Conselho Consultivo Comunitário',
-    prioridade: 'Média',
-    assunto: 'Conselho / Proposta de Reorganização dos Circuitos de Recolha de Resíduos na Vila',
-    mensagem: 'Apresentamos uma proposta comunitária de melhoria dos horários de recolha de contentores de lixo junto ao mercado municipal para o período noturno (21h-05h), reduzindo os engarrafamentos diurnos e melhorando a salubridade.',
-    dataSubmissao: '2026-03-13 08:30',
-    setorResponsavel: 'Atendimento Geral ao Munícipe',
-    status: 'Recebido',
-    historicoTramitacao: [
-      {
-        data: '2026-03-13 08:30',
-        acao: 'Submetido no Portal do Munícipe',
-        responsavel: 'Portal do Munícipe (Canal Conselhos & Sugestões)',
-        setor: 'Balcão Único Virtual',
-        observacao: 'Sugestão cidadã submetida com anexos informativos.'
-      }
-    ]
-  },
-  {
-    id: 'prot-2026-104',
-    protocolo: 'PROT-2026-00104',
-    cidadaoNome: 'Esperança Lourenço Damião',
-    cidadaoEmail: 'esperanca.damiao@email.co.ao',
-    cidadaoTelefone: '+244 912 889 003',
-    bi: '005512398LA064',
-    distrito: 'Cacuaco Sede',
-    bairro: 'Vila Flor',
-    tipoPedido: 'Pedido de Serviço',
-    categoria: 'Licenciamento Sanitário & Comércio',
-    prioridade: 'Média',
-    assunto: 'Pedido de Vistoria Sanitária para Abertura de Cantina Alimentar',
-    mensagem: 'Solicitação de agendamento de vistoria técnica sanitária para emissão do alvará de abertura de mini-mercado com venda de produtos frescos no Bairro Vila Flor.',
-    dataSubmissao: '2026-03-12 16:20',
-    setorResponsavel: 'Atendimento Geral ao Munícipe',
-    status: 'Recebido',
-    historicoTramitacao: [
-      {
-        data: '2026-03-12 16:20',
-        acao: 'Submetido no Portal do Munícipe',
-        responsavel: 'Portal do Munícipe (Online)',
-        setor: 'Balcão Único Virtual',
-        observacao: 'Taxa de pedido liquidada e formulário comprovativo anexo.'
-      }
-    ]
-  },
-  {
-    id: 'prot-2026-089',
-    protocolo: '2026/089',
-    cidadaoNome: 'João Domingos',
-    cidadaoEmail: 'joao.domingos@email.co.ao',
-    cidadaoTelefone: '+244 923 881 992',
-    bi: '005489123LA042',
-    distrito: 'Sede de Cacuaco',
-    bairro: 'Mayé Mayé',
-    tipoPedido: 'Pedido de Serviço',
-    categoria: 'Licenciamento de Obras',
-    prioridade: 'Média',
-    assunto: 'Requerimento de Licença de Obra',
-    mensagem: 'Solicitação de licença para vedação de lote no Bairro Mayé Mayé. Documentação conferida.',
-    dataSubmissao: '2026-03-12 09:30',
-    setorResponsavel: 'Direção Municipal de Obras e Urbanismo',
-    status: 'Encaminhado',
-    encaminhadoPorAtendente: true,
-    anexos: [
-      {
-        id: 'anx-089',
-        nomeOriginal: 'Requerimento_Vedacao_Lote_MayeMaye.pdf',
-        tamanhoFormatado: '1.45 MB',
-        urlPreview: '',
-        tipoMime: 'application/pdf'
-      }
-    ],
-    historicoTramitacao: [
-      {
-        data: '2026-03-12 09:30',
-        acao: 'Triagem & Validação Presencial',
-        responsavel: 'Maria João (Atendente Balcão Único)',
-        setor: 'Balcão Único do Cidadão',
-        observacao: 'Documentação de titularidade e croqui de localização verificados com sucesso.'
-      },
-      {
-        data: '2026-03-12 09:32',
-        acao: 'Encaminhamento Setorial',
-        responsavel: 'Maria João (Atendente Balcão Único)',
-        setor: 'Direção Municipal de Obras e Urbanismo',
-        observacao: 'Encaminhado para vistoria técnica da Direção de Obras.'
-      }
-    ]
-  },
-  {
-    id: 'prot-2026-041',
-    protocolo: '2026/041',
-    cidadaoNome: 'Domingos Kiala',
-    cidadaoEmail: 'domingos.kiala@email.co.ao',
-    cidadaoTelefone: '+244 924 112 334',
-    bi: '003412984LA031',
-    distrito: 'Sede de Cacuaco',
-    bairro: 'Mayé Mayé',
-    tipoPedido: 'Ocorrência de Emergência',
-    categoria: 'Saneamento e Águas',
-    prioridade: 'Urgente',
-    assunto: 'Reparação Urgente de Conduta de Água',
-    mensagem: 'Rutura de conduta principal de água junto à Escola nº 4022 causando inundação de residências.',
-    dataSubmissao: '2026-03-12 08:15',
-    setorResponsavel: 'Direção Municipal de Energia e Águas',
-    status: 'Encaminhado',
-    encaminhadoPorAtendente: true,
-    anexos: [
-      {
-        id: 'anx-041',
-        nomeOriginal: 'Auto_Ocorrencia_Conduta_Agua_4022.pdf',
-        tamanhoFormatado: '920 KB',
-        urlPreview: '',
-        tipoMime: 'application/pdf'
-      }
-    ],
-    historicoTramitacao: [
-      {
-        data: '2026-03-12 08:15',
-        acao: 'Triagem Telefónica e Validação',
-        responsavel: 'Carlos Bernardo (Atendente Balcão Sequele)',
-        setor: 'Balcão de Atendimento',
-        observacao: 'Confirmada veracidade no terreno por piquete local.'
-      }
-    ]
-  }
-];
+export const INITIAL_PROTOCOLS: CitizenProtocol[] = [];
 
 export const sincronizarProtocolosComFirestore = async (): Promise<CitizenProtocol[]> => {
   try {
@@ -2761,22 +2587,7 @@ export const sincronizarProtocolosComFirestore = async (): Promise<CitizenProtoc
       window.dispatchEvent(new Event('municipal_protocols_changed'));
       return novosFormatados;
     } else {
-      // Se Firestore estiver vazio, semeia os protocolos iniciais
-      for (const p of INITIAL_PROTOCOLS) {
-        apiCriarProtocolo({
-          cidadao_nome: p.cidadaoNome,
-          cidadao_email: p.cidadaoEmail,
-          cidadao_telefone: p.cidadaoTelefone,
-          bi: p.bi,
-          distrito: p.distrito,
-          bairro: p.bairro,
-          tipo_pedido: p.tipoPedido,
-          categoria: p.categoria,
-          prioridade: p.prioridade,
-          assunto: p.assunto,
-          descricao: p.mensagem
-        }).catch(() => {});
-      }
+      // Firestore vazio - sem semeadura de protocolos falsos
     }
   } catch (err) {
     console.warn('Incapaz de sincronizar protocolos com Firestore diretamente:', err);
@@ -2790,24 +2601,12 @@ export const getStoredProtocols = (): CitizenProtocol[] => {
   try {
     const stored = localStorage.getItem(LOCALSTORAGE_KEY_PROTOCOLS);
     if (stored) {
-      const parsed: CitizenProtocol[] = JSON.parse(stored);
-      const existingIds = new Set(parsed.map(p => p.id));
-      let updated = false;
-      for (const item of INITIAL_PROTOCOLS) {
-        if (!existingIds.has(item.id)) {
-          parsed.push(item);
-          updated = true;
-        }
-      }
-      if (updated) {
-        localStorage.setItem(LOCALSTORAGE_KEY_PROTOCOLS, JSON.stringify(parsed));
-      }
-      return parsed;
+      return JSON.parse(stored);
     }
   } catch (err) {
     console.error('Erro ao ler protocolos de munícipes:', err);
   }
-  return INITIAL_PROTOCOLS;
+  return [];
 };
 
 export function mapearDestinoInstitucional(input?: string): { id: string; nome: string; tipo: 'admin_geral' | 'direcao' | 'escola' } {
@@ -3088,44 +2887,48 @@ export const createNewProtocol = (data: {
     setorResponsavel: destInfo.nome
   });
 
-  // Gera automaticamente PDF oficial timbrado caso não venha anexo externo
-  let attachedPdf = data.dadosCriacaoEntidade?.documentoPdf || (data.anexos && data.anexos.length > 0 ? {
+  // 1. Identifica documento ou PDF anexado pelo munícipe
+  const docAnexo = data.dadosCriacaoEntidade?.documentoPdf || (data.anexos && data.anexos.length > 0 ? {
     nome: data.anexos[0].nomeOriginal,
     tamanho: data.anexos[0].tamanhoFormatado,
     dataUrl: data.anexos[0].urlPreview,
     dataUpload: nowStr
   } : undefined);
 
-  if (!attachedPdf || !attachedPdf.dataUrl) {
-    try {
-      const pdfDataUrl = gerarPdfDataUrl({
-        numeroProtocolo: numProtocolo,
-        cidadaoNome: data.cidadaoNome.trim(),
-        cidadaoBi: data.bi?.trim(),
-        cidadaoTelefone: data.cidadaoTelefone.trim(),
-        cidadaoEmail: data.cidadaoEmail?.trim(),
-        distrito: data.distrito,
-        bairro: data.bairro,
-        assunto: data.assunto.trim(),
-        mensagem: mensagemCompleta,
-        dataSubmissao: nowStr,
-        setorResponsavel: destInfo.nome,
-        status: 'Recebido',
-        dadosCriacaoEntidade: data.dadosCriacaoEntidade
-      });
+  // 2. Ficha Oficial: SEMPRE gerada com todos os dados da ficha de requerimento e carimbo municipal
+  let fichaOficialPdf: { nome: string; tamanho: string; dataUrl?: string; dataUpload?: string } | undefined;
+  try {
+    const pdfDataUrl = gerarPdfDataUrl({
+      numeroProtocolo: numProtocolo,
+      cidadaoNome: data.cidadaoNome.trim(),
+      cidadaoBi: data.bi?.trim(),
+      cidadaoTelefone: data.cidadaoTelefone.trim(),
+      cidadaoEmail: data.cidadaoEmail?.trim(),
+      distrito: data.distrito,
+      bairro: data.bairro,
+      assunto: data.assunto.trim(),
+      mensagem: mensagemCompleta,
+      dataSubmissao: nowStr,
+      setorResponsavel: destInfo.nome,
+      status: 'Recebido',
+      dadosCriacaoEntidade: data.dadosCriacaoEntidade
+    });
 
-      if (pdfDataUrl) {
-        attachedPdf = {
-          nome: `Ficha_Oficial_${numProtocolo}.pdf`,
-          tamanho: '1.24 MB',
-          dataUrl: pdfDataUrl,
-          dataUpload: nowStr
-        };
-      }
-    } catch (e) {
-      console.warn('Aviso ao gerar PDF no createNewProtocol:', e);
+    if (pdfDataUrl) {
+      fichaOficialPdf = {
+        nome: `Ficha_Oficial_${numProtocolo}.pdf`,
+        tamanho: '1.24 MB',
+        dataUrl: pdfDataUrl,
+        dataUpload: nowStr
+      };
     }
+  } catch (e) {
+    console.warn('Aviso ao gerar Ficha Oficial no submeterNovoProtocolo:', e);
   }
+
+  // 3. Fotografia / Imagem do Estabelecimento enviada no cadastramento
+  const fotoEstabelecimento = data.dadosCriacaoEntidade?.foto_url || 
+    (data.dadosCriacaoEntidade?.imagens && data.dadosCriacaoEntidade.imagens.length > 0 ? data.dadosCriacaoEntidade.imagens[0] : undefined);
 
   const newProtocol: CitizenProtocol = {
     id: numProtocolo,
@@ -3142,14 +2945,19 @@ export const createNewProtocol = (data: {
     assunto: data.assunto.trim(),
     mensagem: mensagemCompleta,
     anexos: data.anexos || [],
-    documentoPdf: attachedPdf,
+    documentoPdf: fichaOficialPdf || docAnexo,
+    documentoAnexo: docAnexo,
+    fichaOficialPdf: fichaOficialPdf,
+    fotoUrl: fotoEstabelecimento,
     consentimentoDados: data.consentimentoDados !== undefined ? data.consentimentoDados : true,
     dataSubmissao: nowStr,
     setorResponsavel: destInfo.nome,
     status: 'Recebido',
     dadosCriacaoEntidade: data.dadosCriacaoEntidade ? {
       ...data.dadosCriacaoEntidade,
-      documentoPdf: attachedPdf
+      foto_url: fotoEstabelecimento || data.dadosCriacaoEntidade.foto_url,
+      imagens: fotoEstabelecimento ? [fotoEstabelecimento, ...(data.dadosCriacaoEntidade.imagens || [])] : data.dadosCriacaoEntidade.imagens,
+      documentoPdf: docAnexo || fichaOficialPdf
     } : undefined,
     historicoTramitacao: [
       {
@@ -3205,9 +3013,10 @@ export const createNewProtocol = (data: {
       direcaoDestinoNome: 'Balcão de Atendimento',
       tipoComunicado: 'SMS de Notificação de Protocolo',
       assunto: `REQUERIMENTO: ${numProtocolo} - ${data.assunto}`,
-      mensagem: mensagemCompleta,
-      documentoPdf: attachedPdf,
-      cidadaoNome: data.cidadaoNome.trim(),
+      documentoPdf: fichaOficialPdf || docAnexo,
+      documentoAnexo: docAnexo,
+      fichaOficialPdf: fichaOficialPdf,
+      fotoUrl: fotoEstabelecimento,
       cidadaoTelefone: data.cidadaoTelefone.trim(),
       cidadaoBairro: data.bairro || 'Cacuaco',
       protocoloOriginal: numProtocolo,
@@ -3285,44 +3094,48 @@ export const addProtocolo = (params: AddProtocoloParams): CitizenProtocol => {
     setorResponsavel: destInfo.nome
   });
 
-  // Anexo ou Geração Automática de PDF Oficial Timbrado
-  let attachedPdf = params.dadosCriacaoEntidade?.documentoPdf || (params.anexos && params.anexos.length > 0 ? {
+  // 1. Identifica documento ou PDF anexado pelo munícipe
+  const docAnexo = params.dadosCriacaoEntidade?.documentoPdf || (params.anexos && params.anexos.length > 0 ? {
     nome: params.anexos[0].nomeOriginal,
     tamanho: params.anexos[0].tamanhoFormatado,
     dataUrl: params.anexos[0].urlPreview,
     dataUpload: nowStr
   } : undefined);
 
-  if (!attachedPdf || !attachedPdf.dataUrl) {
-    try {
-      const pdfDataUrl = gerarPdfDataUrl({
-        numeroProtocolo: numProtocolo,
-        cidadaoNome: params.cidadaoNome.trim(),
-        cidadaoBi: params.bi?.trim(),
-        cidadaoTelefone: params.cidadaoTelefone.trim(),
-        cidadaoEmail: params.cidadaoEmail?.trim(),
-        distrito: params.distrito,
-        bairro: params.bairro,
-        assunto: assuntoFinal,
-        mensagem: mensagemFinal,
-        dataSubmissao: nowStr,
-        setorResponsavel: params.direcaoDestino || 'Atendimento Geral ao Munícipe',
-        status: 'Recebido',
-        dadosCriacaoEntidade: params.dadosCriacaoEntidade
-      });
+  // 2. Ficha Oficial: SEMPRE gerada com todos os dados da ficha de requerimento e carimbo municipal
+  let fichaOficialPdf: { nome: string; tamanho: string; dataUrl?: string; dataUpload?: string } | undefined;
+  try {
+    const pdfDataUrl = gerarPdfDataUrl({
+      numeroProtocolo: numProtocolo,
+      cidadaoNome: params.cidadaoNome.trim(),
+      cidadaoBi: params.bi?.trim(),
+      cidadaoTelefone: params.cidadaoTelefone.trim(),
+      cidadaoEmail: params.cidadaoEmail?.trim(),
+      distrito: params.distrito,
+      bairro: params.bairro,
+      assunto: assuntoFinal,
+      mensagem: mensagemFinal,
+      dataSubmissao: nowStr,
+      setorResponsavel: params.direcaoDestino || 'Atendimento Geral ao Munícipe',
+      status: 'Recebido',
+      dadosCriacaoEntidade: params.dadosCriacaoEntidade
+    });
 
-      if (pdfDataUrl) {
-        attachedPdf = {
-          nome: `Ficha_Oficial_${numProtocolo}.pdf`,
-          tamanho: '1.24 MB',
-          dataUrl: pdfDataUrl,
-          dataUpload: nowStr
-        };
-      }
-    } catch (e) {
-      console.warn('Aviso ao gerar PDF no addProtocolo:', e);
+    if (pdfDataUrl) {
+      fichaOficialPdf = {
+        nome: `Ficha_Oficial_${numProtocolo}.pdf`,
+        tamanho: '1.24 MB',
+        dataUrl: pdfDataUrl,
+        dataUpload: nowStr
+      };
     }
+  } catch (e) {
+    console.warn('Aviso ao gerar Ficha Oficial no addProtocolo:', e);
   }
+
+  // 3. Fotografia / Imagem do Estabelecimento enviada no cadastramento
+  const fotoEstabelecimento = params.dadosCriacaoEntidade?.foto_url || 
+    (params.dadosCriacaoEntidade?.imagens && params.dadosCriacaoEntidade.imagens.length > 0 ? params.dadosCriacaoEntidade.imagens[0] : undefined);
 
   const newProtocol: CitizenProtocol = {
     id: numProtocolo,
@@ -3339,7 +3152,10 @@ export const addProtocolo = (params: AddProtocoloParams): CitizenProtocol => {
     assunto: assuntoFinal,
     mensagem: mensagemFinal,
     anexos: params.anexos || [],
-    documentoPdf: attachedPdf,
+    documentoPdf: fichaOficialPdf || docAnexo,
+    documentoAnexo: docAnexo,
+    fichaOficialPdf: fichaOficialPdf,
+    fotoUrl: fotoEstabelecimento,
     consentimentoDados: true,
     dataSubmissao: nowStr,
     setorResponsavel: destInfo.nome,
@@ -3364,7 +3180,7 @@ export const addProtocolo = (params: AddProtocoloParams): CitizenProtocol => {
       foto_url: params.dadosCriacaoEntidade.foto_url,
       imagens: params.dadosCriacaoEntidade.foto_url ? [params.dadosCriacaoEntidade.foto_url, ...(params.dadosCriacaoEntidade.imagens || [])] : params.dadosCriacaoEntidade.imagens,
       observacoesTecnicas: params.dadosCriacaoEntidade.observacoes || params.dadosCriacaoEntidade.observacoesTecnicas || '',
-      documentoPdf: attachedPdf
+      documentoPdf: fichaOficialPdf || docAnexo
     } : undefined,
     historicoTramitacao: [
       {
@@ -3420,7 +3236,10 @@ export const addProtocolo = (params: AddProtocoloParams): CitizenProtocol => {
       tipoComunicado: 'SMS de Notificação de Protocolo',
       assunto: `REQUERIMENTO: ${numProtocolo} - ${assuntoFinal}`,
       mensagem: mensagemFinal,
-      documentoPdf: attachedPdf,
+      documentoPdf: fichaOficialPdf || docAnexo,
+      documentoAnexo: docAnexo,
+      fichaOficialPdf: fichaOficialPdf,
+      fotoUrl: fotoEstabelecimento,
       cidadaoNome: params.cidadaoNome.trim(),
       cidadaoTelefone: params.cidadaoTelefone.trim(),
       cidadaoBairro: params.bairro || 'Cacuaco',
@@ -5223,7 +5042,7 @@ export const INITIAL_EDITORIAL_SETTINGS: EditorialSettings = {
   telefoneSmsGestor: '+244 923 884 102',
   emailRedacao: 'imprensa@cacuaco.gov.ao',
   nomeMandanteConteudo: 'Diretor de Comunicação Social & Imprensa',
-  cargoMandante: 'Gestor Geral de Conteúdo (Nível 7)',
+  cargoMandante: 'Gestor de Conteúdo',
   categoriasAtivas: [
     'Educação',
     'Saúde',
@@ -5309,195 +5128,7 @@ export const LOCALSTORAGE_KEY_COMUNICADOS = 'cacuaco_comunicados_instituicao_dir
 // PDF simulado básico em Base64 para download funcional imediato de relatórios iniciais
 const SAMPLE_PDF_DATA_URL = 'data:application/pdf;base64,JVBERi0xLjQKJcTl8uXrp/Og0MTGCjQgMCBvYmoKPDwKL0NyZWF0b3IgKFBvcnRhbCBNdW5pY2lwYWwgZGUgQ2FjdWFjbyAtIEFkbWluaXN0cmHDp8OjbyBNdW5pY2lwYWwpCi9Qcm9kdWNlciAoR292ZXJubyBkZSBBbmdvbGEpCi9UaXRsZSAoUmVsYXTDs3JpbyBPZmljaWFsIEluc3RpdHVjaW9uYWwpCj4+CmVuZG9iagoxIDAgb2JqCjw8Ci9UeXBlIC9DYXRhbG9nCi9QYWdlcyAyIDAgUgo+PgplbmRvYmoKMiAwIG9iago8PAovVHlwZSAvUGFnZXMKL0tpZHMgWzMgMCBSXQovQ291bnQgMQo+PgplbmRvYmoKMyAwIG9iago8PAovVHlwZSAvUGFnZQovUGFyZW50IDIgMCBSCi9NZWRpYUJveCBbMCAwIDU5NSA4NDJdCi9Db250ZW50cyA1IDAgUgovUmVzb3VyY2VzIDw8Ci9Gb250IDw8Ci9GMSA2IDAgUgo+Pgo+Pgo+PgplbmRvYmoKNiAwIG9iago8PAovVHlwZSAvRm9udAovU3VidHlwZSAvVHlwZTEKL0Jhc2VGb250IC9IZWx2ZXRpY2EKL0VuY29kaW5nIC9XaW5BbnNpRW5jb2RpbmcKPj4KZW5kb2JqCjUgMCBvYmoKPDwKL0xlbmd0aCAxNzUKPj4Kc3RyZWFtCkJUCi9GMSAxNCBUZgoxIDAgMCAxIDUwIDc3MCBUbQooUkVQw5pCTElDQSBERSBBTkdPTEEgLSBHT1ZFUk5PIExPQ0FMKSBUagowIC0yNSBUZAovRjEgMTIgVGYKKEFETUlOSVNUSkHDh8ODTyBNVU5JQ0lQQUwgREUgQ0FDVUFDTykgVGoKMCAtMzAgVGMKKFJlbGF0w7NyaW8gT2ZpY2lhbCBJbnN0aXR1Y2lvbmFsIGRlIEV4cGVkaWVudGUpIFRqCkVUCmVuZHN0cmVhbQplbmRvYmoKeHJlZgowIDcKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMTM1IDAwMDAwIG4gCjAwMDAwMDAxODQgMDAwMDAgbiAKMDAwMDAwMDIzNSAwMDAwMCBuIAowMDAwMDAwMDE1IDAwMDAwIG4gCjAwMDAwMDA0MjkgMDAwMDAgbiAKMDAwMDAwMDMzNiAwMDAwMCBuIAp0cmFpbGVyCjw8Ci9TaXplIDcKL1Jvb3QgMSAwIFIKPj4Kc3RhcnR4cmVmCjY1NAolJUVPRg==';
 
-export const getInitialComunicadosList = (): ComunicadoInstitucional[] => {
-  return [
-    {
-      id: 'com-dir-adm-002',
-      numeroOficio: 'OF-EDU-ADM-2026/019',
-      protocolo: 'OF-EDU-ADM-2026/019',
-      dataEnvio: '2026-03-10',
-      horaEnvio: '11:20',
-      fluxo: 'direcao_para_admin',
-      canal: 'oficio_pdf',
-      urgencia: 'Prioritária',
-      remetenteNome: 'Dr. Pedro Panzo',
-      remetenteCargo: 'Director Municipal da Educação',
-      remetenteEmail: 'pedro.panzo@educacao.cacuaco.gov.ao',
-      remetenteTelefone: '+244 923 001 122',
-      direcaoOrigemId: 'educacao',
-      direcaoOrigemNome: 'Direção Municipal da Educação',
-      destinatarioTipo: 'admin_geral',
-      destinatarioNome: 'Gabinete do Administrador Geral',
-      destinatarioTelefone: '+244 923 112 233',
-      direcaoDestinoId: 'admin_geral',
-      direcaoDestinoNome: 'Administração Municipal (Gabinete do Administrador Geral)',
-      tipoComunicado: 'Relatório Periódico',
-      assunto: 'Relatório Diagnóstico das Necessidades de Manutenção Hidráulica e Elétrica nas Escolas do Sequele e Kicolo',
-      mensagem: 'Remetemos à superior consideração do Senhor Administrador Municipal Geral o relatório circunstanciado sobre 8 estabelecimentos de ensino com necessidades urgentes de reparação de sanitários e cobertura de salas antes das chuvas intensas.',
-      smsEntregue: true,
-      smsOperadora: 'Unitel',
-      smsNumeroDestino: '+244 923 112 233',
-      smsDataEntrega: '2026-03-10 11:21',
-      documentoPdf: {
-        nome: 'Relatorio_Tecnico_Manutencao_Escolas_Cacuaco.pdf',
-        tamanho: '2.40 MB',
-        dataUrl: SAMPLE_PDF_DATA_URL
-      },
-      status: 'Em Análise',
-      despachoOficial: {
-        dataDespacho: '2026-03-11 14:00',
-        despachadoPor: 'João Manuel (Administrador Geral)',
-        cargoDespachante: 'Administrador Municipal',
-        despachoTexto: 'Remeta-se com urgência à Direção Municipal de Obras e Serviços Técnicos para orçamentação e enquadramento no plano de intervenção prioritária.'
-      }
-    },
-    {
-      id: 'com-adm-dir-003',
-      numeroOficio: 'DESP-ADM-2026/005',
-      protocolo: 'DESP-ADM-2026/005',
-      dataEnvio: '2026-03-09',
-      horaEnvio: '15:45',
-      fluxo: 'admin_para_direcao',
-      canal: 'circular_geral',
-      urgencia: 'Prioritária',
-      remetenteNome: 'Dr. João Manuel',
-      remetenteCargo: 'Administrador Geral',
-      remetenteEmail: 'admin.geral@cacuaco.gov.ao',
-      remetenteTelefone: '+244 923 112 233',
-      destinatarioTipo: 'todas_direcoes',
-      destinatarioNome: 'Todas as Direções Municipais de Cacuaco',
-      destinatarioTelefone: '+244 924 000 111',
-      direcaoDestinoId: 'todas',
-      direcaoDestinoNome: 'Todas as Direções Municipais',
-      tipoComunicado: 'Ordem de Serviço',
-      assunto: 'Ordem de Serviço nº 03/2026: Implementação do Protocolo Digital Integrado e Gestão Eletrónica de Expedientes',
-      mensagem: 'Determina-se a todos os Diretores Municipais que os comunicados, ofícios de resposta e requerimentos tramitados pelo Balcão Único e pelas instituições escolares/hospitalares sejam geridos exclusivamente pela plataforma administrativa municipal.',
-      smsEntregue: true,
-      smsOperadora: 'Africell',
-      smsNumeroDestino: '+244 924 000 111',
-      smsDataEntrega: '2026-03-09 15:46',
-      documentoPdf: {
-        nome: 'Ordem_Servico_03_2026_Protocolo_Digital.pdf',
-        tamanho: '950 KB',
-        dataUrl: SAMPLE_PDF_DATA_URL
-      },
-      status: 'Despachado'
-    },
-    {
-      id: 'com-esc-dir-004',
-      numeroOficio: 'OF-ESC-4022-2026/014',
-      protocolo: 'OF-ESC-4022-2026/014',
-      dataEnvio: '2026-03-08',
-      horaEnvio: '10:15',
-      fluxo: 'escola_para_direcao',
-      canal: 'oficio_pdf',
-      urgencia: 'Normal',
-      instituicaoOrigemId: 'inst-escola-1',
-      instituicaoOrigemNome: 'Complexo Escolar nº 4022 - Vila Flor',
-      direcaoDestinoId: 'educacao',
-      direcaoDestinoNome: 'Direção Municipal da Educação',
-      destinatarioTipo: 'direcao',
-      destinatarioNome: 'Direção Municipal da Educação',
-      remetenteNome: 'Prof. Garcia Manuel',
-      remetenteCargo: 'Diretor Geral',
-      remetenteEmail: 'direcao@escola4022.edu.cacuaco.gov.ao',
-      remetenteTelefone: '+244 923 881 200',
-      tipoComunicado: 'Relatório Periódico',
-      assunto: 'Relatório de Efetividade e Frequência Docente - 1º Trimestre 2026',
-      mensagem: 'Cumprimentando cordialmente a Direção Municipal da Educação, remetemos em anexo o mapa consolidado da assiduidade docente, necessidades de manuais didáticos para o 2º ciclo e listagem das turmas matinais.',
-      documentoPdf: {
-        nome: 'Relatorio_Efetividade_Docente_1Trimestre_2026.pdf',
-        tamanho: '1.45 MB',
-        dataUrl: SAMPLE_PDF_DATA_URL
-      },
-      status: 'Recebido'
-    },
-    {
-      id: 'com-adm-atend-005',
-      numeroOficio: 'CIRC-ADM-2026/007',
-      protocolo: 'CIRC-ADM-2026/007',
-      dataEnvio: '2026-03-12',
-      horaEnvio: '09:00',
-      fluxo: 'admin_para_direcao',
-      canal: 'circular_geral',
-      urgencia: 'Prioritária',
-      remetenteNome: 'Dr. João Manuel',
-      remetenteCargo: 'Administrador Geral',
-      remetenteEmail: 'admin.geral@cacuaco.gov.ao',
-      remetenteTelefone: '+244 923 112 233',
-      destinatarioTipo: 'atendente',
-      destinatarioNome: 'Equipa de Atendimento (Balcão Único do Cidadão)',
-      direcaoDestinoId: 'atendimento',
-      direcaoDestinoNome: 'Balcão Único de Atendimento ao Munícipe',
-      tipoComunicado: 'Circular Convocatória',
-      assunto: 'Circular Normativa nº 07/2026: Prioridade Absoluta a Idosos, Gestantes e Munícipes Vulneráveis',
-      mensagem: 'Determina-se a toda a equipa do Balcão Único Central e postos móveis que os munícipes idosos, gestantes e pessoas com necessidades especiais tenham atendimento preferencial imediato, com encaminhamento assistido de protocolos para as respetivas Direções Municipais.',
-      smsEntregue: true,
-      smsOperadora: 'Unitel',
-      smsNumeroDestino: '+244 923 000 771',
-      smsDataEntrega: '2026-03-12 09:01',
-      documentoPdf: {
-        nome: 'Circular_Normativa_07_2026_Atendimento_Preferencial.pdf',
-        tamanho: '780 KB',
-        dataUrl: SAMPLE_PDF_DATA_URL
-      },
-      status: 'Recebido'
-    },
-    {
-      id: 'com-dir-atend-007',
-      numeroOficio: 'OF-EDU-ATEND-2026/012',
-      protocolo: 'OF-EDU-ATEND-2026/012',
-      dataEnvio: '2026-03-11',
-      horaEnvio: '15:10',
-      fluxo: 'direcao_para_admin',
-      canal: 'oficio_pdf',
-      urgencia: 'Normal',
-      remetenteNome: 'Dr. Pedro Panzo',
-      remetenteCargo: 'Director Municipal da Educação',
-      direcaoOrigemId: 'educacao',
-      direcaoOrigemNome: 'Direção Municipal da Educação',
-      destinatarioTipo: 'atendente',
-      destinatarioNome: 'Equipa de Atendimento (Balcão Único)',
-      direcaoDestinoId: 'atendimento',
-      direcaoDestinoNome: 'Balcão Único de Atendimento',
-      tipoComunicado: 'Ofício de Solicitação',
-      assunto: 'Orientações para Validação de Declarações e Pedidos de Transferência Escolar',
-      mensagem: 'Remetemos à equipa do Balcão Único as orientações normalizadas para a receção e encaminhamento direto de requerimentos de transferência e equivalência de estudos para as escolas do I e II ciclos.',
-      documentoPdf: {
-        nome: 'Orientacoes_Transferencias_Escolares_2026.pdf',
-        tamanho: '1.05 MB',
-        dataUrl: SAMPLE_PDF_DATA_URL
-      },
-      status: 'Recebido'
-    },
-    {
-      id: 'com-admin-atend-009',
-      numeroOficio: 'OF-ADM-GERAL-2026/108',
-      protocolo: 'OF-ADM-GERAL-2026/108',
-      dataEnvio: '2026-03-12',
-      horaEnvio: '16:00',
-      fluxo: 'admin_para_direcao',
-      canal: 'circular_geral',
-      urgencia: 'Normal',
-      remetenteNome: 'Dr. João Manuel',
-      remetenteCargo: 'Administrador Geral',
-      remetenteEmail: 'admin.geral@cacuaco.gov.ao',
-      destinatarioTipo: 'atendente',
-      destinatarioNome: 'Equipa do Balcão Único de Atendimento',
-      direcaoDestinoId: 'atendimento',
-      direcaoDestinoNome: 'Balcão Único Central',
-      tipoComunicado: 'Circular Convocatória',
-      assunto: 'Despacho de Reforço Operacional e Procedimentos de Recepção de Denúncias no Balcão',
-      mensagem: 'Louvo a celeridade da equipa de atendimento no tratamento dos protocolos comunitários. Reitero a directiva: todas as denúncias e conselhos de âmbito geral devem ser encaminhados ao Gabinete do Administrador Geral com o devido registo de contacto.',
-      documentoPdf: {
-        nome: 'Despacho_Operacional_Balcao_Unico_2026.pdf',
-        tamanho: '840 KB',
-        dataUrl: SAMPLE_PDF_DATA_URL
-      },
-      status: 'Recebido'
-    }
-  ].map(item => ({ ...item, lido: true })) as ComunicadoInstitucional[];
-};
+export const getInitialComunicadosList = (): ComunicadoInstitucional[] => [];
 
 export const sincronizarComunicadosComFirestore = async (): Promise<ComunicadoInstitucional[]> => {
   try {
@@ -5553,10 +5184,9 @@ export const sincronizarComunicadosComFirestore = async (): Promise<ComunicadoIn
       window.dispatchEvent(new Event('cacuaco_comunicados_changed'));
       return formatted;
     } else {
-      const initial = getInitialComunicadosList();
-      for (const c of initial) {
-        apiSalvarComunicado(c).catch(() => {});
-      }
+      localStorage.setItem(LOCALSTORAGE_KEY_COMUNICADOS, JSON.stringify([]));
+      window.dispatchEvent(new Event('cacuaco_comunicados_changed'));
+      return [];
     }
   } catch (err) {
     console.warn('Incapaz de sincronizar comunicados com Firestore:', err);
@@ -5571,66 +5201,25 @@ export const getStoredComunicadosInstitucionais = (
   try {
     const raw = localStorage.getItem(LOCALSTORAGE_KEY_COMUNICADOS);
     let list: ComunicadoInstitucional[] = raw ? JSON.parse(raw) : [];
-    const FAKE_SMS_IDS = new Set([
-      'com-atend-001', 'com-atend-002', 'com-dir-esc-001', 'com-dir-atend-006',
-      'com-sms-convocatoria-01', 'com-dir-atend-008', 'com-conteudo-010',
-      'com-conteudo-011', 'com-conteudo-012', 'sms-demo-1'
-    ]);
-    list = list.filter(c => !FAKE_SMS_IDS.has(c.id) && !c.id?.startsWith('sms-demo-'));
-    if (!raw || list.length === 0) {
-      list = getInitialComunicadosList();
-      saveStoredComunicadosInstitucionais(list);
-    } else {
-      // Normalizar: SMS e protocolos para a Administração são canalizados exclusivamente para o Geral
-      let updated = false;
-      const initial = getInitialComunicadosList();
-      const existingIds = new Set(list.map(c => c.id));
-      for (const item of initial) {
-        if (!existingIds.has(item.id)) {
-          list.push(item);
-          updated = true;
-        }
-      }
-      list = list.map(c => {
-        if (c.lido === undefined) {
-          updated = true;
-          c = { ...c, lido: true };
-        }
-        if (c.destinatarioTipo === 'admin_ambos' || c.destinatarioTipo === 'admin_adjunto') {
-          updated = true;
-          return {
-            ...c,
-            destinatarioTipo: 'admin_geral',
-            destinatarioNome: 'Gabinete do Administrador Geral',
-            direcaoDestinoNome: 'Administração Municipal (Gabinete do Administrador Geral)'
-          };
-        }
-        return c;
-      });
-
-      if (updated) {
-        saveStoredComunicadosInstitucionais(list);
-      }
-    }
 
     if (direcaoId && direcaoId !== 'todos') {
       const dirNorm = direcaoId.toLowerCase().trim();
       list = list.filter(c => {
-        const dId = c.direcaoDestinoId.toLowerCase().trim();
-        const dNome = c.direcaoDestinoNome.toLowerCase();
+        const dId = (c.direcaoDestinoId || '').toLowerCase().trim();
+        const dNome = (c.direcaoDestinoNome || '').toLowerCase();
         return dId.includes(dirNorm) || dirNorm.includes(dId) || dNome.includes(dirNorm);
       });
     }
 
     if (instituicaoNome && instituicaoNome.trim() !== '') {
       const instNorm = instituicaoNome.toLowerCase().trim();
-      list = list.filter(c => c.instituicaoOrigemNome.toLowerCase().includes(instNorm));
+      list = list.filter(c => (c.instituicaoOrigemNome || '').toLowerCase().includes(instNorm));
     }
 
     return list;
   } catch (err) {
     console.error('Erro ao ler comunicados:', err);
-    return getInitialComunicadosList();
+    return [];
   }
 };
 
@@ -6111,4 +5700,27 @@ if (typeof window !== 'undefined') {
 
 
 
+
+
+// LIMPEZA GERAL DE PROTOCOLOS E SMS SOLICITADA PELO UTILIZADOR
+if (typeof window !== 'undefined') {
+  try {
+    const WIPE_FLAG = 'cacuaco_wipe_reset_2026_v2';
+    if (!localStorage.getItem(WIPE_FLAG)) {
+      localStorage.removeItem('cacuaco_protocols_prod_v1');
+      localStorage.removeItem('cacuaco_protocols_data_v2');
+      localStorage.removeItem('cacuaco_comunicados_instituicao_direcao_v6');
+      localStorage.removeItem('cacuaco_content_approval_sms');
+      localStorage.setItem('cacuaco_protocols_prod_v1', JSON.stringify([]));
+      localStorage.setItem('cacuaco_comunicados_instituicao_direcao_v6', JSON.stringify([]));
+      localStorage.setItem(WIPE_FLAG, 'true');
+      window.dispatchEvent(new Event('municipal_protocolos_changed'));
+      window.dispatchEvent(new Event('municipal_protocols_changed'));
+      window.dispatchEvent(new Event('cacuaco_comunicados_changed'));
+      window.dispatchEvent(new Event('municipal_statistics_changed'));
+    }
+  } catch (e) {
+    console.warn('Aviso ao inicializar limpeza de armazenamento local:', e);
+  }
+}
 

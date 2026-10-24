@@ -59,13 +59,113 @@ export interface NivelInfo {
   restricao: string;
 }
 
+export const getTituloDiretorMunicipal = (direcaoId?: string): string => {
+  const dir = (direcaoId || '').toLowerCase().trim();
+  switch (dir) {
+    case 'educacao':
+    case 'dme':
+    case 'dmed':
+      return 'Diretor Municipal da Educação';
+    case 'saude':
+    case 'dms':
+      return 'Diretora Municipal da Saúde';
+    case 'transportes':
+    case 'dmttm':
+      return 'Diretor Municipal dos Transportes';
+    case 'promocao':
+    case 'dmpdei':
+      return 'Diretor Municipal do Comércio e Mercados';
+    case 'fiscalizacao':
+    case 'dmf':
+      return 'Diretor Municipal da Fiscalização';
+    case 'agricultura':
+    case 'dmapp':
+      return 'Diretor Municipal da Agricultura e Pescas';
+    case 'social':
+    case 'dmasctjd':
+      return 'Diretor Municipal da Ação Social';
+    case 'ambiente':
+    case 'dmagrs':
+      return 'Diretor Municipal do Ambiente';
+    case 'obras':
+    case 'dmiuh':
+      return 'Diretor Municipal de Obras e Urbanismo';
+    case 'energia':
+    case 'dmea':
+      return 'Diretor Municipal de Energia e Águas';
+    case 'comunicacao':
+    case 'gcs':
+      return 'Diretor Municipal da Comunicação';
+    default:
+      return 'Gestor de Direção';
+  }
+};
+
+export const getFuncaoInstitucionalLabel = (
+  nivel: NivelAcesso | string,
+  direcaoId?: string,
+  instituicoesIds?: string[],
+  instituicaoDesignada?: string,
+  cargo?: string
+): string => {
+  const raw = String(nivel);
+
+  if (raw === 'admin_geral') {
+    return 'Administrador';
+  }
+
+  if (raw === 'admin_auxiliar') {
+    return 'Administrador-Adjunto';
+  }
+
+  if (raw === 'gestor_direcao' || raw === 'gestor_institucional') {
+    return getTituloDiretorMunicipal(direcaoId);
+  }
+
+  if (
+    raw === 'coordenador_instituicao' || 
+    raw === 'gestor_instituicao' || 
+    raw === 'operador_institucional' || 
+    raw === 'operador' || 
+    raw === 'director' || 
+    raw === 'ROLE_DIRECTOR' ||
+    raw === 'ponto_focal_instituicao' ||
+    raw === 'ROLE_INSTITUTION_FOCAL_POINT'
+  ) {
+    if (instituicaoDesignada) {
+      const lower = instituicaoDesignada.trim().toLowerCase();
+      const prefix = lower.startsWith('escola') ? 'Coordenador da ' : 
+                     (lower.startsWith('instituto') || lower.startsWith('complexo') || lower.startsWith('hospital') || lower.startsWith('centro')) ? 'Coordenador do ' : 'Coordenador de ';
+      return `${prefix}${instituicaoDesignada}`;
+    }
+    if (cargo && (cargo.toLowerCase().includes('coordenador') || cargo.toLowerCase().includes('director') || cargo.toLowerCase().includes('escola') || cargo.toLowerCase().includes('hospital') || cargo.toLowerCase().includes('itttic'))) {
+      return cargo;
+    }
+    return 'Coordenador de Instituição';
+  }
+
+  if (raw === 'atendimento_municipe' || raw === 'atendente') {
+    return 'Atendente Geral';
+  }
+
+  if (raw === 'gestor_conteudo') {
+    return 'Gestor de Conteúdo';
+  }
+
+  if (raw === 'visualizador') {
+    return 'Visualizador';
+  }
+
+  return 'Utilizador Municipal';
+};
+
 export const INFO_NIVEIS_ACESSO: Record<string, NivelInfo> = {
   admin_geral: {
     nivel: 'admin_geral',
     numero: 1,
-    nome: 'Administrador Geral',
-    alcunha: 'O "Supervisor Máximo"',
-    badge: 'N1. Administrador Geral (Somente Leitura Direcções/Instituições)',
+    nome: 'Administrador',
+    alcunha: 'Supervisor Geral',
+    badge: 'Administrador',
     funcao: 'Visão executiva global do sistema: Painel Principal, Documentos & Protocolos, Órgãos de Direção e Gestão de Utilizadores e Permissões.',
     pode: [
       'Painel Principal e visão executiva do município',
@@ -79,36 +179,36 @@ export const INFO_NIVEIS_ACESSO: Record<string, NivelInfo> = {
       'Não gere imprensa ou publicação de notícias no portal',
       'Não pode editar ou validar diretamente dados cadastrais internos das Direcções ou Instituições'
     ],
-    restricao: 'Acesso focado em Documentos & Protocolos, Órgãos de Direção, Utilizadores e Painel Principal. Configurações do site são exclusivas do Gestor de Conteúdo.'
+    restricao: 'Acesso focado em Documentos & Protocolos, Órgãos de Direção, Utilizadores e Painel Principal.'
   },
   admin_auxiliar: {
     nivel: 'admin_auxiliar',
     numero: 2,
     nome: 'Administrador-Adjunto',
-    alcunha: 'O "Administrador-Adjunto"',
-    badge: 'N2. Administrador-Adjunto (Somente Leitura)',
-    funcao: 'Visão global e somente leitura de todo o sistema municipal. Não pode criar, editar ou gerir contas/permissões. Não pode editar, eliminar ou validar dados das Direcções ou Instituições.',
+    alcunha: 'Administrador-Adjunto',
+    badge: 'Administrador-Adjunto',
+    funcao: 'Apoio à gestão executiva e supervisão geral do sistema municipal.',
     pode: [
-      'Visão global de todo o sistema (Direcção → Instituições → Instituição)',
+      'Visão global de acompanhamento (Direcção → Instituições → Instituição)',
       'Consultar relatórios, estatísticas, processos e informações administrativas',
       'Consultar todas as informações disponíveis aos respectivos gestores'
     ],
     naoPode: [
-      'Não pode editar, eliminar ou validar dados das Direcções ou Instituições',
+      'Não pode editar ou validar dados das Direcções ou Instituições',
       'Não pode criar, editar ou gerir contas/permissões de utilizadores'
     ],
-    restricao: 'Modo estritamente de consulta global. Criação e gestão de contas e permissões é reservada ao Administrador Geral.'
+    restricao: 'Modo de consulta e apoio. Gestão de utilizadores é reservada ao Administrador Geral.'
   },
   gestor_institucional: {
     nivel: 'gestor_institucional',
     numero: 3,
     nome: 'Gestor de Direção',
-    alcunha: 'O "Diretor Municipal"',
-    badge: 'N3. Gestor de Direção (Poder de Tutela)',
-    funcao: 'Tem visão completa e poder de tutela sobre a sua Direção Municipal e respectivas instituições. É a autoridade exclusiva com competência para ativar, desativar ou reativar todas as instituições da sua tutela.',
+    alcunha: 'Diretor Municipal',
+    badge: 'Gestor de Direção',
+    funcao: 'Tutela executiva sobre a sua Direção Municipal e respetivas instituições.',
     pode: [
-      'Poder exclusivo de desativar e reativar todas as instituições da sua Direção',
-      'Visão completa da sua Direção: todas as instituições, indicadores e relatórios operacionais',
+      'Poder exclusivo de desativar e reativar instituições da sua Direção',
+      'Visão completa da sua Direção: instituições, indicadores e relatórios operacionais',
       'Cadastrar novas instituições no município sob a sua tutela',
       'Supervisionar os Coordenadores de Instituição da sua Direção',
       'Definir parâmetros e autorizações da Direção',
@@ -119,15 +219,15 @@ export const INFO_NIVEIS_ACESSO: Record<string, NivelInfo> = {
       'Publicar notícias gerais diretamente sem mediação do Gestor de Conteúdo',
       'Criar utilizadores de nível administrativo superior ou configurações globais'
     ],
-    restricao: 'Poder de Tutela da Direção: Único que pode desativar todas as instituições da sua Direção. Exclusividade de mandato: Apenas 1 Gestor por Direção Municipal.'
+    restricao: 'Exclusividade de mandato: Apenas 1 Gestor por Direção Municipal.'
   },
   coordenador_instituicao: {
     nivel: 'coordenador_instituicao',
     numero: 4,
-    nome: 'Coordenador de Instituição',
-    alcunha: 'O "Coordenador de Instituição (Coordenador, Gestor & Operador - Tudo em Um)"',
-    badge: 'N4. Coordenador de Instituição (Tudo em Um)',
-    funcao: 'Perfil unificado: Coordenador, Gestor de Instituição e Operador Local. Responsável exclusivo por 1 única instituição atribuída e não mais. Altera todos os dados da instituição atribuída: fotografias, informações, contactos, horários e documentos.',
+    nome: 'Coordenador da Instituição',
+    alcunha: 'Coordenador',
+    badge: 'Coordenador da Instituição',
+    funcao: 'Responsável operacional pela sua unidade de ensino, saúde ou serviço atribuído.',
     pode: [
       'Alterar todos os dados sobre a instituição que lhe foi atribuída',
       'Editar fotografias (fachada principal, infraestruturas, diretor) e informações gerais',
@@ -136,73 +236,66 @@ export const INFO_NIVEIS_ACESSO: Record<string, NivelInfo> = {
       'Enviar relatórios e comunicações à Direção Municipal'
     ],
     naoPode: [
-      'Não pode desativar ou eliminar a instituição (poder exclusivo do Gestor de Direção)',
-      'Não pode desativar instituições da Direção (poder exclusivo do Gestor de Direção)',
-      'Não pode cadastrar novas instituições no município (competência do Gestor de Direção)',
-      'Não pode ser responsável por mais de uma única instituição atribuída',
+      'Não pode desativar ou eliminar a instituição (competência do Gestor de Direção)',
+      'Não pode cadastrar novas instituições no município',
       'Não tem acesso de edição a outras instituições ou outras Direções'
     ],
-    restricao: 'Regra estrita: Responsável exclusivo por uma única instituição atribuída e não mais. O único que pode desativar instituições é o Gestor de Direção.'
+    restricao: 'Responsável exclusivo pela sua instituição atribuída.'
   },
   atendimento_municipe: {
     nivel: 'atendimento_municipe',
     numero: 6,
-    nome: 'Atendente',
-    alcunha: 'O "Balcão Único"',
-    badge: 'N6. Atendente',
-    funcao: 'Atendimento direto, triagem e encaminhamento de pedidos dos cidadãos.',
+    nome: 'Atendente Geral',
+    alcunha: 'Balcão Único',
+    badge: 'Atendente Geral',
+    funcao: 'Atendimento direto, triagem e encaminhamento de requerimentos e pedidos dos cidadãos.',
     pode: [
-      'Atendente Geral: Receber, triar e encaminhar protocolos de todas as áreas para as Direções municipais',
-      'Atendente Setorial: Visualizar, responder e gerir exclusivamente os protocolos da Direção atribuída (Educação, Saúde, Transportes, etc.)',
-      'Confirmar e gerir marcações/agendamentos e mensagens de munícipes da sua alçada'
+      'Receber, triar e encaminhar protocolos para as Direções municipais',
+      'Gerir e despachar notificações e SMS para munícipes',
+      'Confirmar e gerir agendamentos de munícipes'
     ],
     naoPode: [
-      'Aceder a protocolos de outras Direções quando for Atendente Setorial',
       'Publicar notícias no portal',
       'Gerir utilizadores ou permissões globais',
-      'Alterar dados cadastrais e estruturais de instituições'
+      'Alterar dados cadastrais de instituições'
     ],
-    restricao: 'Âmbito de atendimento configurável (Geral: todo o município | Setorial: restrito à Direção atribuída).'
+    restricao: 'Atendimento e encaminhamento ao munícipe.'
   },
   gestor_conteudo: {
     nivel: 'gestor_conteudo',
     numero: 7,
     nome: 'Gestor de Conteúdo',
-    alcunha: 'O "Gestor Editorial & Curador de Imagens"',
-    badge: 'N7. Gestor de Conteúdo',
+    alcunha: 'Comunicação e Conteúdos',
+    badge: 'Gestor de Conteúdo',
     funcao: 'Comunicação oficial, imprensa, fotos, órgão de direção municipal e conteúdos institucionais públicos.',
     pode: [
-      'Editar e atualizar o Órgão de Direção Municipal (Administrador Municipal e Adjuntos: fotografias, nomes, cargos, biografias e mensagem de boas-vindas)',
-      'Gerir o Carrossel da Página Inicial e a Galeria Oficial de fotografias e vídeos do Município',
-      'Publicar, editar e moderar notícias, reportagens, agenda de eventos e Perguntas Frequentes (FAQ)',
-      'Editar conteúdos do Fale Connosco (contactos, telefones de urgência, emails), da página Sobre o Município e Alertas de Urgência da Página Inicial',
-      'Editar informações do site: contactos oficiais do rodapé, horários de atendimento, endereço da sede, mini-mapa, link do Google Maps e slogan institucional'
+      'Editar e atualizar o Órgão de Direção Municipal',
+      'Gerir o Carrossel da Página Inicial e a Galeria Oficial de fotografias e vídeos',
+      'Publicar, editar e moderar notícias, reportagens, eventos e Perguntas Frequentes (FAQ)',
+      'Editar conteúdos institucionais e alertas do portal'
     ],
     naoPode: [
-      'Alterar dados ou fichas das outras direções setoriais (Educação/escolas, Saúde/hospitais, Transportes, Comércio, Fiscalização, etc.)',
-      'Responder protocolos de cidadãos, orçamentos, tesouraria ou processos administrativos',
-      'Gerir contas ou perfis de outros utilizadores do sistema'
+      'Alterar dados cadastrais internos das direções setoriais',
+      'Responder protocolos de cidadãos ou processos administrativos',
+      'Gerir contas ou perfis de outros utilizadores'
     ],
-    restricao: 'Acesso restrito à comunicação, imagens, notícias, FAQ e conteúdos institucionais (Direção Municipal, Fale Connosco, Sobre e Urgências). Proibido intervir nas outras Direções Setoriais.'
+    restricao: 'Acesso restrito à comunicação e conteúdos institucionais.'
   },
   visualizador: {
     nivel: 'visualizador',
     numero: 8,
     nome: 'Visualizador',
-    alcunha: 'O "Auditor / Fiscal"',
-    badge: 'N8. Visualizador',
+    alcunha: 'Consulta',
+    badge: 'Visualizador',
     funcao: 'Apenas consulta das informações autorizadas dentro da sua Direção Municipal.',
     pode: [
-      'Consultar exclusivamente as informações e módulos da sua Direção que foram autorizados pelo Gestor de Direção',
-      'Consultar notícias, estatísticas, indicadores e relatórios liberados em modo de leitura',
-      'Consultar o histórico e protocolos autorizados da Direção'
+      'Consultar informações e módulos autorizados em modo de leitura',
+      'Consultar relatórios e indicadores autorizados'
     ],
     naoPode: [
-      'Aceder a dados ou módulos que não foram autorizados pelo Gestor de Direção',
-      'Aceder a dados de outras Direções Municipais',
-      'Criar, editar, eliminar, publicar ou aprovar qualquer registo (100% modo leitura)'
+      'Criar, editar, eliminar, publicar ou aprovar qualquer registo (modo estrito de leitura)'
     ],
-    restricao: 'Somente consulta; autorizado e parametrizado pelo Gestor de Direção.'
+    restricao: 'Somente consulta autorizada.'
   }
 };
 
@@ -214,14 +307,24 @@ export const getNivelInfo = (nivel: NivelAcesso): NivelInfo => {
   return INFO_NIVEIS_ACESSO[normalized] || INFO_NIVEIS_ACESSO['visualizador'];
 };
 
-export const getNivelLabel = (nivel: NivelAcesso): string => {
-  const info = getNivelInfo(nivel);
-  return `Nível ${info.numero} – ${info.nome} (${info.alcunha.replace(/"/g, '')})`;
+export const getNivelLabel = (
+  nivel: NivelAcesso, 
+  direcaoId?: string, 
+  instituicoesIds?: string[], 
+  instituicaoDesignada?: string, 
+  cargo?: string
+): string => {
+  return getFuncaoInstitucionalLabel(nivel, direcaoId, instituicoesIds, instituicaoDesignada, cargo);
 };
 
-export const getNivelBadge = (nivel: NivelAcesso): string => {
-  const info = getNivelInfo(nivel);
-  return info.badge;
+export const getNivelBadge = (
+  nivel: NivelAcesso, 
+  direcaoId?: string, 
+  instituicoesIds?: string[], 
+  instituicaoDesignada?: string, 
+  cargo?: string
+): string => {
+  return getFuncaoInstitucionalLabel(nivel, direcaoId, instituicoesIds, instituicaoDesignada, cargo);
 };
 
 export const getNivelDescricao = (nivel: NivelAcesso): string => {
