@@ -8,7 +8,6 @@ import {
   Phone, HelpCircle, Landmark, Check, HeartPulse, ArrowRight, ArrowUpRight, AlertCircle, Inbox, CheckSquare,
   FileCheck2, Send, CornerDownRight, BarChart2, Truck, Store, Bookmark, FileDown, Smartphone, ClipboardList, Mail, Database
 } from 'lucide-react';
-import { AdminProtocolosDiagnosticoModal } from '../../components/admin/AdminProtocolosDiagnosticoModal';
 import { CacuacoLogo } from '../../components/CacuacoLogo';
 import { AdminUtilizadores } from '../../components/admin/AdminUtilizadores';
 import { RoleType, NivelAcesso, AmbitoTipo, PermissaoAcao } from '../../types';
@@ -237,8 +236,6 @@ export const AdminPage: React.FC = () => {
   const [utilizadoresSubTab, setUtilizadoresSubTab] = useState<'utilizadores_contas'>('utilizadores_contas');
   const [gestorDirecaoTab, setGestorDirecaoTab] = useState<'supervisao' | 'protocolos' | 'comunicados'>('supervisao');
 
-  // Modal de Diagnóstico Firestore
-  const [showDiagnosticoModal, setShowDiagnosticoModal] = useState<boolean>(false);
 
   // Identificação de Admin Geral / Admin Adjunto
   const isAdminOrAdjunto = userSession.nivel === 'admin_geral' || userSession.nivel === 'admin_auxiliar' || (userSession as any).role === 'admin' || (userSession as any).role === 'admin_adjunto';
@@ -892,20 +889,22 @@ export const AdminPage: React.FC = () => {
 
     // 4. Atendimento ao Munícipe (Nível 6)
     if (userSession.nivel === 'atendimento_municipe' || userSession.nivel === 'atendente') {
-      const pendentesCount = mensagens.filter(m => m.status === 'Pendente').length;
+      const allProtocols = getStoredProtocols();
+      const pendentesCount = allProtocols.filter(p => p.status === 'Recebido' || p.status === 'Em análise' || p.status === 'Encaminhado').length;
+      const concluidosCount = allProtocols.filter(p => p.status === 'Concluído').length;
       return [
         {
           id: 'pedidos_atendimento',
-          label: 'Pedidos Recebidos',
-          valor: 12,
-          subtexto: 'Solicitações no portal',
+          label: 'Protocolos Recebidos',
+          valor: allProtocols.length,
+          subtexto: 'Protocolos no sistema',
           moduloAlvo: 'servicos',
           subTabAlvo: 'mensagens',
         },
         {
           id: 'protocolos_atendimento',
           label: 'Protocolos em Andamento',
-          valor: 8,
+          valor: pendentesCount,
           subtexto: 'Tramitações em curso',
           moduloAlvo: 'servicos',
           subTabAlvo: 'mensagens',
@@ -920,8 +919,8 @@ export const AdminPage: React.FC = () => {
         },
         {
           id: 'concluidos_atendimento',
-          label: 'Pedidos Concluídos',
-          valor: 24,
+          label: 'Protocolos Concluídos',
+          valor: concluidosCount,
           subtexto: 'Atendimentos finalizados',
           moduloAlvo: 'servicos',
           subTabAlvo: 'mensagens',
@@ -1035,7 +1034,7 @@ export const AdminPage: React.FC = () => {
           {
             id: 'vis_dir_servicos',
             label: 'Protocolos do Setor',
-            valor: 5,
+            valor: getStoredProtocols().filter(p => matchesProtocolToDirecao(p, userSession.direcaoId || '', userSession.areaSetorial || '')).length,
             subtexto: 'Modo de leitura',
             moduloAlvo: 'servicos',
             subTabAlvo: 'mensagens',
@@ -1675,17 +1674,6 @@ export const AdminPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Botão Utilitário de Diagnóstico Firestore */}
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            <button
-              onClick={() => setShowDiagnosticoModal(true)}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 active:bg-white/25 border border-white/20 text-white text-xs font-semibold transition-all cursor-pointer shadow-2xs"
-              title="Utilitário de Diagnóstico & Conferência de IDs de Protocolos no Cloud Firestore"
-            >
-              <Database className="w-3.5 h-3.5 text-amber-300" />
-              <span className="hidden sm:inline">Diagnóstico Firestore</span>
-            </button>
-          </div>
 
           {/* Botão de Perfil do Utilizador com Foto */}
           <div className="relative shrink-0">
@@ -1900,21 +1888,7 @@ export const AdminPage: React.FC = () => {
                       <p className="text-2xl font-black text-slate-900">
                         {getStoredProtocols().filter(p => p.status === 'Recebido' || p.status === 'Encaminhado').length}
                       </p>
-                      <div className="flex items-center justify-between mt-0.5">
-                        <p className="text-[11px] text-slate-500 font-medium truncate">Requerimentos / Processos</p>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setShowDiagnosticoModal(true);
-                          }}
-                          className="text-[10px] font-bold text-[#1054A3] hover:underline flex items-center gap-1 cursor-pointer"
-                          title="Conferir IDs no Firestore"
-                        >
-                          <Database className="w-2.5 h-2.5" />
-                          <span>Conferir</span>
-                        </button>
-                      </div>
+                      <p className="text-[11px] text-slate-500 font-medium truncate mt-0.5">Requerimentos / Processos</p>
                     </div>
 
                     <div 
@@ -3348,12 +3322,6 @@ export const AdminPage: React.FC = () => {
         />
       )}
 
-      {/* MODAL DE DIAGNÓSTICO E CONFERÊNCIA DE PROTOCOLOS NO CLOUD FIRESTORE */}
-      <AdminProtocolosDiagnosticoModal
-        isOpen={showDiagnosticoModal}
-        onClose={() => setShowDiagnosticoModal(false)}
-        onShowFeedback={showFeedback}
-      />
 
     </div>
   );

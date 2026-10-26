@@ -21,10 +21,8 @@ import {
   Calendar,
   FileDown,
   Eye,
-  Image as ImageIcon,
-  Database
+  Image as ImageIcon
 } from 'lucide-react';
-import { AdminProtocolosDiagnosticoModal } from './AdminProtocolosDiagnosticoModal';
 import { 
   getStoredProtocols, 
   saveStoredProtocols, 
@@ -140,7 +138,6 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
   const [expandedDocsMap, setExpandedDocsMap] = useState<Record<string, boolean>>({});
   const [replyingDocId, setReplyingDocId] = useState<string | null>(null);
   const [replyTextMap, setReplyTextMap] = useState<Record<string, string>>({});
-  const [showDiagnosticoModal, setShowDiagnosticoModal] = useState<boolean>(false);
 
   // Carregar dados
   const loadData = () => {
@@ -215,6 +212,9 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
           const merged = Array.from(map.values());
           saveStoredProtocols(merged);
           setProtocolos(filterProtocolsForAttendant(merged));
+        } else {
+          saveStoredProtocols([]);
+          setProtocolos([]);
         }
       }, (err) => console.warn('Erro ao escutar protocolos em tempo real:', err));
     } catch {}
@@ -226,9 +226,11 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
         if (!snapshot.empty) {
           const coms = snapshot.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data() } as ComunicadoInstitucional));
           const direct = filterComunicadosForAttendant(coms);
-          if (direct.length > 0 || isSectoral) {
-            setDocumentosSms(direct);
-          }
+          setDocumentosSms(direct);
+          saveStoredComunicadosInstitucionais(coms);
+        } else {
+          saveStoredComunicadosInstitucionais([]);
+          setDocumentosSms([]);
         }
       }, (err) => console.warn('Erro ao escutar comunicados em tempo real:', err));
     } catch {}
@@ -645,17 +647,8 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
             </p>
           </div>
 
-          {/* Ações do Cabeçalho & Operador Ativo */}
+          {/* Operador Ativo */}
           <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setShowDiagnosticoModal(true)}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-blue-50 text-[#1054A3] hover:bg-blue-100 border border-blue-200 text-xs font-semibold cursor-pointer transition-colors shadow-2xs"
-              title="Utilitário de Diagnóstico & Conferência de IDs no Firestore"
-            >
-              <Database className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Diagnóstico Firestore</span>
-            </button>
             <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-lg">
               <User className="w-4 h-4 text-slate-500" />
               <div className="text-left text-xs">
@@ -1465,12 +1458,6 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
         </div>
       )}
 
-      {/* MODAL DE DIAGNÓSTICO & CONFERÊNCIA DE IDS FIRESTORE */}
-      <AdminProtocolosDiagnosticoModal
-        isOpen={showDiagnosticoModal}
-        onClose={() => setShowDiagnosticoModal(false)}
-        onShowFeedback={onShowFeedback}
-      />
 
     </div>
   );

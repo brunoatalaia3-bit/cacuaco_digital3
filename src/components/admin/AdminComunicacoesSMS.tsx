@@ -5,22 +5,25 @@ import {
   ChevronUp, ArrowRight, ShieldCheck, Download,
   Mail, ClipboardList, Shield, Landmark, Lock, Edit3, MessageSquare,
   Building2, GraduationCap, Globe, Smartphone, FileDown, Eye, Image as ImageIcon,
-  Database
 } from 'lucide-react';
-import { AdminProtocolosDiagnosticoModal } from './AdminProtocolosDiagnosticoModal';
 import {
   ComunicadoInstitucional
 } from '../../types';
 import {
   getStoredComunicadosInstitucionais,
+  saveStoredComunicadosInstitucionais,
   addComunicadoInstitucional,
   despacharComunicadoInstitucional,
   getStoredProtocols,
   saveStoredProtocols,
   convocarCidadaoParaAssinatura,
   markAllSmsAsRead,
+  sincronizarComunicadosComFirestore,
+  sincronizarProtocolosComFirestore,
   CitizenProtocol
 } from '../../data/municipalStore';
+import { collection, onSnapshot } from 'firebase/firestore';
+import { db } from '../../firebase/config';
 import { LISTA_DIRECOES_MUNICIPAIS, getDestinatariosPermitidosEnvio, matchesProtocolToDirecao } from '../../utils/rbac';
 import { usePagination } from '../../hooks/usePagination';
 import { PaginationControls } from '../common/PaginationControls';
@@ -124,7 +127,6 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
   const [searchTerm, setSearchTerm] = useState<string>('');
 
   // Modais
-  const [showDiagnosticoModal, setShowDiagnosticoModal] = useState<boolean>(false);
   const [showModalNovoEnvio, setShowModalNovoEnvio] = useState<boolean>(false);
   const [showModalDespacho, setShowModalDespacho] = useState<boolean>(false);
   const [selectedItemForDespacho, setSelectedItemForDespacho] = useState<DocumentoProtocoloItem | null>(null);
@@ -187,9 +189,51 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
     // Ao clicar e abrir a aba/módulo de Mensagens SMS, todas as mensagens não lidas são marcadas como lidas automaticamente
     markAllSmsAsRead();
     loadData();
+
+    // Sincronização remota inicial com o Firestore
+    sincronizarComunicadosComFirestore().then(coms => {
+      setComunicados(coms);
+    }).catch(() => {});
+
+    sincronizarProtocolosComFirestore().then(prots => {
+      setCitizenProtocols(prots);
+    }).catch(() => {});
+
+    // Escuta em tempo real do Cloud Firestore: comunicados e SMS
+    let unsubComunicados = () => {};
+    try {
+      unsubComunicados = onSnapshot(collection(db, 'comunicados_institucionais'), (snapshot) => {
+        if (snapshot.empty) {
+          setComunicados([]);
+          saveStoredComunicadosInstitucionais([]);
+        } else {
+          const list = snapshot.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data() } as ComunicadoInstitucional));
+          setComunicados(list);
+          saveStoredComunicadosInstitucionais(list);
+        }
+      }, (err) => console.warn('Erro ao escutar comunicados em tempo real:', err));
+    } catch {}
+
+    // Escuta em tempo real do Cloud Firestore: protocolos
+    let unsubProtocolos = () => {};
+    try {
+      unsubProtocolos = onSnapshot(collection(db, 'protocolos'), (snapshot) => {
+        if (snapshot.empty) {
+          setCitizenProtocols([]);
+          saveStoredProtocols([]);
+        } else {
+          const list = snapshot.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data() } as CitizenProtocol));
+          setCitizenProtocols(list);
+          saveStoredProtocols(list);
+        }
+      }, (err) => console.warn('Erro ao escutar protocolos em tempo real:', err));
+    } catch {}
+
     window.addEventListener('cacuaco_comunicados_changed', loadData);
     window.addEventListener('municipal_protocols_changed', loadData);
     return () => {
+      unsubComunicados();
+      unsubProtocolos();
       window.removeEventListener('cacuaco_comunicados_changed', loadData);
       window.removeEventListener('municipal_protocols_changed', loadData);
     };
@@ -1297,16 +1341,6 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
               {countProtocolos}
             </span>
           </button>
-
-          <button
-            type="button"
-            onClick={() => setShowDiagnosticoModal(true)}
-            className="px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-all flex items-center gap-1.5 whitespace-nowrap bg-blue-50 text-[#1054A3] hover:bg-blue-100 border border-blue-200/80"
-            title="Diagnóstico de Protocolos e Conferência de IDs no Firestore"
-          >
-            <Database className="w-3.5 h-3.5 text-[#1054A3]" />
-            <span className="hidden md:inline">Diagnóstico Firestore</span>
-          </button>
         </div>
 
         {/* Campo de pesquisa e botão de envio interno */}
@@ -2222,12 +2256,6 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
         </div>
       )}
 
-      {/* MODAL DE DIAGNÓSTICO & CONFERÊNCIA DE IDS FIRESTORE */}
-      <AdminProtocolosDiagnosticoModal
-        isOpen={showDiagnosticoModal}
-        onClose={() => setShowDiagnosticoModal(false)}
-        onShowFeedback={onShowFeedback}
-      />
 
     </div>
   );

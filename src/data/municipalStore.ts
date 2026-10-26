@@ -1359,12 +1359,12 @@ export const DEFAULT_STATISTICS_CONFIG: MunicipalStatisticsConfig = {
   baseEscolas: 45,
   baseHospitais: 18,
   baseMercados: 12,
-  baseServicos: 350,
-  baseProjetos: 85,
+  baseServicos: 0,
+  baseProjetos: 14,
   labelEscolas: "Escolas Públicas",
   labelHospitais: "Hospitais & Centros de Saúde",
   labelMercados: "Mercados Municipais",
-  labelServicos: "Serviços Efetuados/Dia",
+  labelServicos: "Protocolos Ativos",
   labelProjetos: "Projetos de Desenvolvimento"
 };
 
@@ -1411,19 +1411,19 @@ export const getDynamicStatistics = (): StatisticItem[] => {
 
   // 4. PROTOCOLOS & ATENDIMENTOS (Contagem Real de Protocolos no Sistema)
   const protocolos = getStoredProtocols();
-  const totalServicos = `${protocolos.length > 0 ? protocolos.length : 12}+`;
+  const totalServicos = String(protocolos.length);
 
   // 5. PROJETOS DE DESENVOLVIMENTO, OBRAS E INFRAESTRUTURAS (Contagem Real)
   const infraEntidades = getStoredDirecaoEntidades('infraestruturas');
-  const totalProjetos = infraEntidades.length > 0 ? infraEntidades.length : 14;
+  const totalProjetos = infraEntidades.length > 0 ? infraEntidades.length : 0;
 
   if (!cfg.autoSync) {
     return [
-      { count: String(cfg.baseEscolas || totalEscolas), label: cfg.labelEscolas || "Escolas Catalogadas", iconName: "GraduationCap" },
-      { count: String(cfg.baseHospitais || totalHospitais), label: cfg.labelHospitais || "Unidades de Saúde", iconName: "HeartPulse" },
-      { count: String(cfg.baseMercados || totalMercados), label: cfg.labelMercados || "Mercados & Comércio", iconName: "Store" },
-      { count: `${cfg.baseServicos || totalServicos}`, label: cfg.labelServicos || "Protocolos Ativos", iconName: "FileCheck" },
-      { count: String(cfg.baseProjetos || totalProjetos), label: cfg.labelProjetos || "Projetos Municipais", iconName: "Hammer" }
+      { count: String(cfg.baseEscolas ?? totalEscolas), label: cfg.labelEscolas || "Escolas Catalogadas", iconName: "GraduationCap" },
+      { count: String(cfg.baseHospitais ?? totalHospitais), label: cfg.labelHospitais || "Unidades de Saúde", iconName: "HeartPulse" },
+      { count: String(cfg.baseMercados ?? totalMercados), label: cfg.labelMercados || "Mercados & Comércio", iconName: "Store" },
+      { count: String(cfg.baseServicos !== undefined ? cfg.baseServicos : totalServicos), label: cfg.labelServicos || "Protocolos Ativos", iconName: "FileCheck" },
+      { count: String(cfg.baseProjetos ?? totalProjetos), label: cfg.labelProjetos || "Projetos Municipais", iconName: "Hammer" }
     ];
   }
 
@@ -2587,7 +2587,9 @@ export const sincronizarProtocolosComFirestore = async (): Promise<CitizenProtoc
       window.dispatchEvent(new Event('municipal_protocols_changed'));
       return novosFormatados;
     } else {
-      // Firestore vazio - sem semeadura de protocolos falsos
+      localStorage.setItem(LOCALSTORAGE_KEY_PROTOCOLS, JSON.stringify([]));
+      window.dispatchEvent(new Event('municipal_protocols_changed'));
+      return [];
     }
   } catch (err) {
     console.warn('Incapaz de sincronizar protocolos com Firestore diretamente:', err);
@@ -5417,11 +5419,42 @@ export const deleteComunicadoInstitucional = (id: string): void => {
   saveStoredComunicadosInstitucionais(updated);
 };
 
+export const deleteAllComunicados = async (): Promise<void> => {
+  try {
+    const list = getStoredComunicadosInstitucionais();
+    for (const item of list) {
+      if (item.id) {
+        apiEliminarComunicado(item.id).catch(() => {});
+      }
+    }
+    saveStoredComunicadosInstitucionais([]);
+    window.dispatchEvent(new Event('cacuaco_comunicados_changed'));
+  } catch (err) {
+    console.error('Erro ao eliminar todos os comunicados:', err);
+  }
+};
+
 export const deleteCitizenProtocol = (id: string): void => {
   apiEliminarProtocolo(id).catch(e => console.warn('Erro ao eliminar protocolo no Firestore:', e));
   const list = getStoredProtocols();
   const updated = list.filter(item => item.id !== id && item.protocolo !== id);
   saveStoredProtocols(updated);
+};
+
+export const deleteAllCitizenProtocols = async (): Promise<void> => {
+  try {
+    const list = getStoredProtocols();
+    for (const item of list) {
+      const id = item.id || item.protocolo;
+      if (id) {
+        apiEliminarProtocolo(id).catch(() => {});
+      }
+    }
+    saveStoredProtocols([]);
+    window.dispatchEvent(new Event('municipal_protocols_changed'));
+  } catch (err) {
+    console.error('Erro ao eliminar todos os protocolos:', err);
+  }
 };
 
 export const markAllSmsAsRead = (): void => {
@@ -5496,12 +5529,12 @@ export const inicializarSincronizacaoEmTempoReal = () => {
 
   try {
     // 1. Protocolos dos Munícipes (Em tempo real)
-    fsSubscreverProtocolos((remoteprots) => {
-      if (Array.isArray(remoteprots)) {
+    fsSubscreverProtocolos((remoteProts) => {
+      if (Array.isArray(remoteProts)) {
         const currentLocal = getStoredProtocols();
         const remoteMap = new Map();
         
-        const novosFormatados: CitizenProtocol[] = remoteprots.map((item: any) => {
+        const novosFormatados: CitizenProtocol[] = remoteProts.map((item: any) => {
           const protNum = item.protocolo || item.numero_protocolo || item.id;
           const pObj: CitizenProtocol = {
             id: String(item.id || protNum || 'prot-' + Date.now()),
@@ -5533,23 +5566,19 @@ export const inicializarSincronizacaoEmTempoReal = () => {
           return pObj;
         });
 
-        // Adiciona protocolos locais que ainda não sincronizaram com o Firestore
-        currentLocal.forEach(lp => {
-          const keyProt = (lp.protocolo || '').toLowerCase();
-          const keyId = (lp.id || '').toLowerCase();
-          if (keyProt && !remoteMap.has(keyProt) && keyId && !remoteMap.has(keyId)) {
-            novosFormatados.push(lp);
-          }
-        });
-
-        localStorage.setItem(LOCALSTORAGE_KEY_PROTOCOLS, JSON.stringify(novosFormatados));
-        window.dispatchEvent(new Event('municipal_protocols_changed'));
+        if (remoteProts.length === 0) {
+          localStorage.setItem(LOCALSTORAGE_KEY_PROTOCOLS, JSON.stringify([]));
+          window.dispatchEvent(new Event('municipal_protocols_changed'));
+        } else {
+          localStorage.setItem(LOCALSTORAGE_KEY_PROTOCOLS, JSON.stringify(novosFormatados));
+          window.dispatchEvent(new Event('municipal_protocols_changed'));
+        }
       }
     });
 
     // 2. Comunicados & SMS entre Direções e Painel Admin (Em tempo real)
     fsSubscreverComunicados((remoteComs) => {
-      if (Array.isArray(remoteComs) && remoteComs.length > 0) {
+      if (Array.isArray(remoteComs)) {
         localStorage.setItem(LOCALSTORAGE_KEY_COMUNICADOS, JSON.stringify(remoteComs));
         window.dispatchEvent(new Event('cacuaco_comunicados_changed'));
       }

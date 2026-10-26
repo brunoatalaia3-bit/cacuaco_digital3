@@ -49,6 +49,7 @@ import {
   INITIAL_USERS,
   getDynamicStatistics
 } from '../data/municipalStore';
+import { getStoredDirecaoEntidades } from '../data/direcoesEntidadesData';
 import { 
   fsSalvarInstituicao, 
   fsEliminarInstituicao, 
@@ -738,14 +739,17 @@ export const apiData = {
     const totalMercados = Math.max(mercados, 6);
 
     const totalProtocolos = state.protocolos.length > 0 ? state.protocolos.length : getStoredProtocols().length;
-    const totalServicos = `${totalProtocolos > 0 ? totalProtocolos : 12}+`;
+    const totalServicos = String(totalProtocolos);
+
+    const infraEntidades = getStoredDirecaoEntidades('infraestruturas');
+    const totalProjetos = infraEntidades.length > 0 ? infraEntidades.length : 0;
 
     return [
       { count: String(totalEscolas), label: "Escolas Catalogadas", iconName: "GraduationCap" },
       { count: String(totalHospitais), label: "Unidades de Saúde", iconName: "HeartPulse" },
       { count: String(totalMercados), label: "Mercados & Comércio", iconName: "Store" },
       { count: totalServicos, label: "Protocolos Ativos", iconName: "FileCheck" },
-      { count: "14", label: "Projetos Municipais", iconName: "Hammer" }
+      { count: String(totalProjetos), label: "Projetos Municipais", iconName: "Hammer" }
     ];
   }
 };
