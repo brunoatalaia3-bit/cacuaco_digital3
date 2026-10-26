@@ -106,47 +106,11 @@ export function Diagnostico() {
           break;
         case 'protocolos':
           res = await apiListarProtocolos();
-          if (res.length === 0) {
-            const created = await apiCriarProtocolo({
-              cidadao_nome: 'Munícipe Teste',
-              cidadao_email: 'teste@cacuaco.gov.ao',
-              cidadao_telefone: '+244 923 000 111',
-              bi: '001234567LA001',
-              distrito: 'Cacuaco Sede',
-              bairro: 'Vila Sede',
-              tipo_pedido: 'Pedido de Informação',
-              categoria: 'Geral',
-              prioridade: 'Normal',
-              assunto: 'Teste Automático de Diagnóstico Firestore',
-              descricao: 'Verificação em tempo real de gravação e sincronização do Cloud Firestore.'
-            });
-            res = [created];
-          }
           break;
         case 'comunicados_sms':
           res = await apiListarComunicados();
-          if (res.length === 0) {
-            await apiSalvarComunicado({
-              numeroOficio: 'SMS-DIR-2026/001',
-              protocolo: 'SMS-DIR-2026/001',
-              dataEnvio: '2026-09-28',
-              horaEnvio: '10:00',
-              fluxo: 'direcao_para_admin',
-              canal: 'sms',
-              urgencia: 'Normal',
-              destinatarioTipo: 'admin_geral',
-              destinatarioNome: 'Gabinete do Administrador Geral',
-              direcaoDestinoId: 'admin_geral',
-              direcaoDestinoNome: 'Administração Municipal',
-              remetenteNome: 'Direção Municipal',
-              remetenteCargo: 'Diretor Municipal',
-              tipoComunicado: 'SMS de Teste',
-              assunto: 'Comunicação em Tempo Real Multi-Dispositivo',
-              mensagem: 'Mensagem e SMS de validação de transmissão Firestore entre Direção e Admin.',
-              status: 'Recebido'
-            });
-            res = await apiListarComunicados();
-          }
+          break;
+
           break;
         case 'instituicoes':
           res = await apiListarInstituicoes();

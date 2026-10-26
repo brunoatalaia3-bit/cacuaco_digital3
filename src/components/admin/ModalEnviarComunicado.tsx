@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { ComunicadoInstitucional } from '../../types';
 import { addComunicadoInstitucional } from '../../data/municipalStore';
+import { getDirecaoGovernanteDaInstituicao } from '../../utils/rbac';
 
 interface ModalEnviarComunicadoProps {
   isOpen: boolean;
@@ -48,7 +49,7 @@ export const ModalEnviarComunicado: React.FC<ModalEnviarComunicadoProps> = ({
   userInstituicaoDesignada = '',
   defaultDirecaoId = 'educacao'
 }) => {
-  const [direcaoDestinoId, setDirecaoDestinoId] = useState(defaultDirecaoId || 'educacao');
+  const [destinatarioId, setDestinatarioId] = useState<string>('tutelar');
   const [instituicaoOrigemNome, setInstituicaoOrigemNome] = useState(
     userInstituicaoDesignada || 'Complexo Escolar Municipal de Cacuaco'
   );
@@ -66,6 +67,47 @@ export const ModalEnviarComunicado: React.FC<ModalEnviarComunicadoProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (!isOpen) return null;
+
+  const tutelar = getDirecaoGovernanteDaInstituicao(
+    instituicaoOrigemNome || userInstituicaoDesignada || userCargo,
+    undefined,
+    defaultDirecaoId
+  );
+
+  const canaisAutorizados = [
+    {
+      id: 'tutelar',
+      valor: tutelar.id,
+      tipo: 'direcao' as const,
+      nome: tutelar.nome,
+      badge: 'Direção Tutelar',
+      grupo: 'Governo Tutelar'
+    },
+    {
+      id: `atendente_setorial_${tutelar.id}`,
+      valor: `atendente_setorial_${tutelar.id}`,
+      tipo: 'atendente' as const,
+      nome: `Atendente Setorial (${tutelar.nome})`,
+      badge: 'Atendimento Setorial',
+      grupo: 'Atendimento ao Munícipe'
+    },
+    {
+      id: 'atendente_geral',
+      valor: 'atendente_geral',
+      tipo: 'atendente' as const,
+      nome: 'Atendente Geral (Balcão Central)',
+      badge: 'Balcão Central',
+      grupo: 'Atendimento ao Munícipe'
+    },
+    {
+      id: 'gestor_conteudo',
+      valor: 'gestor_conteudo',
+      tipo: 'gestor_conteudo' as const,
+      nome: 'Gestor de Conteúdo (Redação do Portal)',
+      badge: 'Redação / Imprensa',
+      grupo: 'Portal Municipal'
+    }
+  ];
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setPdfError(null);
@@ -141,28 +183,44 @@ export const ModalEnviarComunicado: React.FC<ModalEnviarComunicadoProps> = ({
     setIsSubmitting(true);
 
     try {
-      const isParaAdmin = direcaoDestinoId === 'admin_geral';
-      const direcaoObj = DIRECOES_MUNICIPAIS.find(d => d.id === direcaoDestinoId);
-      const destNome = isParaAdmin
-        ? 'Administração Municipal de Cacuaco (Gabinete do Administrador Geral)'
-        : (direcaoObj ? direcaoObj.nome : 'Direção Municipal da Educação');
+      const canalEscolhido = canaisAutorizados.find(c => c.id === destinatarioId) || canaisAutorizados[0];
+      const isConteudo = canalEscolhido.tipo === 'gestor_conteudo';
+      const isAtendente = canalEscolhido.tipo === 'atendente';
+
+      let fluxoFinal: any = 'escola_para_direcao';
+      let destTipo: any = 'direcao';
+      let dirDestinoId = tutelar.id;
+
+      if (isConteudo) {
+        fluxoFinal = 'instituicao_para_portal';
+        destTipo = 'gestor_conteudo';
+        dirDestinoId = 'conteudo';
+      } else if (isAtendente) {
+        fluxoFinal = 'escola_para_atendente';
+        destTipo = 'atendente';
+        dirDestinoId = canalEscolhido.id.includes('setorial') ? tutelar.id : 'atendimento';
+      }
+
+      const destNome = canalEscolhido.nome;
 
       const novo = addComunicadoInstitucional({
         instituicaoOrigemNome: instituicaoOrigemNome.trim(),
-        direcaoDestinoId: isParaAdmin ? 'admin_geral' : (direcaoObj?.id || 'educacao'),
+        direcaoDestinoId: dirDestinoId,
         direcaoDestinoNome: destNome,
         destinatarioNome: destNome,
-        fluxo: isParaAdmin ? 'escola_para_admin' : 'escola_para_direcao',
-        canal: 'oficio_pdf',
-        destinatarioTipo: isParaAdmin ? 'admin_geral' : 'direcao',
+        fluxo: fluxoFinal,
+        canal: isConteudo ? 'sms' : 'oficio_pdf',
+        destinatarioTipo: destTipo,
         remetenteNome: remetenteNome.trim(),
         remetenteCargo: remetenteCargo.trim(),
         remetenteEmail: remetenteEmail.trim(),
         remetenteTelefone: remetenteTelefone.trim(),
-        tipoComunicado,
+        tipoComunicado: isConteudo ? 'SMS de Solicitação' : tipoComunicado,
         assunto: assunto.trim(),
         mensagem: mensagem.trim() || undefined,
-        documentoPdf: pdfFile
+        documentoPdf: pdfFile,
+        smsEntregue: isConteudo,
+        smsOperadora: 'Unitel'
       });
 
       setIsSubmitting(false);
@@ -187,10 +245,10 @@ export const ModalEnviarComunicado: React.FC<ModalEnviarComunicadoProps> = ({
             </div>
             <div>
               <h3 className="text-base font-black">
-                Comunicação Institucional à Direção Municipal
+                Comunicação Institucional
               </h3>
               <p className="text-xs text-blue-100 font-medium">
-                Envio direto de relatórios, ofícios e pareceres para a Direção competente
+                Envio direto à Direção Tutelar, Atendente Setorial/Geral ou Gestor de Conteúdo
               </p>
             </div>
           </div>
@@ -211,7 +269,7 @@ export const ModalEnviarComunicado: React.FC<ModalEnviarComunicadoProps> = ({
           <div className="p-3 bg-blue-50/80 border border-blue-200 rounded-xl flex items-start gap-2.5 text-xs text-blue-900">
             <Building2 className="w-4 h-4 text-[#1054A3] shrink-0 mt-0.5" />
             <div className="leading-relaxed">
-              <strong>Canal Oficial de Tramitação Institucional:</strong> Os relatórios e comunicações aqui enviados dão entrada direta no livro de ofícios e protocolos da respetiva Direção Municipal de Cacuaco, com comprovativo digital.
+              <strong>Canal Oficial de Tramitação Institucional:</strong> As comunicações institucionais de escolas, hospitais e unidades municipais tramitam diretamente para a Direção Tutelar, Atendente competente ou Gestor de Conteúdo do Portal, com comprovativo digital.
             </div>
           </div>
 
@@ -219,20 +277,23 @@ export const ModalEnviarComunicado: React.FC<ModalEnviarComunicadoProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-[11px] font-black uppercase text-slate-700 mb-1">
-                Direção Municipal Destinatária *
+                Destinatário Autorizado *
               </label>
               <select
-                value={direcaoDestinoId}
-                onChange={(e) => setDirecaoDestinoId(e.target.value)}
+                value={destinatarioId}
+                onChange={(e) => setDestinatarioId(e.target.value)}
                 className="w-full text-xs p-2.5 bg-slate-50 border border-slate-300 rounded-xl font-bold text-slate-800 focus:ring-2 focus:ring-blue-600 focus:bg-white"
                 required
               >
-                {DIRECOES_MUNICIPAIS.map(dir => (
-                  <option key={dir.id} value={dir.id}>
-                    {dir.nome}
+                {canaisAutorizados.map(canal => (
+                  <option key={canal.id} value={canal.id}>
+                    {canal.nome} ({canal.badge})
                   </option>
                 ))}
               </select>
+              <p className="text-[10px] text-blue-700 mt-1 font-medium">
+                Regra Municipal: Comunicações da instituição autorizadas com a sua Direção Tutelar ({tutelar.sigla}), Atendente Setorial ou Geral, e Gestor de Conteúdo.
+              </p>
             </div>
 
             <div>

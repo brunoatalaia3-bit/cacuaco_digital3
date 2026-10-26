@@ -21,8 +21,10 @@ import {
   Calendar,
   FileDown,
   Eye,
-  Image as ImageIcon
+  Image as ImageIcon,
+  Database
 } from 'lucide-react';
+import { AdminProtocolosDiagnosticoModal } from './AdminProtocolosDiagnosticoModal';
 import { 
   getStoredProtocols, 
   saveStoredProtocols, 
@@ -36,7 +38,7 @@ import {
   logAuditEvent,
   addNotification
 } from '../../data/municipalStore';
-import { LISTA_DIRECOES_MUNICIPAIS } from '../../utils/rbac';
+import { LISTA_DIRECOES_MUNICIPAIS, matchesProtocolToDirecao } from '../../utils/rbac';
 import { descarregarPdfSeguro, converterProtocoloParaPdfOptions } from '../../utils/pdfDocumentGenerator';
 import { ComunicadoInstitucional } from '../../types';
 import { apiData } from '../../services/apiData';
@@ -49,6 +51,9 @@ interface AdminAtendenteBalcaoProps {
   userEmail?: string;
   userNome?: string;
   userCargo?: string;
+  direcaoId?: string;
+  direcaoNome?: string;
+  ambitoTipo?: string;
   onShowFeedback?: (msg: string) => void;
 }
 
@@ -57,12 +62,65 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
   userEmail = 'atendimento@cacuaco.gov.ao',
   userNome = 'Maria João (Balcão Único)',
   userCargo = 'Técnico de Atendimento ao Munícipe',
+  direcaoId,
+  direcaoNome,
+  ambitoTipo,
   onShowFeedback
 }) => {
   // Divisão Estrita por Abas solicitadas:
   // ABA 1: Protocolos do Público
   // ABA 2: Documentos & SMS Diretos
   const [activeTab, setActiveTab] = useState<'protocolos' | 'documentos_sms'>('protocolos');
+
+  // Determina se este operador é Atendente Setorial de uma Direção ou Atendente Geral do Balcão Central
+  // Regra Municipal:
+  // - Atendente Geral: recebe protocolos gerais, contactos gerais, conselhos municipais e despachos centrais.
+  // - Atendentes Setoriais: só recebem o que provém / pertence à sua respetiva Direção Municipal.
+  const isSectoral = Boolean(direcaoId && direcaoId !== 'geral' && direcaoId !== 'todos');
+
+  // Função auxiliar de filtragem de protocolos para o atendente
+  const filterProtocolsForAttendant = (list: CitizenProtocol[]): CitizenProtocol[] => {
+    if (isSectoral && direcaoId) {
+      return list.filter(p => matchesProtocolToDirecao(p, direcaoId));
+    }
+    return list;
+  };
+
+  // Função auxiliar de filtragem de comunicados / SMS para o atendente
+  const filterComunicadosForAttendant = (allComunicados: ComunicadoInstitucional[]): ComunicadoInstitucional[] => {
+    if (isSectoral && direcaoId) {
+      return allComunicados.filter(c => {
+        const matchDir = c.direcaoDestinoId === direcaoId || c.direcaoOrigemId === direcaoId;
+        const matchAtendente = c.destinatarioTipo === 'atendente' && (
+          c.destinatarioNome?.toLowerCase().includes(direcaoId.toLowerCase()) ||
+          (direcaoNome && c.destinatarioNome?.toLowerCase().includes(direcaoNome.toLowerCase())) ||
+          c.direcaoDestinoId === direcaoId
+        );
+        const matchDirectUser = (userEmail && ((c as any).destinatarioEmail?.toLowerCase() === userEmail.toLowerCase() || c.remetenteEmail?.toLowerCase() === userEmail.toLowerCase())) ||
+          (userNome && c.destinatarioNome?.toLowerCase().includes(userNome.toLowerCase()));
+        return matchDir || matchAtendente || matchDirectUser;
+      });
+    }
+
+    // Atendente Geral:
+    return allComunicados.filter(c => {
+      const isAtendenteGeral = c.destinatarioTipo === 'atendente' || 
+                               c.destinatarioTipo === 'balcao_unico' ||
+                               c.destinatarioTipo === 'todos' ||
+                               c.direcaoDestinoId === 'atendimento' ||
+                               c.direcaoDestinoId === 'todos' ||
+                               c.destinatarioNome?.toLowerCase().includes('atend') ||
+                               c.destinatarioNome?.toLowerCase().includes('balc') ||
+                               (userNome && c.destinatarioNome?.toLowerCase().includes(userNome.toLowerCase())) ||
+                               (userEmail && ((c as any).destinatarioEmail?.toLowerCase() === userEmail.toLowerCase() || c.remetenteEmail?.toLowerCase() === userEmail.toLowerCase())) ||
+                               c.canal === 'sms' ||
+                               Boolean(c.smsEntregue) ||
+                               c.tipoComunicado?.toLowerCase().includes('sms') ||
+                               c.canal === 'circular_geral' ||
+                               c.tipoComunicado === 'Ordem de Serviço';
+      return isAtendenteGeral;
+    });
+  };
 
   // Estado dos Protocolos (Aba 1)
   const [protocolos, setProtocolos] = useState<CitizenProtocol[]>([]);
@@ -82,35 +140,19 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
   const [expandedDocsMap, setExpandedDocsMap] = useState<Record<string, boolean>>({});
   const [replyingDocId, setReplyingDocId] = useState<string | null>(null);
   const [replyTextMap, setReplyTextMap] = useState<Record<string, string>>({});
+  const [showDiagnosticoModal, setShowDiagnosticoModal] = useState<boolean>(false);
 
   // Carregar dados
   const loadData = () => {
     // Carregar protocolos
     const allProtocols = getStoredProtocols();
-    setProtocolos(allProtocols);
+    setProtocolos(filterProtocolsForAttendant(allProtocols));
 
-    // Carregar comunicados e filtrar os pertinentes ao atendimento / circulares gerais
+    // Carregar comunicados e filtrar conforme as regras do atendente
     const allComunicados = getStoredComunicadosInstitucionais();
-    let directToAtendimento = allComunicados.filter(c => {
-      const isAtendente = c.destinatarioTipo === 'atendente' || 
-                          c.destinatarioTipo === 'balcao_unico' ||
-                          c.destinatarioTipo === 'todos' ||
-                          c.direcaoDestinoId === 'atendimento' ||
-                          c.direcaoDestinoId === 'todos' ||
-                          c.destinatarioNome?.toLowerCase().includes('atend') ||
-                          c.destinatarioNome?.toLowerCase().includes('balc') ||
-                          c.destinatarioNome?.toLowerCase().includes('bruno') ||
-                          c.destinatarioNome?.toLowerCase().includes('atalaia') ||
-                          (userNome && c.destinatarioNome?.toLowerCase().includes(userNome.toLowerCase())) ||
-                          (userEmail && ((c as any).destinatarioEmail?.toLowerCase() === userEmail.toLowerCase() || c.remetenteEmail?.toLowerCase() === userEmail.toLowerCase())) ||
-                          c.canal === 'sms' ||
-                          Boolean(c.smsEntregue) ||
-                          c.tipoComunicado?.toLowerCase().includes('sms');
-      const isCircularGeral = c.canal === 'circular_geral' || c.tipoComunicado === 'Ordem de Serviço';
-      return isAtendente || isCircularGeral;
-    });
+    let directToAtendimento = filterComunicadosForAttendant(allComunicados);
 
-    if (directToAtendimento.length === 0 && allComunicados.length > 0) {
+    if (directToAtendimento.length === 0 && !isSectoral && allComunicados.length > 0) {
       directToAtendimento = allComunicados.slice(0, 10);
     }
     setDocumentosSms(directToAtendimento);
@@ -122,7 +164,7 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
     // Sincronização remota inicial
     sincronizarProtocolosComFirestore().then(prots => {
       if (Array.isArray(prots) && prots.length > 0) {
-        setProtocolos(prots);
+        setProtocolos(filterProtocolsForAttendant(prots));
       }
     }).catch(() => {});
 
@@ -171,8 +213,8 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
             if (!map.has(key)) map.set(key, p);
           });
           const merged = Array.from(map.values());
-          setProtocolos(merged);
           saveStoredProtocols(merged);
+          setProtocolos(filterProtocolsForAttendant(merged));
         }
       }, (err) => console.warn('Erro ao escutar protocolos em tempo real:', err));
     } catch {}
@@ -183,25 +225,8 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
       unsubComunicados = onSnapshot(collection(db, 'comunicados_institucionais'), (snapshot) => {
         if (!snapshot.empty) {
           const coms = snapshot.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data() } as ComunicadoInstitucional));
-          let direct = coms.filter(c => 
-            c.destinatarioTipo === 'atendente' || 
-            c.destinatarioTipo === 'balcao_unico' ||
-            c.destinatarioTipo === 'todos' ||
-            c.direcaoDestinoId === 'atendimento' ||
-            c.direcaoDestinoId === 'todos' ||
-            c.destinatarioNome?.toLowerCase().includes('atend') ||
-            c.destinatarioNome?.toLowerCase().includes('balc') ||
-            c.destinatarioNome?.toLowerCase().includes('bruno') ||
-            c.destinatarioNome?.toLowerCase().includes('atalaia') ||
-            (userNome && c.destinatarioNome?.toLowerCase().includes(userNome.toLowerCase())) ||
-            (userEmail && ((c as any).destinatarioEmail?.toLowerCase() === userEmail.toLowerCase() || c.remetenteEmail?.toLowerCase() === userEmail.toLowerCase())) ||
-            c.canal === 'sms' ||
-            Boolean(c.smsEntregue) ||
-            c.tipoComunicado?.toLowerCase().includes('sms') ||
-            c.canal === 'circular_geral' ||
-            c.tipoComunicado === 'Ordem de Serviço'
-          );
-          if (direct.length > 0) {
+          const direct = filterComunicadosForAttendant(coms);
+          if (direct.length > 0 || isSectoral) {
             setDocumentosSms(direct);
           }
         }
@@ -209,30 +234,13 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
     } catch {}
 
     const handleProtocolChange = () => {
-      setProtocolos(getStoredProtocols());
+      setProtocolos(filterProtocolsForAttendant(getStoredProtocols()));
     };
 
     const handleComunicadoChange = () => {
       const allComunicados = getStoredComunicadosInstitucionais();
-      let direct = allComunicados.filter(c => 
-        c.destinatarioTipo === 'atendente' || 
-        c.destinatarioTipo === 'balcao_unico' ||
-        c.destinatarioTipo === 'todos' ||
-        c.direcaoDestinoId === 'atendimento' ||
-        c.direcaoDestinoId === 'todos' ||
-        c.destinatarioNome?.toLowerCase().includes('atend') ||
-        c.destinatarioNome?.toLowerCase().includes('balc') ||
-        c.destinatarioNome?.toLowerCase().includes('bruno') ||
-        c.destinatarioNome?.toLowerCase().includes('atalaia') ||
-        (userNome && c.destinatarioNome?.toLowerCase().includes(userNome.toLowerCase())) ||
-        (userEmail && ((c as any).destinatarioEmail?.toLowerCase() === userEmail.toLowerCase() || c.remetenteEmail?.toLowerCase() === userEmail.toLowerCase())) ||
-        c.canal === 'sms' ||
-        Boolean(c.smsEntregue) ||
-        c.tipoComunicado?.toLowerCase().includes('sms') ||
-        c.canal === 'circular_geral' ||
-        c.tipoComunicado === 'Ordem de Serviço'
-      );
-      if (direct.length === 0 && allComunicados.length > 0) {
+      let direct = filterComunicadosForAttendant(allComunicados);
+      if (direct.length === 0 && !isSectoral && allComunicados.length > 0) {
         direct = allComunicados.slice(0, 10);
       }
       setDocumentosSms(direct);
@@ -251,7 +259,7 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
       window.removeEventListener('cacuaco_comunicados_changed', handleComunicadoChange);
       window.removeEventListener('municipal_data_changed', handleProtocolChange);
     };
-  }, []);
+  }, [direcaoId, direcaoNome, userEmail, userNome, isSectoral]);
 
   // Quando o atendente abre a aba de SMS/Documentos ou entra no Balcão, marca mensagens como lidas
   useEffect(() => {
@@ -614,20 +622,46 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
       <div className="bg-white px-4 py-3 rounded-xl border border-slate-200 shadow-2xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h1 className="text-sm sm:text-base font-bold text-slate-900 tracking-tight">
-              BALCÃO ÚNICO DE ATENDIMENTO AO MUNÍCIPE
-            </h1>
+            <div className="flex items-center gap-2">
+              <h1 className="text-sm sm:text-base font-bold text-slate-900 tracking-tight">
+                {isSectoral 
+                  ? `BALCÃO DE ATENDIMENTO SETORIAL - ${(direcaoNome || direcaoId || '').toUpperCase()}`
+                  : 'BALCÃO ÚNICO DE ATENDIMENTO AO MUNÍCIPE (CENTRAL)'}
+              </h1>
+              {isSectoral ? (
+                <span className="text-[10px] font-mono font-bold bg-amber-100 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-md">
+                  Âmbito Setorial
+                </span>
+              ) : (
+                <span className="text-[10px] font-mono font-bold bg-blue-100 text-[#1054A3] border border-blue-200 px-2 py-0.5 rounded-md">
+                  Balcão Central
+                </span>
+              )}
+            </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              Triagem de requerimentos, denúncias e conselhos com encaminhamento setorial.
+              {isSectoral
+                ? 'Triagem especializada: protocolos e expedientes restritos à respetiva Direção Municipal.'
+                : 'Triagem central: requerimentos gerais, contactos de munícipes, conselhos municipais e despachos centrais.'}
             </p>
           </div>
 
-          {/* Cartão de Operador Ativo */}
-          <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-lg shrink-0">
-            <User className="w-4 h-4 text-slate-500" />
-            <div className="text-left text-xs">
-              <span className="font-semibold text-slate-800">{userNome}</span>
-              <span className="text-[10px] text-slate-500 ml-1.5">• Atendente</span>
+          {/* Ações do Cabeçalho & Operador Ativo */}
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowDiagnosticoModal(true)}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-blue-50 text-[#1054A3] hover:bg-blue-100 border border-blue-200 text-xs font-semibold cursor-pointer transition-colors shadow-2xs"
+              title="Utilitário de Diagnóstico & Conferência de IDs no Firestore"
+            >
+              <Database className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Diagnóstico Firestore</span>
+            </button>
+            <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-lg">
+              <User className="w-4 h-4 text-slate-500" />
+              <div className="text-left text-xs">
+                <span className="font-semibold text-slate-800">{userNome}</span>
+                <span className="text-[10px] text-slate-500 ml-1.5">• Atendente</span>
+              </div>
             </div>
           </div>
         </div>
@@ -1430,6 +1464,13 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
           </div>
         </div>
       )}
+
+      {/* MODAL DE DIAGNÓSTICO & CONFERÊNCIA DE IDS FIRESTORE */}
+      <AdminProtocolosDiagnosticoModal
+        isOpen={showDiagnosticoModal}
+        onClose={() => setShowDiagnosticoModal(false)}
+        onShowFeedback={onShowFeedback}
+      />
 
     </div>
   );

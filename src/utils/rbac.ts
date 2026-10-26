@@ -967,8 +967,259 @@ export const matchesProtocolToDirecao = (
  * - As SMS e pedidos de munícipes/instituições caem de imediato para o Atendente Geral (Balcão Único)
  *   e para o Atendente da Área Específica (Direção competente).
  * - Para o Administrador Geral / Auxiliar (Nível 1 & 2), o protocolo só cai na caixa de entrada se
- *   o atendente tiver validado e permitido/encaminhado o protocolo (encaminhadoPorAtendente ou status Encaminhado).
- * - Atendente Setorial / Gestor de Direção: Vê de imediato os protocolos da sua área específica.
+/**
+ * DETERMINA A DIREÇÃO MUNICIPAL TUTELAR / GOVERNANTE DE UMA INSTITUIÇÃO:
+ * - Escolas, Liceus, Colégios -> Direção Municipal da Educação
+ * - Hospitais, Centros de Saúde, Postos -> Direção Municipal da Saúde
+ * - Transportes, Frotas -> Direção Municipal de Transportes, Tráfego e Mobilidade
+ * - Mercados, Cantinas, Armazéns -> Direção de Promoção Económica e Desenvolvimento
+ * - Outras áreas setoriais mapeadas diretamente para a direção competente
+ */
+export const getDirecaoGovernanteDaInstituicao = (
+  instituicaoNome?: string,
+  categoria?: string,
+  areaSetorial?: string
+): { id: string; nome: string; sigla: string } => {
+  const combined = `${instituicaoNome || ''} ${categoria || ''} ${areaSetorial || ''}`.toLowerCase();
+
+  if (combined.includes('escola') || combined.includes('ensino') || combined.includes('liceu') || combined.includes('colegio') || combined.includes('colégio') || combined.includes('magistério') || combined.includes('mutu') || combined.includes('educa')) {
+    return { id: 'educacao', nome: 'Direção Municipal da Educação', sigla: 'DME' };
+  }
+  if (combined.includes('saúde') || combined.includes('saude') || combined.includes('hospital') || combined.includes('maternidade') || combined.includes('clínica') || combined.includes('clinica') || combined.includes('posto de saúde') || combined.includes('centro de saúde')) {
+    return { id: 'saude', nome: 'Direção Municipal da Saúde', sigla: 'DMS' };
+  }
+  if (combined.includes('transporte') || combined.includes('tráfego') || combined.includes('trafego') || combined.includes('mobilidade') || combined.includes('táxi') || combined.includes('paragem')) {
+    return { id: 'transportes', nome: 'Direção Municipal de Transportes, Tráfego e Mobilidade', sigla: 'DMTTM' };
+  }
+  if (combined.includes('mercado') || combined.includes('feira') || combined.includes('comércio') || combined.includes('comercio') || combined.includes('cantina') || combined.includes('armazém') || combined.includes('armazem') || combined.includes('económ') || combined.includes('econom') || combined.includes('promo')) {
+    return { id: 'promocao', nome: 'Direção de Promoção Económica e Desenvolvimento', sigla: 'DMPDEI' };
+  }
+  if (combined.includes('ambiente') || combined.includes('resíduo') || combined.includes('residuo') || combined.includes('saneamento') || combined.includes('lixo') || combined.includes('limpeza')) {
+    return { id: 'ambiente', nome: 'Direção do Ambiente, Gestão de Resíduos e Saneamento', sigla: 'DMAGRS' };
+  }
+  if (combined.includes('infraestrutura') || combined.includes('urbanismo') || combined.includes('habitação') || combined.includes('obra') || combined.includes('construção')) {
+    return { id: 'obras', nome: 'Direção de Infraestruturas, Urbanismo e Habitação', sigla: 'DMIUH' };
+  }
+  if (combined.includes('energia') || combined.includes('água') || combined.includes('agua') || combined.includes('chafariz')) {
+    return { id: 'energia', nome: 'Direção de Energia e Águas', sigla: 'DMEA' };
+  }
+  if (combined.includes('agricultura') || combined.includes('pesca') || combined.includes('pecuária') || combined.includes('campo')) {
+    return { id: 'agricultura', nome: 'Direção da Agricultura, Pecuária e Pescas', sigla: 'DMAPP' };
+  }
+  if (combined.includes('social') || combined.includes('cultura') || combined.includes('juventude') || combined.includes('desporto')) {
+    return { id: 'social', nome: 'Direção de Ação Social, Cultura e Juventude', sigla: 'DMASCTJD' };
+  }
+  if (combined.includes('fiscal') || combined.includes('vistoria') || combined.includes('postura')) {
+    return { id: 'fiscalizacao', nome: 'Direção de Fiscalização e Segurança Comunitária', sigla: 'DMF' };
+  }
+
+  // Fallback padrão: Educação
+  return { id: 'educacao', nome: 'Direção Municipal da Educação', sigla: 'DME' };
+};
+
+export interface DestinatarioPermitidoOption {
+  id: string;
+  nome: string;
+  grupo: 'Governo & Direção Tutelar' | 'Administração Municipal' | 'Portal Municipal' | 'Atendimento ao Munícipe' | 'Direções Municipais' | 'Instituições Subordinadas';
+  destinatarioTipo: 'admin_geral' | 'direcao' | 'gestor_conteudo' | 'atendente' | 'escola';
+}
+
+/**
+ * REGRAS DE ROTEAMENTO DE ENVIO DE SMS & COMUNICADOS:
+ * 1. Instituições (Escolas, Hospitais, etc.): SÓ podem enviar pedidos para a sua Direção tutelar.
+ * 2. Direções Municipais: Podem enviar para Admin Geral, Gestor de Conteúdo, Atendente Geral e Atendente da sua própria Direção.
+ * 3. Administração Geral: Pode enviar para todas as Direções, Instituições e Atendentes.
+ */
+export const getDestinatariosPermitidosEnvio = (user: {
+  nivel?: string;
+  direcaoId?: string;
+  direcaoNome?: string;
+  instituicaoDesignada?: string;
+  instituicoesIds?: string[];
+  cargo?: string;
+}): { options: DestinatarioPermitidoOption[]; defaultDestinoId: string; locked: boolean; lockedReason?: string } => {
+  const isInstitution = 
+    user.nivel === 'coordenador_instituicao' ||
+    user.nivel === 'gestor_instituicao' ||
+    user.nivel === 'operador_institucional' ||
+    user.nivel === 'operador' ||
+    Boolean(user.instituicaoDesignada && !user.direcaoId);
+
+  // 1. REGRA: Instituições (Escolas, Hospitais, etc.) podem comunicar com:
+  //    - Sua respetiva Direção Tutelar
+  //    - Atendente da sua própria Direção (Atendente Setorial)
+  //    - Atendente Geral (Balcão Central)
+  //    - Gestor de Conteúdo (Redação do Portal Municipal)
+  if (isInstitution) {
+    const governante = getDirecaoGovernanteDaInstituicao(
+      user.instituicaoDesignada || user.cargo,
+      undefined,
+      user.direcaoId
+    );
+    const options: DestinatarioPermitidoOption[] = [
+      {
+        id: governante.id,
+        nome: governante.nome,
+        grupo: 'Governo & Direção Tutelar',
+        destinatarioTipo: 'direcao'
+      },
+      {
+        id: `atendente_setorial_${governante.id}`,
+        nome: `Atendente Setorial (${governante.nome})`,
+        grupo: 'Atendimento ao Munícipe',
+        destinatarioTipo: 'atendente'
+      },
+      {
+        id: 'atendente_geral',
+        nome: 'Atendente Geral (Balcão Central)',
+        grupo: 'Atendimento ao Munícipe',
+        destinatarioTipo: 'atendente'
+      },
+      {
+        id: 'gestor_conteudo',
+        nome: 'Gestor de Conteúdo (Redação do Portal)',
+        grupo: 'Portal Municipal',
+        destinatarioTipo: 'gestor_conteudo'
+      }
+    ];
+
+    return {
+      options,
+      defaultDestinoId: governante.id,
+      locked: false,
+      lockedReason: `Regra Municipal: Comunicações da instituição autorizadas com a sua Direção Tutelar (${governante.sigla}), Atendente Setorial/Geral e Gestor de Conteúdo.`
+    };
+  }
+
+  // 2. REGRA: Direções Municipais podem enviar para:
+  //    - Admin Geral (Administração Municipal)
+  //    - Gestor de Conteúdo (Redação do Portal)
+  //    - Atendente Geral (Balcão Único Central)
+  //    - Atendente da sua respetiva Direção
+  //    - Instituições da sua própria área
+  const isDirecao = Boolean(
+    user.direcaoId && 
+    user.direcaoId !== 'geral' && 
+    user.direcaoId !== 'todos' && 
+    (user.nivel === 'gestor_direcao' || user.nivel === 'gestor_institucional' || user.nivel === 'diretor' || (user.nivel as any) === 'diretor_municipal')
+  );
+
+  if (isDirecao) {
+    const dirId = user.direcaoId!;
+    const dirObj = LISTA_DIRECOES_MUNICIPAIS.find(d => d.id === dirId) || { id: dirId, nome: user.direcaoNome || 'Direção Municipal' };
+
+    const options: DestinatarioPermitidoOption[] = [
+      {
+        id: 'admin_geral',
+        nome: 'Administração Geral (Gabinete do Administrador Geral)',
+        grupo: 'Administração Municipal',
+        destinatarioTipo: 'admin_geral'
+      },
+      {
+        id: 'gestor_conteudo',
+        nome: 'Gestor de Conteúdo (Redação do Portal Municipal)',
+        grupo: 'Portal Municipal',
+        destinatarioTipo: 'gestor_conteudo'
+      },
+      {
+        id: 'atendente_geral',
+        nome: 'Atendente Geral (Balcão Único Central)',
+        grupo: 'Atendimento ao Munícipe',
+        destinatarioTipo: 'atendente'
+      },
+      {
+        id: `atendente_setorial_${dirId}`,
+        nome: `Atendente da Direção (${dirObj.nome})`,
+        grupo: 'Atendimento ao Munícipe',
+        destinatarioTipo: 'atendente'
+      }
+    ];
+
+    // Adiciona instituições da pasta da direção
+    if (dirId === 'educacao') {
+      options.push(
+        { id: 'todas_escolas', nome: 'Rede Escolar de Cacuaco (Todas as Escolas)', grupo: 'Instituições Subordinadas', destinatarioTipo: 'escola' },
+        { id: 'escola_mutu', nome: 'Magistério Mutu-ya-Kevela Cacuaco', grupo: 'Instituições Subordinadas', destinatarioTipo: 'escola' },
+        { id: 'escola_4001', nome: 'Complexo Escolar nº 4001 - Vila Sede', grupo: 'Instituições Subordinadas', destinatarioTipo: 'escola' }
+      );
+    } else if (dirId === 'saude') {
+      options.push(
+        { id: 'hospital_cacuaco', nome: 'Hospital Municipal de Cacuaco', grupo: 'Instituições Subordinadas', destinatarioTipo: 'escola' },
+        { id: 'centro_kicolo', nome: 'Centro Materno-Infantil do Kicolo', grupo: 'Instituições Subordinadas', destinatarioTipo: 'escola' }
+      );
+    }
+
+    return {
+      options,
+      defaultDestinoId: 'admin_geral',
+      locked: false
+    };
+  }
+
+  // 3. REGRA: Atendentes (Geral ou Setorial)
+  if (user.nivel === 'atendimento_municipe' || (user.nivel as string) === 'atendente') {
+    if (user.direcaoId && user.direcaoId !== 'geral' && user.direcaoId !== 'todos') {
+      const dirObj = LISTA_DIRECOES_MUNICIPAIS.find(d => d.id === user.direcaoId);
+      return {
+        options: [
+          {
+            id: user.direcaoId,
+            nome: dirObj ? dirObj.nome : 'Direção Municipal Responsável',
+            grupo: 'Governo & Direção Tutelar',
+            destinatarioTipo: 'direcao'
+          },
+          {
+            id: 'admin_geral',
+            nome: 'Administração Geral (Gabinete do Administrador Geral)',
+            grupo: 'Administração Municipal',
+            destinatarioTipo: 'admin_geral'
+          }
+        ],
+        defaultDestinoId: user.direcaoId,
+        locked: false
+      };
+    }
+  }
+
+  // 4. ADMIN GERAL / ADMIN AUXILIAR: Envia para todas as Direções, Atendentes, Gestor de Conteúdo e Escolas
+  const allOptions: DestinatarioPermitidoOption[] = [
+    { id: 'admin_geral', nome: 'Gabinete do Administrador Geral', grupo: 'Administração Municipal', destinatarioTipo: 'admin_geral' },
+    { id: 'gestor_conteudo', nome: 'Gestor de Conteúdo (Redação do Portal)', grupo: 'Portal Municipal', destinatarioTipo: 'gestor_conteudo' },
+    { id: 'atendente_geral', nome: 'Atendente Geral (Balcão Central)', grupo: 'Atendimento ao Munícipe', destinatarioTipo: 'atendente' }
+  ];
+
+  LISTA_DIRECOES_MUNICIPAIS.forEach(dir => {
+    allOptions.push({
+      id: dir.id,
+      nome: dir.nome,
+      grupo: 'Direções Municipais',
+      destinatarioTipo: 'direcao'
+    });
+    allOptions.push({
+      id: `atendente_setorial_${dir.id}`,
+      nome: `Atendente Setorial (${dir.nome})`,
+      grupo: 'Atendimento ao Munícipe',
+      destinatarioTipo: 'atendente'
+    });
+  });
+
+  return {
+    options: allOptions,
+    defaultDestinoId: 'educacao',
+    locked: false
+  };
+};
+
+/**
+ * FILTRA PROTOCOLOS CONFORME O ÂMBITO DE ATENDIMENTO E REGRA DE TRAMITAÇÃO MUNICIPAL:
+ * - Atendente Setorial de Direção Específica:
+ *   SÓ recebe os protocolos que provêm / pertencem à sua respectiva Direção.
+ * - Atendente Geral / Balcão Central:
+ *   Recebe os protocolos gerais, contactos gerais, conselhos municipais e denúncias.
+ * - Administrador Geral / Auxiliar:
+ *   Visualiza protocolos validados e encaminhados pelo atendimento.
+ * - Gestor de Direção:
+ *   Visualiza os protocolos da sua área específica.
  */
 export const filterProtocolsByScope = <T extends { setorResponsavel?: string; categoria?: string; tipoPedido?: string; assunto?: string; encaminhadoPorAtendente?: boolean; status?: string }>(
   user: { nivel: NivelAcesso; ambitoTipo: AmbitoTipo; direcaoId?: string } | null | undefined,
@@ -977,24 +1228,32 @@ export const filterProtocolsByScope = <T extends { setorResponsavel?: string; ca
   if (!user) return [];
 
   // 1. Administrador Geral ou Auxiliar:
-  // As SMS/pedidos do portal caem no Admin apenas se o atendente tiver permitido/encaminhado o protocolo
   if (user.nivel === 'admin_geral' || user.nivel === 'admin_auxiliar') {
     return protocols.filter(p => p.encaminhadoPorAtendente === true || p.status === 'Encaminhado' || p.status === 'Respondido' || p.status === 'Concluído');
   }
 
-  // 2. Atendente Geral / Balcão Único (Âmbito Município):
-  // Cai imediatamente para triagem geral
-  if (user.ambitoTipo === 'municipio' || user.nivel === 'atendimento_municipe' || user.nivel === 'atendente') {
+  // 2. Atendente Setorial de Direção Específica:
+  // "as restantes atendentes so recebem o q provem de sua direcao. Entt eessa é a regra"
+  const isSectoralAttendant = (user.nivel === 'atendimento_municipe' || (user.nivel as string) === 'atendente') &&
+    Boolean(user.direcaoId && user.direcaoId !== 'geral' && user.direcaoId !== 'todos');
+
+  if (isSectoralAttendant) {
+    return protocols.filter(p => matchesProtocolToDirecao(p, user.direcaoId!));
+  }
+
+  // 3. Atendente Geral / Balcão Único Central (sem direção específica vinculada):
+  // "atendente geral pode receber os dados dos protocolocs, contactos gerais, conselhos e coisas assim"
+  if (user.nivel === 'atendimento_municipe' || (user.nivel as string) === 'atendente' || user.ambitoTipo === 'municipio') {
     return protocols;
   }
 
-  // 3. Atendente da Área Específica ou Gestor de Direção:
+  // 4. Gestor de Direção:
   // Cai imediatamente para a sua direção/área específica
   if (user.ambitoTipo === 'direcao' && user.direcaoId) {
     return protocols.filter(p => matchesProtocolToDirecao(p, user.direcaoId!));
   }
 
-  // 4. Caso o utilizador tenha âmbito de instituição, filtra pelos protocolos da instituição
+  // 5. Caso o utilizador tenha âmbito de instituição, filtra pelos protocolos da instituição
   return protocols;
 };
 
