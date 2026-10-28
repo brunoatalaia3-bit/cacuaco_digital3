@@ -142,7 +142,104 @@ export const Contactos: React.FC = () => {
 
     const nomeEnvio = isAnonimo ? 'Munícipe Anónimo / Confidencial' : formNome;
     const biEnvio = isAnonimo ? 'CONFIDENCIAL' : formBI;
-    const catEnvio = selectedChannel === 'conselhos' ? `Conselho ${formConselhoAlvo}` : formCategoria;
+
+    let catEnvio = formCategoria;
+    let tipoEnvio = formTipo;
+    let prioridadeEnvio = formPrioridade;
+    let assuntoEnvio = formAssunto.trim();
+    let mensagemEnvio = formDescricao.trim();
+    let canalOrigemEnvio: 'contacto_geral' | 'cmpc' | 'conselhos' = 'contacto_geral';
+    let conselhoAlvoEnvio: string | undefined = undefined;
+    let nomeConselhoAlvoEnvio: string | undefined = undefined;
+    let organizacaoEnvio: string | undefined = undefined;
+
+    if (selectedChannel === 'conselhos') {
+      canalOrigemEnvio = 'conselhos';
+      const conselhoMap: Record<string, { nome: string; sigla: string }> = {
+        'CACC': { nome: 'Conselho Municipal de Auscultação da Comunidade', sigla: 'CMAC / CACC' },
+        'CMJ': { nome: 'Conselho Municipal da Juventude', sigla: 'CMJ' },
+        'CMAS': { nome: 'Conselho Municipal de Acção Social', sigla: 'CMAS' }
+      };
+      const infoConselho = conselhoMap[formConselhoAlvo] || { nome: `Conselho Municipal (${formConselhoAlvo})`, sigla: formConselhoAlvo };
+      conselhoAlvoEnvio = infoConselho.sigla;
+      nomeConselhoAlvoEnvio = infoConselho.nome;
+      organizacaoEnvio = formBairro || 'Cidadão / Sociedade Civil';
+      catEnvio = `Conselhos Municipais: ${infoConselho.sigla}`;
+      tipoEnvio = 'Sugestão';
+      prioridadeEnvio = 'Alta';
+      assuntoEnvio = `[CONSELHOS MUNICIPAIS - ${infoConselho.sigla}] ${formAssunto.trim()}`;
+
+      mensagemEnvio = [
+        `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
+        `SUBMISSÃO AO CONSELHO MUNICIPAL`,
+        `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
+        `• CANAL DE ORIGEM: Participação Comunitária / Conselhos Municipais`,
+        `• CONSELHO SELECIONADO: ${infoConselho.nome} (${infoConselho.sigla})`,
+        `• ORGANIZAÇÃO / REPRESENTAÇÃO: ${organizacaoEnvio}`,
+        `• NOME DO REPRESENTANTE: ${nomeEnvio}`,
+        `• CONTACTO TELEFÓNICO: ${formTelefone}`,
+        `• CORREIO ELETRÓNICO: ${formEmail || 'Não informado'}`,
+        `• B.I. DO REPRESENTANTE: ${biEnvio}`,
+        `• DISTRITO URBANO: ${formDistrito || 'Cacuaco'}`,
+        `• DESTINATÁRIO INICIAL: Atendente Geral (Balcão Central) para Registo, Triagem e Reencaminhamento ao Secretariado Competente`,
+        `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
+        `TÍTULO DA PROPOSTA / ASSUNTO:`,
+        `${formAssunto.trim()}`,
+        ``,
+        `DETALHES DO CONTRIBUTO / PROPOSTA / PEDIDO DE AUDIÊNCIA:`,
+        `${formDescricao.trim()}`
+      ].join('\n');
+    } else if (selectedChannel === 'cmpc') {
+      canalOrigemEnvio = 'cmpc';
+      catEnvio = 'Comissão Municipal de Proteção Civil (CMPC)';
+      tipoEnvio = 'Denúncia';
+      prioridadeEnvio = 'Urgente';
+      assuntoEnvio = `[CANAL DE DENÚNCIA / CMPC] ${formAssunto.trim()}`;
+
+      mensagemEnvio = [
+        `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
+        `CANAL DE DENÚNCIA & PROTEÇÃO CIVIL (CMPC)`,
+        `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
+        `• CANAL DE ORIGEM: Piquete Municipal de Proteção Civil & Canal de Denúncia`,
+        `• PONTO DE REFERÊNCIA / LOCAL DO RISCO: ${formBairro || 'Não especificado'}`,
+        `• DISTRITO URBANO: ${formDistrito || 'Cacuaco'}`,
+        `• COMUNICANTE / MUNÍCIPE: ${nomeEnvio}`,
+        `• CONTACTO TELEFÓNICO: ${formTelefone}`,
+        `• CORREIO ELETRÓNICO: ${formEmail || 'Não informado'}`,
+        `• B.I.: ${biEnvio}`,
+        `• GRAVIDADE / RISCO: Ocorrência Prioritária de Proteção Civil`,
+        `• DESTINATÁRIO INICIAL: Atendente Geral (Balcão Central) para Triagem e Reencaminhamento aos Serviços Competentes`,
+        `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
+        `ASSUNTO / TIPO DE RISCO:`,
+        `${formAssunto.trim()}`,
+        ``,
+        `DESCRIÇÃO DETALHADA DO RISCO / OCORRÊNCIA:`,
+        `${formDescricao.trim()}`
+      ].join('\n');
+    } else {
+      canalOrigemEnvio = 'contacto_geral';
+      mensagemEnvio = [
+        `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
+        `📝 CONTACTO GERAL DO MUNÍCIPE (BALCÃO DIGITAL)`,
+        `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
+        `• CANAL DE ORIGEM: Falar Connosco / Contacto Geral`,
+        `• TIPO DE PEDIDO: ${formTipo}`,
+        `• CATEGORIA: ${formCategoria}`,
+        `• MUNÍCIPE: ${nomeEnvio}`,
+        `• B.I. / IDENTIFICAÇÃO: ${biEnvio}`,
+        `• TELEFONE: ${formTelefone}`,
+        `• CORREIO ELETRÓNICO: ${formEmail || 'Não informado'}`,
+        `• DISTRITO URBANO: ${formDistrito}`,
+        `• BAIRRO / MORADA: ${formBairro || 'Não especificado'}`,
+        `• DESTINATÁRIO INICIAL: Atendente Geral (Balcão Central) para Triagem e Encaminhamento`,
+        `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
+        `ASSUNTO:`,
+        `${formAssunto.trim()}`,
+        ``,
+        `MENSAGEM:`,
+        `${formDescricao.trim()}`
+      ].join('\n');
+    }
 
     const created = createNewProtocol({
       cidadaoNome: nomeEnvio,
@@ -151,12 +248,16 @@ export const Contactos: React.FC = () => {
       bi: biEnvio,
       distrito: formDistrito,
       bairro: formBairro || 'Não especificado',
-      tipoPedido: formTipo,
+      tipoPedido: tipoEnvio,
       categoria: catEnvio,
-      prioridade: formPrioridade,
-      assunto: formAssunto,
-      mensagem: formDescricao,
-      anexos: formAnexos
+      prioridade: prioridadeEnvio,
+      assunto: assuntoEnvio,
+      mensagem: mensagemEnvio,
+      anexos: formAnexos,
+      canalOrigem: canalOrigemEnvio,
+      conselhoAlvo: conselhoAlvoEnvio,
+      nomeConselhoAlvo: nomeConselhoAlvoEnvio,
+      organizacaoRepresentada: organizacaoEnvio
     });
 
     setGeneratedProtocol(created);

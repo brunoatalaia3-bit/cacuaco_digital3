@@ -65,10 +65,13 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
   ambitoTipo,
   onShowFeedback
 }) => {
-  // Divisão Estrita por Abas solicitadas:
-  // ABA 1: Protocolos do Público
-  // ABA 2: Documentos & SMS Diretos
-  const [activeTab, setActiveTab] = useState<'protocolos' | 'documentos_sms'>('protocolos');
+  // Divisão Estrita por 4 Abas solicitadas:
+  // 1. Contactos Gerais
+  // 2. CMPC – Proteção Civil
+  // 3. Conselhos Municipais
+  // 4. Comunicações Internas (Documentos & SMS Diretos)
+  type AtendenteTab = 'contactos_gerais' | 'cmpc' | 'conselhos' | 'documentos_sms';
+  const [activeTab, setActiveTab] = useState<AtendenteTab>('contactos_gerais');
 
   // Determina se este operador é Atendente Setorial de uma Direção ou Atendente Geral do Balcão Central
   // Regra Municipal:
@@ -77,9 +80,16 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
   const isSectoral = Boolean(direcaoId && direcaoId !== 'geral' && direcaoId !== 'todos');
 
   // Função auxiliar de filtragem de protocolos para o atendente
+  // Conforme regra municipal expressa: submissões do canal de denúncia, conselhos municipais e contactos gerais
+  // caem SOMENTE para a Atendente Geral (Balcão Central). O Atendente Setorial só recebe o que foi formalmente
+  // validado e encaminhado pelo Balcão Central para a sua Direção respetiva.
   const filterProtocolsForAttendant = (list: CitizenProtocol[]): CitizenProtocol[] => {
     if (isSectoral && direcaoId) {
-      return list.filter(p => matchesProtocolToDirecao(p, direcaoId));
+      return list.filter(p => {
+        const isEncaminhado = p.status === 'Encaminhado' || p.encaminhadoPorAtendente === true;
+        if (!isEncaminhado) return false;
+        return (p as any).direcaoDestinoId === direcaoId || matchesProtocolToDirecao(p, direcaoId);
+      });
     }
     return list;
   };
@@ -120,10 +130,9 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
     });
   };
 
-  // Estado dos Protocolos (Aba 1)
+  // Estado dos Protocolos
   const [protocolos, setProtocolos] = useState<CitizenProtocol[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
-  const [filterTipo, setFilterTipo] = useState<string>('todos');
   const [filterStatus, setFilterStatus] = useState<'todos' | 'pendente' | 'encaminhado'>('pendente');
   const [selectedDestinoMap, setSelectedDestinoMap] = useState<Record<string, string>>({});
   const [expandedDescMap, setExpandedDescMap] = useState<Record<string, boolean>>({});
@@ -271,6 +280,41 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
   }, [activeTab]);
 
 
+  // Classificação oficial por canal de origem
+  const isCmpcProtocol = (p: CitizenProtocol) => {
+    if (p.canalOrigem === 'cmpc') return true;
+    if (p.protocolo && p.protocolo.startsWith('CMPC-')) return true;
+    const str = ((p.tipoPedido || '') + ' ' + (p.categoria || '') + ' ' + (p.assunto || '')).toLowerCase();
+    return str.includes('cmpc') || str.includes('proteção civil') || str.includes('protecao civil') || str.includes('denúncia') || str.includes('denuncia') || str.includes('desabamento') || str.includes('ravina') || str.includes('inundação') || str.includes('inundacao') || str.includes('risco');
+  };
+
+  const isConselhoProtocol = (p: CitizenProtocol) => {
+    if (isCmpcProtocol(p)) return false;
+    if (p.canalOrigem === 'conselhos') return true;
+    if (p.conselhoAlvo || (p as any).nomeConselhoAlvo || (p as any).organizacaoRepresentada) return true;
+    const str = ((p.tipoPedido || '') + ' ' + (p.categoria || '') + ' ' + (p.assunto || '')).toLowerCase();
+    return str.includes('conselh') || str.includes('auscultação') || str.includes('auscultacao') || str.includes('juventude') || str.includes('acção social') || str.includes('accao social');
+  };
+
+  const isContactoGeralProtocol = (p: CitizenProtocol) => {
+    return !isCmpcProtocol(p) && !isConselhoProtocol(p);
+  };
+
+  // Separação oficial das listas de protocolos por aba
+  const cmpcList = useMemo(() => protocolos.filter(isCmpcProtocol), [protocolos]);
+  const conselhosList = useMemo(() => protocolos.filter(isConselhoProtocol), [protocolos]);
+  const contactosGeraisList = useMemo(() => protocolos.filter(isContactoGeralProtocol), [protocolos]);
+
+  // Contagens por aba
+  const cmpcPendingCount = useMemo(() => cmpcList.filter(p => p.status === 'Recebido' || p.status === 'Em análise' || !p.encaminhadoPorAtendente).length, [cmpcList]);
+  const cmpcForwardedCount = useMemo(() => cmpcList.filter(p => p.status === 'Encaminhado' || p.encaminhadoPorAtendente).length, [cmpcList]);
+
+  const conselhosPendingCount = useMemo(() => conselhosList.filter(p => p.status === 'Recebido' || p.status === 'Em análise' || !p.encaminhadoPorAtendente).length, [conselhosList]);
+  const conselhosForwardedCount = useMemo(() => conselhosList.filter(p => p.status === 'Encaminhado' || p.encaminhadoPorAtendente).length, [conselhosList]);
+
+  const contactosGeraisPendingCount = useMemo(() => contactosGeraisList.filter(p => p.status === 'Recebido' || p.status === 'Em análise' || !p.encaminhadoPorAtendente).length, [contactosGeraisList]);
+  const contactosGeraisForwardedCount = useMemo(() => contactosGeraisList.filter(p => p.status === 'Encaminhado' || p.encaminhadoPorAtendente).length, [contactosGeraisList]);
+
   // Pre-computar contagens e sugestões padrão de destino
   const pendingProtocolsCount = useMemo(() => {
     return protocolos.filter(p => p.status === 'Recebido' || p.status === 'Em análise' || !p.encaminhadoPorAtendente).length;
@@ -282,6 +326,9 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
 
   // Determinar sugestão de destino com base nas regras municipais:
   const getDefaultDestino = (protocol: CitizenProtocol): string => {
+    if (isCmpcProtocol(protocol) || isConselhoProtocol(protocol)) {
+      return 'admin_geral';
+    }
     const tipo = (protocol.tipoPedido || '').toLowerCase();
     const cat = (protocol.categoria || '').toLowerCase();
     const txt = (protocol.assunto + ' ' + protocol.mensagem).toLowerCase();
@@ -524,9 +571,39 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
     }
   };
 
-  // Filtragem dos Protocolos (Aba 1)
+  // Lista base conforme a aba ativa do atendente
+  const currentTabBaseProtocols = useMemo(() => {
+    if (activeTab === 'cmpc') return cmpcList;
+    if (activeTab === 'conselhos') return conselhosList;
+    if (activeTab === 'contactos_gerais') return contactosGeraisList;
+    return [];
+  }, [activeTab, cmpcList, conselhosList, contactosGeraisList]);
+
+  // Contagens para os botões de estado da aba ativa
+  const currentTabPendingCount = useMemo(() => {
+    if (activeTab === 'cmpc') return cmpcPendingCount;
+    if (activeTab === 'conselhos') return conselhosPendingCount;
+    if (activeTab === 'contactos_gerais') return contactosGeraisPendingCount;
+    return 0;
+  }, [activeTab, cmpcPendingCount, conselhosPendingCount, contactosGeraisPendingCount]);
+
+  const currentTabForwardedCount = useMemo(() => {
+    if (activeTab === 'cmpc') return cmpcForwardedCount;
+    if (activeTab === 'conselhos') return conselhosForwardedCount;
+    if (activeTab === 'contactos_gerais') return contactosGeraisForwardedCount;
+    return 0;
+  }, [activeTab, cmpcForwardedCount, conselhosForwardedCount, contactosGeraisForwardedCount]);
+
+  const currentTabTotalCount = useMemo(() => {
+    if (activeTab === 'cmpc') return cmpcList.length;
+    if (activeTab === 'conselhos') return conselhosList.length;
+    if (activeTab === 'contactos_gerais') return contactosGeraisList.length;
+    return 0;
+  }, [activeTab, cmpcList.length, conselhosList.length, contactosGeraisList.length]);
+
+  // Filtragem dos Protocolos da aba ativa
   const filteredProtocols = useMemo(() => {
-    return protocolos.filter(p => {
+    return currentTabBaseProtocols.filter(p => {
       // Busca Global e Multi-Campo
       if (searchTerm.trim()) {
         const qRaw = searchTerm.toLowerCase().trim();
@@ -544,6 +621,8 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
         const pTipo = (p.tipoPedido || '').toLowerCase();
         const pCat = (p.categoria || '').toLowerCase();
         const pSetor = (p.setorResponsavel || '').toLowerCase();
+        const pConselho = ((p as any).nomeConselhoAlvo || '').toLowerCase();
+        const pOrg = ((p as any).organizacaoRepresentada || '').toLowerCase();
 
         const match =
           pNum.includes(qRaw) ||
@@ -559,22 +638,13 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
           pTipo.includes(qRaw) ||
           pCat.includes(qRaw) ||
           pSetor.includes(qRaw) ||
-          (qRaw === 'cmpc' && (pTipo.includes('proteção') || pCat.includes('proteção') || pNum.includes('cmpc'))) ||
-          (qRaw === 'conselho' && (pTipo.includes('conselh') || pCat.includes('conselh') || pAssunto.includes('conselh')));
+          pConselho.includes(qRaw) ||
+          pOrg.includes(qRaw);
 
         if (!match) return false;
       }
 
-      // Filtro de Tipo
-      if (filterTipo !== 'todos') {
-        const t = ((p.tipoPedido || '') + ' ' + (p.categoria || '')).toLowerCase();
-        if (filterTipo === 'denuncia' && !t.includes('denún') && !t.includes('denun') && !t.includes('cmpc') && !t.includes('ocorrên')) return false;
-        if (filterTipo === 'reclamacao' && !t.includes('reclam')) return false;
-        if (filterTipo === 'conselho' && !t.includes('conselh') && !t.includes('sugest') && !t.includes('parecer')) return false;
-        if (filterTipo === 'servico' && !t.includes('serviço') && !t.includes('servico') && !t.includes('requer')) return false;
-      }
-
-      // Filtro de Status (se estiver a pesquisar com texto, pesquisa em todos os status para nunca deixar de encontrar o protocolo)
+      // Filtro de Status
       if (!searchTerm.trim()) {
         if (filterStatus === 'pendente') {
           return p.status === 'Recebido' || p.status === 'Em análise' || !p.encaminhadoPorAtendente;
@@ -586,7 +656,7 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
 
       return true;
     });
-  }, [protocolos, searchTerm, filterTipo, filterStatus]);
+  }, [currentTabBaseProtocols, searchTerm, filterStatus]);
 
   // Filtragem dos Documentos & SMS Diretos (Aba 2)
   const filteredDocumentosSms = useMemo(() => {
@@ -660,70 +730,130 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
         </div>
       </div>
 
-      {/* 2. CARTÕES DE ESTATÍSTICA (NÚMEROS) - BAIXOS, NÚMEROS MÉDIOS, FUNDO BRANCO E BORDA SUTIL SLATE-200 */}
+      {/* 2. CARTÕES DE ESTATÍSTICA (NÚMEROS) - NÚMEROS MÉDIOS, FUNDO BRANCO E BORDA SUTIL SLATE-200 */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-        <div className="bg-white px-3 py-2 rounded-xl border border-slate-200 flex items-center justify-between shadow-2xs">
+        <div 
+          onClick={() => { setActiveTab('contactos_gerais'); setSearchTerm(''); }}
+          className={`px-3 py-2 rounded-xl border flex items-center justify-between shadow-2xs cursor-pointer transition-all ${
+            activeTab === 'contactos_gerais' ? 'bg-blue-50/60 border-[#1054A3]' : 'bg-white border-slate-200 hover:border-slate-300'
+          }`}
+        >
           <div className="flex items-center gap-2">
             <ClipboardList className="w-4 h-4 text-slate-500" />
-            <span className="text-xs font-medium text-slate-600">Total:</span>
+            <div className="text-left">
+              <span className="text-[11px] font-bold text-slate-700 block">Contactos Gerais</span>
+              <span className="text-[10px] text-slate-400">{contactosGeraisPendingCount} pendentes</span>
+            </div>
           </div>
-          <span className="text-sm font-bold text-slate-800">{protocolos.length}</span>
+          <span className="text-sm font-bold text-slate-800">{contactosGeraisList.length}</span>
         </div>
 
-        <div className="bg-white px-3 py-2 rounded-xl border border-slate-200 flex items-center justify-between shadow-2xs">
+        <div 
+          onClick={() => { setActiveTab('cmpc'); setSearchTerm(''); }}
+          className={`px-3 py-2 rounded-xl border flex items-center justify-between shadow-2xs cursor-pointer transition-all ${
+            activeTab === 'cmpc' ? 'bg-red-50/60 border-red-400' : 'bg-white border-slate-200 hover:border-slate-300'
+          }`}
+        >
           <div className="flex items-center gap-2">
-            <Clock className="w-4 h-4 text-slate-500" />
-            <span className="text-xs font-medium text-slate-600">Pendentes:</span>
+            <ShieldCheck className="w-4 h-4 text-red-600" />
+            <div className="text-left">
+              <span className="text-[11px] font-bold text-slate-700 block">CMPC (Proteção Civil)</span>
+              <span className="text-[10px] text-slate-400">{cmpcPendingCount} pendentes</span>
+            </div>
           </div>
-          <span className="text-sm font-bold text-slate-800">{pendingProtocolsCount}</span>
+          <span className="text-sm font-bold text-slate-800">{cmpcList.length}</span>
         </div>
 
-        <div className="bg-white px-3 py-2 rounded-xl border border-slate-200 flex items-center justify-between shadow-2xs">
+        <div 
+          onClick={() => { setActiveTab('conselhos'); setSearchTerm(''); }}
+          className={`px-3 py-2 rounded-xl border flex items-center justify-between shadow-2xs cursor-pointer transition-all ${
+            activeTab === 'conselhos' ? 'bg-blue-50/60 border-blue-400' : 'bg-white border-slate-200 hover:border-slate-300'
+          }`}
+        >
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-slate-500" />
-            <span className="text-xs font-medium text-slate-600">Encaminhados:</span>
+            <FileText className="w-4 h-4 text-[#1054A3]" />
+            <div className="text-left">
+              <span className="text-[11px] font-bold text-slate-700 block">Conselhos Municipais</span>
+              <span className="text-[10px] text-slate-400">{conselhosPendingCount} pendentes</span>
+            </div>
           </div>
-          <span className="text-sm font-bold text-slate-800">{forwardedProtocolsCount}</span>
+          <span className="text-sm font-bold text-slate-800">{conselhosList.length}</span>
         </div>
 
-        <div className="bg-white px-3 py-2 rounded-xl border border-slate-200 flex items-center justify-between shadow-2xs">
+        <div 
+          onClick={() => { setActiveTab('documentos_sms'); setSearchTerm(''); }}
+          className={`px-3 py-2 rounded-xl border flex items-center justify-between shadow-2xs cursor-pointer transition-all ${
+            activeTab === 'documentos_sms' ? 'bg-slate-100 border-slate-400' : 'bg-white border-slate-200 hover:border-slate-300'
+          }`}
+        >
           <div className="flex items-center gap-2">
             <Mail className="w-4 h-4 text-slate-500" />
-            <span className="text-xs font-medium text-slate-600">Mensagens Directas:</span>
+            <div className="text-left">
+              <span className="text-[11px] font-bold text-slate-700 block">Comunicações Internas</span>
+              <span className="text-[10px] text-slate-400">Ofícios e SMS</span>
+            </div>
           </div>
           <span className="text-sm font-bold text-slate-800">{documentosSms.length}</span>
         </div>
       </div>
 
-      {/* 3. ABAS PRINCIPAIS - PADDING E ALTURA COMPACTOS */}
-      <div className="bg-white p-1.5 rounded-xl border border-slate-200 flex items-center justify-between gap-2 shadow-2xs">
-        <div className="flex items-center gap-1.5">
-          {/* ABA 1 */}
+      {/* 3. AS 4 ABAS DA SECRETARIA DIGITAL / ATENDENTE (SEM EMOJIS, ORGANIZADAS) */}
+      <div className="bg-white p-1.5 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-1.5 shadow-2xs">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {/* ABA 1: CONTACTOS GERAIS */}
           <button
             type="button"
-            onClick={() => setActiveTab('protocolos')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer ${
-              activeTab === 'protocolos'
+            onClick={() => { setActiveTab('contactos_gerais'); setSearchTerm(''); }}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
+              activeTab === 'contactos_gerais'
                 ? 'bg-[#1054A3] text-white shadow-xs font-bold'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
             }`}
           >
             <ClipboardList className="w-4 h-4 shrink-0" />
-            <span>Protocolos do Público ({pendingProtocolsCount > 0 ? pendingProtocolsCount : protocolos.length})</span>
+            <span>Contactos Gerais ({contactosGeraisPendingCount > 0 ? contactosGeraisPendingCount : contactosGeraisList.length})</span>
           </button>
 
-          {/* ABA 2 */}
+          {/* ABA 2: CMPC – PROTEÇÃO CIVIL */}
           <button
             type="button"
-            onClick={() => setActiveTab('documentos_sms')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer ${
+            onClick={() => { setActiveTab('cmpc'); setSearchTerm(''); }}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
+              activeTab === 'cmpc'
+                ? 'bg-[#1054A3] text-white shadow-xs font-bold'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+            }`}
+          >
+            <ShieldCheck className="w-4 h-4 shrink-0" />
+            <span>CMPC – Proteção Civil ({cmpcPendingCount > 0 ? cmpcPendingCount : cmpcList.length})</span>
+          </button>
+
+          {/* ABA 3: CONSELHOS MUNICIPAIS */}
+          <button
+            type="button"
+            onClick={() => { setActiveTab('conselhos'); setSearchTerm(''); }}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
+              activeTab === 'conselhos'
+                ? 'bg-[#1054A3] text-white shadow-xs font-bold'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+            }`}
+          >
+            <FileText className="w-4 h-4 shrink-0" />
+            <span>Conselhos Municipais ({conselhosPendingCount > 0 ? conselhosPendingCount : conselhosList.length})</span>
+          </button>
+
+          {/* ABA 4: COMUNICAÇÕES INTERNAS */}
+          <button
+            type="button"
+            onClick={() => { setActiveTab('documentos_sms'); setSearchTerm(''); }}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
               activeTab === 'documentos_sms'
                 ? 'bg-[#1054A3] text-white shadow-xs font-bold'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
             }`}
           >
             <Mail className="w-4 h-4 shrink-0" />
-            <span>Documentos & SMS Diretos ({documentosSms.length})</span>
+            <span>Comunicações Internas ({documentosSms.length})</span>
           </button>
         </div>
 
@@ -738,13 +868,13 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
       </div>
 
       {/* ===================================================================== */}
-      {/* CONTEÚDO DA ABA 1: PROTOCOLOS DO PÚBLICO (DENÚNCIAS, RECLAMAÇÕES, CONSELHOS) */}
+      {/* CONTEÚDO DAS ABAS DE PROTOCOLOS (CONTACTOS GERAIS, CMPC, CONSELHOS)    */}
       {/* ===================================================================== */}
-      {activeTab === 'protocolos' && (
+      {activeTab !== 'documentos_sms' && (
         <div className="space-y-3 animate-in fade-in duration-150">
           
-          {/* Barra de Filtros e Pesquisa */}
-          <div className="bg-white p-3 rounded-xl border border-slate-200 space-y-2.5 shadow-2xs">
+          {/* Barra de Filtros e Pesquisa (Sem rodapé com scroll horizontal que estava quebrado) */}
+          <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
             <div className="flex flex-col sm:flex-row items-center gap-2.5">
               {/* Campo de Pesquisa */}
               <div className="relative flex-1 w-full">
@@ -767,7 +897,7 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
                 )}
               </div>
 
-              {/* Filtro de Estado (Pendente vs Encaminhado) */}
+              {/* Filtro de Estado (Pendente vs Encaminhado vs Todos) */}
               <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg w-full sm:w-auto shrink-0">
                 <button
                   type="button"
@@ -778,7 +908,7 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  Pendentes ({pendingProtocolsCount})
+                  Pendentes ({currentTabPendingCount})
                 </button>
                 <button
                   type="button"
@@ -789,7 +919,7 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  Encaminhados ({forwardedProtocolsCount})
+                  Encaminhados ({currentTabForwardedCount})
                 </button>
                 <button
                   type="button"
@@ -800,44 +930,20 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  Todos ({protocolos.length})
+                  Todos ({currentTabTotalCount})
                 </button>
               </div>
             </div>
-
-            {/* Filtros Rápidos de Categoria */}
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1 border-t border-slate-100">
-              <span className="text-[11px] font-semibold text-slate-400 mr-1 flex items-center gap-1 shrink-0">
-                <Filter className="w-4 h-4" /> Tipo:
-              </span>
-              {[
-                { id: 'todos', label: 'Todos os Tipos' },
-                { id: 'denuncia', label: 'Denúncias' },
-                { id: 'reclamacao', label: 'Reclamações' },
-                { id: 'conselho', label: 'Conselhos & Sugestões' },
-                { id: 'servico', label: 'Pedidos de Serviço' }
-              ].map((pill) => (
-                <button
-                  key={pill.id}
-                  type="button"
-                  onClick={() => setFilterTipo(pill.id)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                    filterTipo === pill.id
-                      ? 'bg-slate-900 text-white font-bold'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                  }`}
-                >
-                  {pill.label}
-                </button>
-              ))}
-            </div>
           </div>
 
-          {/* Diretriz Operacional para o Atendente (sem emojis) */}
+          {/* Diretriz Operacional para o Atendente (sem emojis, contextualizada) */}
           <div className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-700 flex items-center gap-2 shadow-2xs">
             <FileText className="w-4 h-4 text-slate-500 shrink-0" />
             <p className="text-[11px] leading-relaxed">
-              <strong>Procedimento Oficial:</strong> Requerimentos, denúncias e conselhos do Portal são canalizados primariamente para o Gabinete do Administrador Geral ou Direção Setorial competente. Selecione o destino no cartão e clique em <strong>Validar & Encaminhar</strong>.
+              <strong>Procedimento Oficial:</strong>{' '}
+              {activeTab === 'cmpc' && 'Ocorrências e denúncias de proteção civil e riscos comunitários. Imprima a ficha timbrada interna e encaminhe com prioridade para o Gabinete do Administrador Geral, Fiscalização ou Infraestruturas.'}
+              {activeTab === 'conselhos' && 'Propostas comunitárias e pedidos de audiência para os Conselhos Municipais. Imprima a ficha de submissão e encaminhe formalmente para o Gabinete do Administrador Geral ou Direção competente.'}
+              {activeTab === 'contactos_gerais' && 'Sugestões, reclamações e requerimentos gerais dos munícipes. Verifique os dados, imprima a ficha oficial e proceda ao encaminhamento setorial.'}
             </p>
           </div>
 
@@ -845,11 +951,11 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
           {filteredProtocols.length === 0 ? (
             <div className="bg-white p-8 rounded-xl border border-slate-200 text-center space-y-2">
               <ClipboardList className="w-8 h-8 text-slate-300 mx-auto" />
-              <div className="text-xs font-bold text-slate-700">Nenhum protocolo encontrado</div>
+              <div className="text-xs font-bold text-slate-700">Nenhum registo encontrado nesta secção</div>
               <p className="text-[11px] text-slate-400 max-w-sm mx-auto">
-                {searchTerm || filterTipo !== 'todos' 
-                  ? 'Não existem registos que correspondam aos filtros selecionados.' 
-                  : 'Não há novos protocolos pendentes de triagem no momento.'}
+                {searchTerm 
+                  ? 'Não existem registos que correspondam aos termos da pesquisa.' 
+                  : 'Não há novos registos pendentes nesta categoria.'}
               </p>
             </div>
           ) : (
@@ -890,10 +996,20 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
                       </div>
 
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        {/* Tipo de Requerimento */}
-                        <span className={`text-[10px] font-semibold px-2 py-0.5 rounded border ${getBadgeStyle(protocol.tipoPedido)}`}>
-                          {protocol.tipoPedido}
-                        </span>
+                        {/* Tipo / Origem de Requerimento */}
+                        {isCmpcProtocol(protocol) ? (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-red-100 text-red-800 border border-red-200">
+                            CMPC – Proteção Civil
+                          </span>
+                        ) : isConselhoProtocol(protocol) ? (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-100 text-[#1054A3] border border-blue-200">
+                            Conselhos Municipais
+                          </span>
+                        ) : (
+                          <span className={`text-[10px] font-semibold px-2 py-0.5 rounded border ${getBadgeStyle(protocol.tipoPedido)}`}>
+                            {protocol.tipoPedido || 'Contacto Geral'}
+                          </span>
+                        )}
 
                         {/* Prioridade */}
                         {protocol.prioridade === 'Urgente' ? (
@@ -934,6 +1050,37 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
                         )}
                       </div>
                     </div>
+
+                    {/* Faixa de Origem Específica: Conselhos Municipais ou CMPC */}
+                    {isConselhoProtocol(protocol) && (
+                      <div className="bg-blue-50/70 border border-blue-200/80 px-3 py-2 rounded-lg flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="font-bold text-slate-700">Conselho Alvo:</span>
+                          <span className="font-bold text-[#1054A3] truncate">
+                            {(protocol as any).nomeConselhoAlvo || (protocol as any).conselhoAlvo || 'Conselho Municipal de Auscultação da Comunidade'}
+                          </span>
+                        </div>
+                        {(protocol as any).organizacaoRepresentada && (
+                          <div className="text-[11px] text-slate-600">
+                            <span className="font-semibold text-slate-700">Organização:</span> {(protocol as any).organizacaoRepresentada}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {isCmpcProtocol(protocol) && (
+                      <div className="bg-red-50/70 border border-red-200/80 px-3 py-2 rounded-lg flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="font-bold text-red-900">Canal de Origem:</span>
+                          <span className="font-bold text-red-800">
+                            Comissão Municipal de Proteção Civil (CMPC) • Canal de Denúncias e Emergências
+                          </span>
+                        </div>
+                        <span className="text-[10px] font-mono font-bold text-red-700 bg-white px-2 py-0.5 rounded border border-red-200">
+                          Triagem Central do Balcão
+                        </span>
+                      </div>
+                    )}
 
                     {/* Dados do Munícipe (Linha Limpa e Direta) */}
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-slate-50 p-2.5 rounded-lg border border-slate-100 text-xs">

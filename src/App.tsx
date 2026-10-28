@@ -17,7 +17,6 @@ const Administration = lazy(() => import('./pages/Administration').then(m => ({ 
 const Contactos = lazy(() => import('./pages/Contactos').then(m => ({ default: m.Contactos })));
 const Sobre = lazy(() => import('./pages/Sobre').then(m => ({ default: m.Sobre })));
 const AdminPage = lazy(() => import('./pages/admin/AdminPage').then(m => ({ default: m.AdminPage })));
-const Diagnostico = lazy(() => import('./pages/Diagnostico').then(m => ({ default: m.Diagnostico })));
 
 const PageLoader = () => (
   <div className="min-h-[40vh] flex flex-col items-center justify-center p-8 space-y-3">
@@ -136,7 +135,7 @@ function AppContent() {
               <Route path="/sobre" element={<Sobre />} />
               <Route path="/administracao" element={<Administration />} />
               <Route path="/contactos" element={<Contactos />} />
-              <Route path="/diagnostico" element={<Diagnostico />} />
+              <Route path="/diagnostico" element={<Navigate to="/" replace />} />
               <Route path="/cmpc" element={<Navigate to="/contactos?tab=cmpc" replace />} />
               <Route path="/servicos/*" element={<Navigate to="/" replace />} />
               {/* Catch-all route to redirect back to home */}

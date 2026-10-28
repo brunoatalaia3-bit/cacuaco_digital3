@@ -1233,24 +1233,34 @@ export const filterProtocolsByScope = <T extends { setorResponsavel?: string; ca
   }
 
   // 2. Atendente Setorial de Direção Específica:
-  // "as restantes atendentes so recebem o q provem de sua direcao. Entt eessa é a regra"
+  // Conforme regra municipal expressa: submissões do canal de denúncia, conselhos municipais e contactos gerais
+  // caem SOMENTE para a Atendente Geral (Balcão Central). O Atendente Setorial só recebe o que foi formalmente
+  // validado e encaminhado pelo Balcão Central para a sua Direção respetiva.
   const isSectoralAttendant = (user.nivel === 'atendimento_municipe' || (user.nivel as string) === 'atendente') &&
     Boolean(user.direcaoId && user.direcaoId !== 'geral' && user.direcaoId !== 'todos');
 
   if (isSectoralAttendant) {
-    return protocols.filter(p => matchesProtocolToDirecao(p, user.direcaoId!));
+    return protocols.filter(p => {
+      const isEncaminhado = p.status === 'Encaminhado' || p.encaminhadoPorAtendente === true;
+      if (!isEncaminhado) return false;
+      return (p as any).direcaoDestinoId === user.direcaoId || matchesProtocolToDirecao(p, user.direcaoId!);
+    });
   }
 
   // 3. Atendente Geral / Balcão Único Central (sem direção específica vinculada):
-  // "atendente geral pode receber os dados dos protocolocs, contactos gerais, conselhos e coisas assim"
+  // Recebe todos os protocolos do portal (contacto geral, denúncias CMPC, conselhos municipais) para triagem inicial.
   if (user.nivel === 'atendimento_municipe' || (user.nivel as string) === 'atendente' || user.ambitoTipo === 'municipio') {
     return protocols;
   }
 
   // 4. Gestor de Direção:
-  // Cai imediatamente para a sua direção/área específica
+  // Recebe processos e protocolos encaminhados à sua Direção
   if (user.ambitoTipo === 'direcao' && user.direcaoId) {
-    return protocols.filter(p => matchesProtocolToDirecao(p, user.direcaoId!));
+    return protocols.filter(p => {
+      const isEncaminhado = p.status === 'Encaminhado' || p.encaminhadoPorAtendente === true;
+      if (!isEncaminhado) return false;
+      return (p as any).direcaoDestinoId === user.direcaoId || matchesProtocolToDirecao(p, user.direcaoId!);
+    });
   }
 
   // 5. Caso o utilizador tenha âmbito de instituição, filtra pelos protocolos da instituição

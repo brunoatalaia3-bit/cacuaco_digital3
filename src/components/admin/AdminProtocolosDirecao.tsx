@@ -63,14 +63,15 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
   const [showSuccessModal, setShowSuccessModal] = useState<boolean>(false);
   const [lastCreatedEntityId, setLastCreatedEntityId] = useState<string>('');
 
-  // Convocatória para Assinatura & Notificação por SMS State
+  // Convocatória para Assinatura & Notificação por SMS e E-mail State
   const [convData, setConvData] = useState<string>('');
   const [convHorario, setConvHorario] = useState<string>('09:30');
   const [convLocal, setConvLocal] = useState<string>('Gabinete de Atendimento e Licenciamento – Edifício Sede da Administração Municipal de Cacuaco');
-  const [convDocs, setConvDocs] = useState<string>('B.I. original do promotor, Cópia do NIF, Parecer técnico de vistoria, 2 Fotografias tipo passe');
+  const [convDocs, setConvDocs] = useState<string>('Bilhete de Identidade original do requerente, Cópia do NIF, Parecer técnico de vistoria, 2 Fotografias tipo passe');
   const [convParecer, setConvParecer] = useState<string>('Processo de licenciamento analisado e deferido com parecer favorável. O munícipe deve comparecer com os originais para assinatura presencial do termo e levantamento da licença.');
   const [convEnviarSms, setConvEnviarSms] = useState<boolean>(true);
-  const [convOperadorSms, setConvOperadorSms] = useState<'Unitel' | 'Africell' | 'Movicel'>('Unitel');
+  const [convEnviarEmail, setConvEnviarEmail] = useState<boolean>(true);
+  const [convEmail, setConvEmail] = useState<string>('');
 
   // Dispatch Form State
   const [despachoTexto, setDespachoTexto] = useState<string>('');
@@ -258,7 +259,7 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
     }
   };
 
-  // Abrir Modal de Convocatória Presencial & Notificação por SMS
+  // Abrir Modal de Convocatória Presencial & Notificação por SMS e E-mail
   const handleOpenConvocarModal = (prot: CitizenProtocol) => {
     setSelectedProtocol(prot);
     // Data padrão sugerida: daqui a 3 dias úteis
@@ -272,12 +273,13 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
     setConvLocal('Gabinete de Atendimento e Licenciamento – Edifício Sede da Administração Municipal de Cacuaco');
     setConvDocs('Bilhete de Identidade original do requerente, Cópia do NIF, Parecer técnico de vistoria, 2 Fotografias tipo passe');
     setConvParecer(`Processo de licenciamento analisado e deferido favoravelmente pela ${currentDirecaoObj.nome}. O requerente deve comparecer com os originais para assinatura do termo e recolha da licença.`);
+    setConvEmail(prot.cidadaoEmail || '');
     setConvEnviarSms(true);
-    setConvOperadorSms('Unitel');
+    setConvEnviarEmail(Boolean(prot.cidadaoEmail));
     setShowConvocarModal(true);
   };
 
-  // Confirmar Convocatória Oficial e Disparo de SMS
+  // Confirmar Convocatória Oficial e Disparo de Notificações
   const handleConfirmConvocar = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedProtocol || !convData.trim()) return;
@@ -291,7 +293,8 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
         documentosNecessarios: convDocs.trim(),
         parecerDespacho: convParecer.trim(),
         enviarSms: convEnviarSms,
-        operadorSms: convOperadorSms
+        enviarEmail: convEnviarEmail,
+        emailDestino: convEmail.trim()
       },
       userName,
       userCargo,
@@ -1377,9 +1380,43 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
                 />
               </div>
 
-              {/* Opção de Envio de SMS e Pré-visualização */}
-              <div className="bg-emerald-50/80 border border-emerald-200 rounded-xl p-4 space-y-3">
-                <div className="flex items-center justify-between">
+              {/* Opções de Notificação ao Munícipe (E-mail & SMS) */}
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+                <span className="text-[11px] font-bold text-slate-800 uppercase tracking-wider block">
+                  Canais de Notificação ao Munícipe
+                </span>
+
+                {/* Opção E-mail */}
+                <div className="space-y-1.5">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={convEnviarEmail}
+                      onChange={(e) => setConvEnviarEmail(e.target.checked)}
+                      className="w-4 h-4 text-[#1054A3] rounded focus:ring-[#1054A3]"
+                    />
+                    <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                      <Mail className="w-3.5 h-3.5 text-[#1054A3]" />
+                      Enviar Convocatória por E-mail
+                    </span>
+                  </label>
+
+                  {convEnviarEmail && (
+                    <div className="pl-6 pt-1">
+                      <input
+                        type="email"
+                        required={convEnviarEmail}
+                        placeholder="exemplo@gmail.com ou email.do.municipe@gmail.com"
+                        value={convEmail}
+                        onChange={(e) => setConvEmail(e.target.value)}
+                        className="w-full p-2 bg-white border border-slate-300 rounded-lg text-slate-800 text-xs focus:outline-none focus:border-[#1054A3]"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {/* Opção SMS */}
+                <div className="pt-2 border-t border-slate-200/80">
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input
                       type="checkbox"
@@ -1387,40 +1424,15 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
                       onChange={(e) => setConvEnviarSms(e.target.checked)}
                       className="w-4 h-4 text-emerald-600 rounded focus:ring-emerald-500"
                     />
-                    <span className="text-xs font-extrabold text-emerald-950 flex items-center gap-1.5">
-                      <Smartphone className="w-4 h-4 text-emerald-700" />
-                      Disparar Notificação Oficial por SMS para {selectedProtocol.cidadaoTelefone}
+                    <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                      <Smartphone className="w-3.5 h-3.5 text-emerald-700" />
+                      Enviar Notificação por SMS para o telefone registado
                     </span>
                   </label>
-
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] font-bold text-slate-500">Operadora GSM:</span>
-                    <select
-                      value={convOperadorSms}
-                      onChange={(e) => setConvOperadorSms(e.target.value as any)}
-                      className="text-[11px] font-bold p-1 bg-white border border-emerald-300 rounded text-emerald-900"
-                    >
-                      <option value="Unitel">Unitel</option>
-                      <option value="Africell">Africell</option>
-                      <option value="Movicel">Movicel</option>
-                    </select>
-                  </div>
+                  <p className="text-[10px] text-slate-500 pl-6 mt-0.5">
+                    Contacto: {selectedProtocol.cidadaoTelefone}
+                  </p>
                 </div>
-
-                {convEnviarSms && (
-                  <div className="bg-white border border-emerald-200 rounded-xl p-3 text-xs shadow-inner">
-                    <div className="flex items-center justify-between text-[10px] font-bold text-slate-400 mb-1.5 border-b border-slate-100 pb-1">
-                      <span className="flex items-center gap-1 text-emerald-800">
-                        <Smartphone className="w-3 h-3" />
-                        Pré-visualização do SMS a enviar ao Munícipe
-                      </span>
-                      <span>Destino: {selectedProtocol.cidadaoTelefone}</span>
-                    </div>
-                    <p className="text-[11px] text-slate-800 leading-relaxed font-mono">
-                      "ADM. MUNICIPAL DE CACUACO: Prezado(a) <strong className="text-emerald-800">{selectedProtocol.cidadaoNome}</strong>, o seu processo de licenciamento ({selectedProtocol.protocolo}) foi deferido! Fica convocado(a) a comparecer na Administração Municipal ({convLocal}) no dia <strong className="text-emerald-800">{convData || 'DD/MM/AAAA'}</strong> às <strong className="text-emerald-800">{convHorario}</strong> com os seguintes documentos originais para assinatura oficial do termo e recolha da licença: {convDocs}. Linha de Apoio: 923 000 000."
-                    </p>
-                  </div>
-                )}
               </div>
             </div>
 

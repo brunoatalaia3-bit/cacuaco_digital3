@@ -1422,7 +1422,7 @@ export const getDynamicStatistics = (): StatisticItem[] => {
       { count: String(cfg.baseEscolas ?? totalEscolas), label: cfg.labelEscolas || "Escolas Catalogadas", iconName: "GraduationCap" },
       { count: String(cfg.baseHospitais ?? totalHospitais), label: cfg.labelHospitais || "Unidades de Saúde", iconName: "HeartPulse" },
       { count: String(cfg.baseMercados ?? totalMercados), label: cfg.labelMercados || "Mercados & Comércio", iconName: "Store" },
-      { count: String(cfg.baseServicos !== undefined ? cfg.baseServicos : totalServicos), label: cfg.labelServicos || "Protocolos Ativos", iconName: "FileCheck" },
+      { count: totalServicos, label: cfg.labelServicos || "Protocolos Ativos", iconName: "FileCheck" },
       { count: String(cfg.baseProjetos ?? totalProjetos), label: cfg.labelProjetos || "Projetos Municipais", iconName: "Hammer" }
     ];
   }
@@ -2491,6 +2491,8 @@ export interface CitizenProtocol {
     smsEnviada?: boolean;
     smsTexto?: string;
     smsTelefone?: string;
+    emailEnviado?: boolean;
+    emailDestino?: string;
     dataEnvioSms?: string;
   };
   documentoPdf?: {
@@ -2515,6 +2517,11 @@ export interface CitizenProtocol {
     dataUpload?: string;
   };
   fotoUrl?: string;
+  canalOrigem?: 'contacto_geral' | 'cmpc' | 'conselhos' | 'cadastramento' | string;
+  conselhoAlvo?: string;
+  nomeConselhoAlvo?: string;
+  organizacaoRepresentada?: string;
+  direcaoDestinoId?: string;
   historicoTramitacao: {
     data: string;
     acao: string;
@@ -2857,7 +2864,7 @@ export const createNewProtocol = (data: {
   bi?: string;
   distrito: string;
   bairro: string;
-  tipoPedido?: 'Reclamação' | 'Sugestão' | 'Denúncia' | 'Pedido de Informação' | 'Pedido de Serviço' | 'Ocorrência de Emergência' | 'Ocorrência de Proteção Civil' | 'Outro' | string;
+  tipoPedido?: 'Reclamação' | 'Sugestão' | 'Denúncia' | 'Pedido de Informação' | 'Pedido de Serviço' | 'Ocorrência de Emergência' | 'Ocorrência de Proteção Civil' | 'Proposta / Audiência a Conselho Municipal' | 'Outro' | string;
   protocolo?: string;
   categoria?: string;
   prioridade?: 'Baixa' | 'Média' | 'Alta' | 'Urgente';
@@ -2866,28 +2873,45 @@ export const createNewProtocol = (data: {
   anexos?: { id: string; nomeOriginal: string; tamanhoFormatado: string; urlPreview: string; tipoMime: string }[];
   consentimentoDados?: boolean;
   dadosCriacaoEntidade?: any;
+  canalOrigem?: 'contacto_geral' | 'cmpc' | 'conselhos' | 'cadastramento' | string;
+  conselhoAlvo?: string;
+  nomeConselhoAlvo?: string;
+  organizacaoRepresentada?: string;
 }): CitizenProtocol => {
   const currentProtocols = getStoredProtocols();
   const randNum = Math.floor(100000 + Math.random() * 900000);
   const numProtocolo = (data as any).protocolo || `PROT-2026-${randNum}`;
   const nowStr = new Date().toLocaleDateString('pt-PT') + ' ' + new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
 
-  const destInfo = mapearDestinoInstitucional(data.categoria || data.tipoPedido || data.assunto);
+  // Regra Municipal: Submissões de Munícipes (Contacto Geral, Conselhos Municipais, Canal de Denúncia CMPC)
+  // caem EXCLUSIVAMENTE para a Atendente Geral (Balcão Central) para registo, validação e posterior reencaminhamento.
+  let destInfo: { id: string; nome: string; tipo: 'admin_geral' | 'direcao' | 'escola' };
+  if (data.canalOrigem === 'conselhos') {
+    destInfo = { id: 'atendente_geral', nome: 'Balcão Único Central (Conselhos Municipais)', tipo: 'admin_geral' };
+  } else if (data.canalOrigem === 'cmpc') {
+    destInfo = { id: 'atendente_geral', nome: 'Balcão Único Central (Canal de Denúncia CMPC)', tipo: 'admin_geral' };
+  } else if (data.canalOrigem === 'contacto_geral') {
+    destInfo = { id: 'atendente_geral', nome: 'Balcão Único Central (Atendente Geral)', tipo: 'admin_geral' };
+  } else {
+    destInfo = mapearDestinoInstitucional(data.categoria || data.tipoPedido || data.assunto);
+  }
 
-  // Constrói mensagem completa estruturada com todas as informações da ficha
-  const mensagemCompleta = formatarMensagemCompletaFichaLicenciamento({
-    numProtocolo,
-    cidadaoNome: data.cidadaoNome.trim(),
-    cidadaoTelefone: data.cidadaoTelefone.trim(),
-    cidadaoEmail: data.cidadaoEmail ? data.cidadaoEmail.trim() : undefined,
-    bi: data.bi ? data.bi.trim() : undefined,
-    distrito: data.distrito || 'Sede',
-    bairro: data.bairro || 'Vila Sede',
-    assunto: data.assunto.trim(),
-    descricaoOriginal: data.mensagem.trim(),
-    dadosCriacaoEntidade: data.dadosCriacaoEntidade,
-    setorResponsavel: destInfo.nome
-  });
+  // Mensagem estruturada: preserva a mensagem formatada dos canais ou constrói a ficha de licenciamento
+  const mensagemCompleta = data.dadosCriacaoEntidade
+    ? formatarMensagemCompletaFichaLicenciamento({
+        numProtocolo,
+        cidadaoNome: data.cidadaoNome.trim(),
+        cidadaoTelefone: data.cidadaoTelefone.trim(),
+        cidadaoEmail: data.cidadaoEmail ? data.cidadaoEmail.trim() : undefined,
+        bi: data.bi ? data.bi.trim() : undefined,
+        distrito: data.distrito || 'Sede',
+        bairro: data.bairro || 'Vila Sede',
+        assunto: data.assunto.trim(),
+        descricaoOriginal: data.mensagem.trim(),
+        dadosCriacaoEntidade: data.dadosCriacaoEntidade,
+        setorResponsavel: destInfo.nome
+      })
+    : data.mensagem.trim();
 
   // 1. Identifica documento ou PDF anexado pelo munícipe
   const docAnexo = data.dadosCriacaoEntidade?.documentoPdf || (data.anexos && data.anexos.length > 0 ? {
@@ -2897,10 +2921,33 @@ export const createNewProtocol = (data: {
     dataUpload: nowStr
   } : undefined);
 
-  // 2. Ficha Oficial: SEMPRE gerada com todos os dados da ficha de requerimento e carimbo municipal
+  // 2. Ficha Oficial: gerada pelo sistema com carimbo municipal e título adequado ao canal de proveniência
   let fichaOficialPdf: { nome: string; tamanho: string; dataUrl?: string; dataUpload?: string } | undefined;
   try {
+    const isConselho = data.canalOrigem === 'conselhos' || Boolean(data.conselhoAlvo);
+    const isCmpc = data.canalOrigem === 'cmpc';
+    let tituloPdf = 'FICHA OFICIAL DE ATENDIMENTO AO MUNÍCIPE';
+    let subtituloPdf = 'Sistema Integrado de Atendimento ao Munícipe de Cacuaco';
+    let prefixoPdf = 'Ficha_Atendimento';
+
+    if (isConselho) {
+      const nomeC = data.nomeConselhoAlvo || (data.conselhoAlvo ? `Conselho Municipal (${data.conselhoAlvo})` : 'Conselho Municipal de Auscultação da Comunidade');
+      tituloPdf = `FICHA DE SUBMISSÃO - ${nomeC.toUpperCase()}`;
+      subtituloPdf = `Órgão Consultivo: ${nomeC} | Representação: ${data.organizacaoRepresentada || data.bairro || 'Munícipe'}`;
+      prefixoPdf = `Ficha_Conselho_${(data.conselhoAlvo || 'CM').replace(/[^a-zA-Z0-9]/g, '')}`;
+    } else if (isCmpc) {
+      tituloPdf = 'FICHA DE OCORRÊNCIA & DENÚNCIA - PROTEÇÃO CIVIL (CMPC)';
+      subtituloPdf = 'Comissão Municipal de Proteção Civil | Canal de Denúncia';
+      prefixoPdf = 'Ficha_Denuncia_CMPC';
+    } else if (data.dadosCriacaoEntidade) {
+      tituloPdf = 'FICHA OFICIAL DE REQUERIMENTO & LICENCIAMENTO';
+      subtituloPdf = 'Direção Municipal de Promoção do Desenvolvimento Económico Integrado';
+      prefixoPdf = 'Ficha_Licenciamento';
+    }
+
     const pdfDataUrl = gerarPdfDataUrl({
+      titulo: tituloPdf,
+      subtitulo: subtituloPdf,
       numeroProtocolo: numProtocolo,
       cidadaoNome: data.cidadaoNome.trim(),
       cidadaoBi: data.bi?.trim(),
@@ -2918,7 +2965,7 @@ export const createNewProtocol = (data: {
 
     if (pdfDataUrl) {
       fichaOficialPdf = {
-        nome: `Ficha_Oficial_${numProtocolo}.pdf`,
+        nome: `${prefixoPdf}_${numProtocolo}.pdf`,
         tamanho: '1.24 MB',
         dataUrl: pdfDataUrl,
         dataUpload: nowStr
@@ -2951,6 +2998,10 @@ export const createNewProtocol = (data: {
     documentoAnexo: docAnexo,
     fichaOficialPdf: fichaOficialPdf,
     fotoUrl: fotoEstabelecimento,
+    canalOrigem: data.canalOrigem,
+    conselhoAlvo: data.conselhoAlvo,
+    nomeConselhoAlvo: data.nomeConselhoAlvo,
+    organizacaoRepresentada: data.organizacaoRepresentada,
     consentimentoDados: data.consentimentoDados !== undefined ? data.consentimentoDados : true,
     dataSubmissao: nowStr,
     setorResponsavel: destInfo.nome,
@@ -3277,14 +3328,16 @@ export interface ConvocarCidadaoParams {
   localGabinete: string;
   documentosNecessarios: string;
   parecerDespacho: string;
-  enviarSms: boolean;
-  operadorSms?: 'Unitel' | 'Africell' | 'Movicel';
+  enviarSms?: boolean;
+  operadorSms?: string;
+  enviarEmail?: boolean;
+  emailDestino?: string;
 }
 
 /**
- * Tratamento Oficial do Processo: Emite Convocatória e Notificação por SMS
- * do dia em que o indivíduo deve comparecer na Administração Municipal com os
- * documentos originais necessários para a assinatura presencial.
+ * Tratamento Oficial do Processo: Emite Convocatória e Notificação Oficial
+ * por E-mail e/ou SMS do dia em que o indivíduo deve comparecer na Administração Municipal
+ * com os documentos originais necessários para a assinatura presencial.
  */
 export const convocarCidadaoParaAssinatura = (
   params: ConvocarCidadaoParams,
@@ -3310,17 +3363,28 @@ export const convocarCidadaoParaAssinatura = (
   prot.respondidoPor = `${gestorNome} (${gestorCargo})`;
   prot.dataResposta = nowStr;
 
+  const emailMunicipe = params.emailDestino?.trim() || prot.cidadaoEmail?.trim() || '';
+  const envioSmsAtivo = params.enviarSms !== false;
+  const envioEmailAtivo = Boolean(params.enviarEmail && emailMunicipe);
+
   prot.dadosConvocatoria = {
     dataComparência: params.dataComparência,
     horario: params.horario || '09:00',
     localGabinete: params.localGabinete || 'Edifício Sede da Administração Municipal de Cacuaco - Gabinete de Licenciamento',
     documentosNecessarios: params.documentosNecessarios || 'B.I. original, Cópia do NIF, Termo de Compromisso e Alvará Comercial',
     observacoes: obsTexto,
-    smsEnviada: params.enviarSms,
-    smsTexto: `ADM. MUNICIPAL DE CACUACO: Prezado(a) ${prot.cidadaoNome}, o seu pedido de licenciamento (${prot.protocolo}) foi deferido! Compareça no ${params.localGabinete} no dia ${params.dataComparência} às ${params.horario} com os documentos originais para assinatura presencial: ${params.documentosNecessarios}.`,
+    smsEnviada: envioSmsAtivo,
+    smsTexto: `ADM. MUNICIPAL DE CACUACO: Prezado(a) ${prot.cidadaoNome}, o seu pedido (${prot.protocolo}) foi deferido! Compareça no ${params.localGabinete} no dia ${params.dataComparência} às ${params.horario} com os documentos originais: ${params.documentosNecessarios}.`,
     smsTelefone: prot.cidadaoTelefone,
+    emailEnviado: envioEmailAtivo,
+    emailDestino: emailMunicipe,
     dataEnvioSms: nowStr
   };
+
+  const meiosNotificacao: string[] = [];
+  if (envioSmsAtivo) meiosNotificacao.push(`SMS para ${prot.cidadaoTelefone}`);
+  if (envioEmailAtivo) meiosNotificacao.push(`E-mail para ${emailMunicipe}`);
+  const meiosTexto = meiosNotificacao.length > 0 ? ` Notificação enviada por ${meiosNotificacao.join(' e ')}.` : '';
 
   prot.historicoTramitacao = [
     ...(prot.historicoTramitacao || []),
@@ -3329,7 +3393,7 @@ export const convocarCidadaoParaAssinatura = (
       acao: 'Convocatória Oficial Emitida para Assinatura Presencial',
       responsavel: `${gestorNome} (${gestorCargo})`,
       setor: prot.setorResponsavel || 'Gabinete de Atendimento e Licenciamento',
-      observacao: `Comparecer no dia ${params.dataComparência} às ${params.horario} em "${params.localGabinete}". Documentos a apresentar: ${params.documentosNecessarios}. Notificação SMS enviada para ${prot.cidadaoTelefone}.`
+      observacao: `Comparecer no dia ${params.dataComparência} às ${params.horario} em "${params.localGabinete}". Documentos a apresentar: ${params.documentosNecessarios}.${meiosTexto}`
     }
   ];
 
@@ -3366,15 +3430,15 @@ export const convocarCidadaoParaAssinatura = (
     historicoTramitacao: prot.historicoTramitacao
   }).catch(e => console.warn('Aviso ao sincronizar convocatória no Firestore:', e));
 
-  // Disparo e Registo da Notificação Oficial por SMS
-  if (params.enviarSms) {
-    const smsMensagem = `ADM. MUNICIPAL DE CACUACO: Prezado(a) ${prot.cidadaoNome}, o seu pedido de licenciamento (${prot.protocolo}) foi deferido! Fica convocado(a) a comparecer na Administração Municipal (${params.localGabinete}) no dia ${params.dataComparência} às ${params.horario} com os seguintes documentos originais para assinatura oficial do termo e recolha da licença: ${params.documentosNecessarios}. Linha de Apoio: 923 000 000.`;
+  // Disparo e Registo da Notificação Oficial por SMS / E-mail no sistema de comunicações
+  if (envioSmsAtivo || envioEmailAtivo) {
+    const textoMensagem = `ADM. MUNICIPAL DE CACUACO: Prezado(a) ${prot.cidadaoNome}, o seu pedido (${prot.protocolo}) foi deferido favoravelmente! Fica convocado(a) a comparecer na Administração Municipal (${params.localGabinete}) no dia ${params.dataComparência} às ${params.horario} com os seguintes documentos originais para assinatura oficial do termo e recolha da documentação: ${params.documentosNecessarios}. Linha de Apoio: 923 000 000.`;
 
     try {
       addComunicadoInstitucional({
         protocolo: prot.protocolo,
         fluxo: 'direcao_para_admin',
-        canal: 'sms',
+        canal: envioEmailAtivo && !envioSmsAtivo ? 'oficio_pdf' : 'sms',
         urgencia: 'Prioritária',
         remetenteNome: gestorNome,
         remetenteCargo: gestorCargo,
@@ -3382,20 +3446,21 @@ export const convocarCidadaoParaAssinatura = (
         destinatarioTipo: 'todos',
         destinatarioNome: `${prot.cidadaoNome} (Munícipe)`,
         destinatarioTelefone: prot.cidadaoTelefone,
+        destinatarioEmail: emailMunicipe,
         direcaoDestinoId: prot.setorResponsavel || 'administracao',
         direcaoDestinoNome: 'Administração Municipal de Cacuaco',
-        tipoComunicado: 'SMS de Notificação de Protocolo',
-        assunto: `CONVOCATÓRIA SMS: ${prot.protocolo} - Assinatura Presencial`,
-        mensagem: smsMensagem,
+        tipoComunicado: 'Circular Convocatória',
+        assunto: `CONVOCATÓRIA: ${prot.protocolo} - Assinatura Presencial`,
+        mensagem: textoMensagem,
         documentoPdf: prot.documentoPdf,
         cidadaoNome: prot.cidadaoNome,
         cidadaoTelefone: prot.cidadaoTelefone,
         cidadaoBairro: prot.bairro,
         protocoloOriginal: prot.protocolo,
-        smsEntregue: true,
-        smsOperadora: params.operadorSms || 'Unitel',
+        smsEntregue: envioSmsAtivo,
+        smsOperadora: 'Unitel',
         smsNumeroDestino: prot.cidadaoTelefone,
-        status: 'Enviado por SMS',
+        status: envioSmsAtivo ? 'Enviado por SMS' : 'Recebido',
         despachoOficial: {
           texto: obsTexto,
           responsavel: gestorNome,
@@ -3404,14 +3469,14 @@ export const convocarCidadaoParaAssinatura = (
         }
       });
     } catch (e) {
-      console.warn('Erro ao registar SMS de convocatória institucional:', e);
+      console.warn('Erro ao registar comunicado de convocatória institucional:', e);
     }
   }
 
   // Notificação geral do sistema
   addNotification({
     titulo: `Convocatória Emitida: ${prot.protocolo}`,
-    mensagem: `SMS de convocatória enviado para ${prot.cidadaoNome} (${prot.cidadaoTelefone}) para comparecer no dia ${params.dataComparência}.`,
+    mensagem: `Convocatória oficial emitida para ${prot.cidadaoNome} para comparecer no dia ${params.dataComparência}.${meiosTexto}`,
     tipo: 'protocolo'
   });
 

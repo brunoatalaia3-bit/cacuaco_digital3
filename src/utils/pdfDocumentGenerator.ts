@@ -617,9 +617,30 @@ export function converterProtocoloParaPdfOptions(prot: CitizenProtocol): PdfDocu
   const ent = prot.dadosCriacaoEntidade;
   const isConvocado = prot.status === 'Convocado para Assinatura' || Boolean(prot.dadosConvocatoria?.dataComparência);
 
+  const isConselho = prot.canalOrigem === 'conselhos' || Boolean(prot.conselhoAlvo) || (prot.assunto || '').includes('CONSELHO') || (prot.mensagem || '').includes('CONSELHO MUNICIPAL');
+  const isCmpc = prot.canalOrigem === 'cmpc' || (prot.assunto || '').includes('CMPC') || (prot.assunto || '').includes('DENÚNCIA') || (prot.tipoPedido || '').includes('Proteção Civil');
+
+  let titulo = 'FICHA OFICIAL DE ATENDIMENTO AO MUNÍCIPE';
+  let subtitulo = 'Balcão Único de Atendimento ao Munícipe de Cacuaco';
+
+  if (isConselho) {
+    const nomeConselho = prot.nomeConselhoAlvo || (prot.conselhoAlvo ? `Conselho Municipal (${prot.conselhoAlvo})` : 'Conselho Municipal de Auscultação da Comunidade');
+    titulo = `FICHA DE SUBMISSÃO - ${nomeConselho.toUpperCase()}`;
+    subtitulo = `Órgão Consultivo: ${nomeConselho} | Representação: ${prot.organizacaoRepresentada || prot.bairro || 'Munícipe'}`;
+  } else if (isCmpc) {
+    titulo = 'FICHA DE OCORRÊNCIA & DENÚNCIA - PROTEÇÃO CIVIL (CMPC)';
+    subtitulo = 'Comissão Municipal de Proteção Civil de Cacuaco | Piquete de Ocorrências e Denúncias';
+  } else if (ent) {
+    titulo = isConvocado ? 'FICHA & CONVOCATÓRIA OFICIAL DE LICENCIAMENTO' : 'FICHA OFICIAL DE REQUERIMENTO & LICENCIAMENTO';
+    subtitulo = isConvocado ? 'Convocatória Presencial para Assinatura e Levantamento da Licença' : 'Direção Municipal de Promoção do Desenvolvimento Económico Integrado';
+  } else {
+    titulo = 'FICHA OFICIAL DE ATENDIMENTO & REQUERIMENTO';
+    subtitulo = `Sistema Integrado de Atendimento | ${prot.tipoPedido || 'Requerimento Geral'}`;
+  }
+
   return {
-    titulo: isConvocado ? 'FICHA & CONVOCATÓRIA OFICIAL DE LICENCIAMENTO' : 'FICHA OFICIAL DE REQUERIMENTO & LICENCIAMENTO',
-    subtitulo: isConvocado ? 'Convocatória Presencial para Assinatura e Levantamento da Licença' : 'Sistema Integrado de Protocolos e Atendimento Municipal',
+    titulo,
+    subtitulo,
     numeroProtocolo: prot.protocolo,
     cidadaoNome: prot.cidadaoNome,
     cidadaoBi: prot.bi,

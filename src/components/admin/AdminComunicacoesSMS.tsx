@@ -134,7 +134,7 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
   const [novoStatus, setNovoStatus] = useState<string>('Despachado');
   const [selectedPhotoModal, setSelectedPhotoModal] = useState<{ url: string; titulo: string } | null>(null);
 
-  // Modal Convocatória para Assinatura Presencial (Notificação SMS)
+  // Modal Convocatória para Assinatura Presencial (Notificação SMS e E-mail)
   const [showModalConvocar, setShowModalConvocar] = useState<boolean>(false);
   const [convItem, setConvItem] = useState<DocumentoProtocoloItem | null>(null);
   const [convData, setConvData] = useState<string>('');
@@ -142,7 +142,9 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
   const [convLocal, setConvLocal] = useState<string>('Gabinete de Atendimento e Licenciamento – Edifício Sede da Administração Municipal de Cacuaco');
   const [convDocs, setConvDocs] = useState<string>('B.I. original do promotor/requerente, Cópia do NIF, Parecer técnico de vistoria, 2 Fotografias tipo passe');
   const [convParecer, setConvParecer] = useState<string>('Processo de licenciamento analisado e deferido favoravelmente. Convocado para comparecer na administração municipal com os documentos originais para assinatura presencial do termo e levantamento da licença.');
-  const [convOperadorSms, setConvOperadorSms] = useState<'Unitel' | 'Africell' | 'Movicel'>('Unitel');
+  const [convNotificarSms, setConvNotificarSms] = useState<boolean>(true);
+  const [convNotificarEmail, setConvNotificarEmail] = useState<boolean>(true);
+  const [convEmail, setConvEmail] = useState<string>('');
 
   // Formulário de Novo Envio
   const [formWorkflowTipo, setFormWorkflowTipo] = useState<'interno' | 'protocolo_utente'>('interno');
@@ -152,6 +154,7 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
   const [formAtendenteNome, setFormAtendenteNome] = useState<string>('Maria João (Atendente Balcão Único)');
   const [formMensagem, setFormMensagem] = useState<string>('');
   const [formPdf, setFormPdf] = useState<{ id?: string; nome: string; tamanho: string; dataUrl: string } | null>(null);
+  const [formDocAnexo, setFormDocAnexo] = useState<{ id?: string; nome: string; tamanho: string; dataUrl: string } | null>(null);
   const [formError, setFormError] = useState<string>('');
   const [isSending, setIsSending] = useState<boolean>(false);
   const [feedbackSuccess, setFeedbackSuccess] = useState<string>('');
@@ -293,6 +296,50 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
         });
       } catch (errStorage) {
         console.warn('Aviso ao persistir anexo PDF no storage:', errStorage);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  // Upload dos Documentos Pessoais & Anexos do Utente (BI, NIF, Comprovativos, etc.)
+  const handleDocAnexoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (file.size > 20 * 1024 * 1024) {
+      setFormError('Os documentos pessoais do utente ultrapassam o limite de 20 MB.');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = async (event) => {
+      const dataUrl = event.target?.result as string;
+      const tamanho = file.size > 1024 * 1024 
+        ? `${(file.size / (1024 * 1024)).toFixed(2)} MB` 
+        : `${Math.round(file.size / 1024)} KB`;
+
+      const docId = `doc-utente-${Date.now()}`;
+      setFormDocAnexo({
+        id: docId,
+        nome: file.name,
+        tamanho,
+        dataUrl
+      });
+
+      try {
+        const { salvarAnexoNoStorage } = await import('../../utils/attachmentStorage');
+        await salvarAnexoNoStorage({
+          id: docId,
+          nome: file.name,
+          tamanho,
+          tamanhoBytes: file.size,
+          tipoMime: file.type || 'application/pdf',
+          dataUrl,
+          dataUpload: new Date().toLocaleDateString('pt-PT'),
+          origem: 'protocolo_utente_anexos'
+        });
+      } catch (errStorage) {
+        console.warn('Aviso ao persistir documentos do utente:', errStorage);
       }
     };
     reader.readAsDataURL(file);
@@ -467,6 +514,7 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
           atendenteOrigemNome: formAtendenteNome.split('(')[0].trim(),
           protocoloOriginal: `2026/${Math.floor(100 + Math.random() * 900)}`,
           documentoPdf: finalPdf,
+          documentoAnexo: formDocAnexo || undefined,
           status: 'Recebido'
         });
       } else {
@@ -515,6 +563,7 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
           direcaoDestinoNome: destNome,
           tipoComunicado: isParaConteudo ? 'SMS de Solicitação' : (isParaEscola ? 'Ofício de Solicitação' : 'Relatório Periódico'),
           documentoPdf: finalPdf,
+          documentoAnexo: formDocAnexo || undefined,
           smsEntregue: true,
           smsOperadora: 'Unitel',
           status: isParaConteudo ? 'Enviado por SMS' : 'Recebido'
@@ -528,10 +577,11 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
       setFormCidadaoNome('');
       setFormMensagem('');
       setFormPdf(null);
+      setFormDocAnexo(null);
       loadData();
 
       const msg = formWorkflowTipo === 'protocolo_utente'
-        ? `Protocolo de ${formCidadaoNome} validado e encaminhado com sucesso para ${destNome}!`
+        ? `Protocolo de ${formCidadaoNome} e respetivos documentos validados e encaminhados com sucesso para ${destNome}!`
         : formDestinatario === 'gestor_conteudo'
           ? `Pedido de publicação e SMS enviados com sucesso para o Gestor de Conteúdo!`
           : `Documento "${formAssunto}" enviado com sucesso para ${destNome}!`;
@@ -544,7 +594,7 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
     }, 400);
   };
 
-  // Abrir Modal de Convocatória Presencial por SMS
+  // Abrir Modal de Convocatória Presencial
   const handleOpenConvocar = (item: DocumentoProtocoloItem) => {
     setConvItem(item);
     const d = new Date();
@@ -557,11 +607,13 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
     setConvLocal('Gabinete de Atendimento e Licenciamento – Edifício Sede da Administração Municipal de Cacuaco');
     setConvDocs('B.I. original do promotor/requerente, Cópia do NIF, Parecer técnico de vistoria, 2 Fotografias tipo passe');
     setConvParecer('Processo de licenciamento analisado e deferido favoravelmente. Convocado para comparecer na administração municipal com os documentos originais para assinatura presencial do termo e levantamento da licença.');
-    setConvOperadorSms('Unitel');
+    setConvEmail(item.rawProtocol?.cidadaoEmail || '');
+    setConvNotificarSms(true);
+    setConvNotificarEmail(Boolean(item.rawProtocol?.cidadaoEmail));
     setShowModalConvocar(true);
   };
 
-  // Submeter Convocatória Oficial por SMS
+  // Submeter Convocatória Oficial por SMS e/ou E-mail
   const handleSalvarConvocar = (e: React.FormEvent) => {
     e.preventDefault();
     if (!convItem || !convData.trim()) return;
@@ -575,8 +627,9 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
         localGabinete: convLocal.trim(),
         documentosNecessarios: convDocs.trim(),
         parecerDespacho: convParecer.trim(),
-        enviarSms: true,
-        operadorSms: convOperadorSms
+        enviarSms: convNotificarSms,
+        enviarEmail: convNotificarEmail,
+        emailDestino: convEmail.trim()
       },
       userNome,
       userCargo,
@@ -587,8 +640,13 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
     setConvItem(null);
     loadData();
 
+    const canais: string[] = [];
+    if (convNotificarSms) canais.push('SMS');
+    if (convNotificarEmail && convEmail) canais.push('E-mail');
+    const canaisTxt = canais.length > 0 ? ` (${canais.join(' & ')})` : '';
+
     const msg = res.success 
-      ? `Convocatória oficial emitida e notificação SMS enviada com sucesso para o munícipe!`
+      ? `Convocatória oficial emitida e notificação${canaisTxt} enviada com sucesso para o munícipe!`
       : `Erro ao emitir convocatória: ${res.message}`;
     setFeedbackSuccess(msg);
     setTimeout(() => setFeedbackSuccess(''), 5000);
@@ -1854,64 +1912,172 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
                   />
                 </div>
 
-                {/* 3. Anexar Ficheiro PDF * */}
-                <div>
-                  <label className="block text-slate-700 font-bold mb-1">
-                    3. Anexar Ficheiro PDF *
-                  </label>
-                  
-                  {formPdf ? (
-                    <div className="flex items-center justify-between p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-800">
-                      <div className="flex items-center gap-2 truncate pr-2">
-                        <FileText className="w-4 h-4 text-red-600 shrink-0" />
-                        <span className="font-semibold truncate">{formPdf.nome}</span>
-                        <span className="text-slate-500 text-[11px] shrink-0">({formPdf.tamanho})</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setFormPdf(null)}
-                        className="text-slate-400 hover:text-red-600 p-1 cursor-pointer"
-                        title="Remover ficheiro"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
-                  ) : (
-                    <div>
-                      <label className="border border-dashed border-slate-300 hover:border-[#1054A3] bg-slate-50/80 rounded-lg p-3.5 flex flex-col items-center justify-center cursor-pointer transition-colors text-center">
-                        <Paperclip className="w-4 h-4 text-slate-400 mb-1" />
-                        <span className="text-slate-700 font-medium">
-                          Clique para selecionar o ficheiro PDF (Máx. 10 MB)
+                {/* 3. Anexos do Documento / Protocolo */}
+                {formWorkflowTipo === 'protocolo_utente' ? (
+                  <div className="space-y-3 pt-1">
+                    {/* Espaço 1: Ficha Oficial do Protocolo */}
+                    <div className="p-3 bg-blue-50/60 border border-blue-200 rounded-xl space-y-2">
+                      <div className="flex items-center justify-between">
+                        <label className="block text-slate-800 font-bold text-xs">
+                          3. Ficha Oficial do Protocolo (PDF) *
+                        </label>
+                        <span className="text-[10px] font-mono text-[#1054A3] bg-white px-2 py-0.5 rounded border border-blue-200 font-semibold">
+                          Ficha de Triagem
                         </span>
-                        <input
-                          type="file"
-                          accept=".pdf,application/pdf"
-                          onChange={handlePdfUpload}
-                          className="hidden"
-                        />
-                      </label>
+                      </div>
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setFormPdf({
-                            nome: `${formAssunto.trim().replace(/\s+/g, '_') || 'Documento_Oficial'}.pdf`,
-                            tamanho: '1.45 MB',
-                            dataUrl: SAMPLE_PDF_DATA_URL
-                          });
-                        }}
-                        className="mt-1 text-[11px] text-[#1054A3] hover:underline font-semibold block"
-                      >
-                        + Anexar modelo oficial pré-gerado em PDF
-                      </button>
+                      {formPdf ? (
+                        <div className="flex items-center justify-between p-2.5 bg-white border border-blue-200 rounded-lg text-slate-800 shadow-2xs">
+                          <div className="flex items-center gap-2 truncate pr-2">
+                            <FileText className="w-4 h-4 text-[#1054A3] shrink-0" />
+                            <span className="font-semibold truncate text-xs">{formPdf.nome}</span>
+                            <span className="text-slate-500 text-[11px] shrink-0">({formPdf.tamanho})</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setFormPdf(null)}
+                            className="text-slate-400 hover:text-red-600 p-1 cursor-pointer"
+                            title="Remover ficheiro"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                      ) : (
+                        <div>
+                          <label className="border border-dashed border-blue-300 hover:border-[#1054A3] bg-white rounded-lg p-3 flex flex-col items-center justify-center cursor-pointer transition-colors text-center">
+                            <Paperclip className="w-4 h-4 text-blue-500 mb-1" />
+                            <span className="text-slate-700 font-medium text-xs">
+                              Clique para selecionar a Ficha Oficial em PDF (Máx. 15 MB)
+                            </span>
+                            <input
+                              type="file"
+                              accept=".pdf,application/pdf"
+                              onChange={handlePdfUpload}
+                              className="hidden"
+                            />
+                          </label>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFormPdf({
+                                nome: `Ficha_Oficial_${formAssunto.trim().replace(/\s+/g, '_') || 'Protocolo'}.pdf`,
+                                tamanho: '1.45 MB',
+                                dataUrl: SAMPLE_PDF_DATA_URL
+                              });
+                            }}
+                            className="mt-1.5 text-[11px] text-[#1054A3] hover:underline font-semibold block"
+                          >
+                            + Gerar e anexar modelo oficial timbrado em PDF
+                          </button>
+                        </div>
+                      )}
                     </div>
-                  )}
-                </div>
 
-                {/* 4. Comentário / Observações */}
+                    {/* Espaço 2: Documentos Pessoais & Anexos do Utente */}
+                    <div className="p-3 bg-amber-50/60 border border-amber-200 rounded-xl space-y-2">
+                      <div className="flex items-center justify-between">
+                        <label className="block text-slate-800 font-bold text-xs">
+                          4. Documentos Pessoais & Anexos do Utente (B.I., NIF, Comprovativos, Fotos)
+                        </label>
+                        <span className="text-[10px] font-mono text-amber-800 bg-white px-2 py-0.5 rounded border border-amber-200 font-semibold">
+                          Anexos do Utente
+                        </span>
+                      </div>
+
+                      {formDocAnexo ? (
+                        <div className="flex items-center justify-between p-2.5 bg-white border border-amber-200 rounded-lg text-slate-800 shadow-2xs">
+                          <div className="flex items-center gap-2 truncate pr-2">
+                            <FileDown className="w-4 h-4 text-amber-600 shrink-0" />
+                            <span className="font-semibold truncate text-xs">{formDocAnexo.nome}</span>
+                            <span className="text-slate-500 text-[11px] shrink-0">({formDocAnexo.tamanho})</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setFormDocAnexo(null)}
+                            className="text-slate-400 hover:text-red-600 p-1 cursor-pointer"
+                            title="Remover anexo do utente"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                      ) : (
+                        <div>
+                          <label className="border border-dashed border-amber-300 hover:border-amber-600 bg-white rounded-lg p-3 flex flex-col items-center justify-center cursor-pointer transition-colors text-center">
+                            <Paperclip className="w-4 h-4 text-amber-500 mb-1" />
+                            <span className="text-slate-700 font-medium text-xs">
+                              Clique para anexar Documentos do Utente (PDF, JPG, PNG — Máx. 20 MB)
+                            </span>
+                            <input
+                              type="file"
+                              accept=".pdf,application/pdf,image/*"
+                              onChange={handleDocAnexoUpload}
+                              className="hidden"
+                            />
+                          </label>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block text-slate-700 font-bold mb-1">
+                      3. Anexar Ficheiro PDF *
+                    </label>
+                    
+                    {formPdf ? (
+                      <div className="flex items-center justify-between p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-800">
+                        <div className="flex items-center gap-2 truncate pr-2">
+                          <FileText className="w-4 h-4 text-red-600 shrink-0" />
+                          <span className="font-semibold truncate">{formPdf.nome}</span>
+                          <span className="text-slate-500 text-[11px] shrink-0">({formPdf.tamanho})</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setFormPdf(null)}
+                          className="text-slate-400 hover:text-red-600 p-1 cursor-pointer"
+                          title="Remover ficheiro"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ) : (
+                      <div>
+                        <label className="border border-dashed border-slate-300 hover:border-[#1054A3] bg-slate-50/80 rounded-lg p-3.5 flex flex-col items-center justify-center cursor-pointer transition-colors text-center">
+                          <Paperclip className="w-4 h-4 text-slate-400 mb-1" />
+                          <span className="text-slate-700 font-medium">
+                            Clique para selecionar o ficheiro PDF (Máx. 10 MB)
+                          </span>
+                          <input
+                            type="file"
+                            accept=".pdf,application/pdf"
+                            onChange={handlePdfUpload}
+                            className="hidden"
+                          />
+                        </label>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFormPdf({
+                              nome: `${formAssunto.trim().replace(/\s+/g, '_') || 'Documento_Oficial'}.pdf`,
+                              tamanho: '1.45 MB',
+                              dataUrl: SAMPLE_PDF_DATA_URL
+                            });
+                          }}
+                          className="mt-1 text-[11px] text-[#1054A3] hover:underline font-semibold block"
+                        >
+                          + Anexar modelo oficial pré-gerado em PDF
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* 4/5. Comentário / Observações */}
                 <div>
                   <label className="block text-slate-700 font-bold mb-1">
-                    4. Comentário / Observações
+                    {formWorkflowTipo === 'protocolo_utente' ? '5. Comentário / Observações' : '4. Comentário / Observações'}
                   </label>
                   <textarea
                     rows={2}
@@ -2068,26 +2234,58 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
                   />
                 </div>
 
-                {/* Operadora de Envio SMS */}
-                <div>
-                  <label className="block text-slate-800 font-bold mb-1">
-                    Canal & Operadora de Envio de SMS
-                  </label>
-                  <div className="flex gap-2">
-                    {(['Unitel', 'Africell', 'Movicel'] as const).map((op) => (
-                      <button
-                        key={op}
-                        type="button"
-                        onClick={() => setConvOperadorSms(op)}
-                        className={`flex-1 py-1.5 text-xs font-bold rounded-lg border transition-all ${
-                          convOperadorSms === op
-                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                        }`}
-                      >
-                        {op}
-                      </button>
-                    ))}
+                {/* Opções de Notificação ao Munícipe (E-mail & SMS) */}
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-3">
+                  <span className="text-[11px] font-bold text-slate-800 uppercase tracking-wider block">
+                    Canais de Notificação ao Munícipe
+                  </span>
+
+                  {/* Opção E-mail */}
+                  <div className="space-y-1.5">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={convNotificarEmail}
+                        onChange={(e) => setConvNotificarEmail(e.target.checked)}
+                        className="w-4 h-4 text-[#1054A3] rounded focus:ring-[#1054A3]"
+                      />
+                      <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                        <Mail className="w-3.5 h-3.5 text-[#1054A3]" />
+                        Enviar Convocatória por E-mail
+                      </span>
+                    </label>
+
+                    {convNotificarEmail && (
+                      <div className="pl-6 pt-1">
+                        <input
+                          type="email"
+                          required={convNotificarEmail}
+                          placeholder="exemplo@gmail.com ou email.do.municipe@gmail.com"
+                          value={convEmail}
+                          onChange={(e) => setConvEmail(e.target.value)}
+                          className="w-full p-2 bg-white border border-slate-300 rounded-lg text-slate-800 text-xs focus:outline-none focus:border-[#1054A3]"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Opção SMS */}
+                  <div className="pt-2 border-t border-slate-200/80">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={convNotificarSms}
+                        onChange={(e) => setConvNotificarSms(e.target.checked)}
+                        className="w-4 h-4 text-emerald-600 rounded focus:ring-emerald-500"
+                      />
+                      <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                        <Smartphone className="w-3.5 h-3.5 text-emerald-700" />
+                        Enviar Notificação por SMS para o telefone registado
+                      </span>
+                    </label>
+                    <p className="text-[10px] text-slate-500 pl-6 mt-0.5">
+                      Contacto: {convItem.rawProtocol?.cidadaoTelefone || 'Telefone Registado'}
+                    </p>
                   </div>
                 </div>
               </div>
@@ -2102,10 +2300,10 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg cursor-pointer transition-colors flex items-center gap-2 shadow-xs"
+                  className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-lg cursor-pointer transition-colors flex items-center gap-2 shadow-xs"
                 >
-                  <Smartphone className="w-4 h-4" />
-                  Emitir Convocatória & Enviar SMS
+                  <CheckCircle2 className="w-4 h-4" />
+                  Emitir Convocatória & Notificar Munícipe
                 </button>
               </div>
             </form>

@@ -311,6 +311,7 @@ export interface ComunicadoInstitucional {
   destinatarioTipo?: 'escola' | 'todas_escolas' | 'admin_geral' | 'admin_adjunto' | 'admin_ambos' | 'direcao' | 'direcao_setorial' | 'todas_direcoes' | 'atendente' | 'balcao_unico' | 'gestor_conteudo' | 'todos';
   destinatarioNome: string;
   destinatarioTelefone?: string;
+  destinatarioEmail?: string;
   direcaoDestinoId: string; // 'educacao', 'saude', 'transportes', 'obras', 'promocao', 'ambiente', 'fiscalizacao', 'admin_geral', 'admin_adjunto', 'todas', etc.
   direcaoDestinoNome: string;
 
