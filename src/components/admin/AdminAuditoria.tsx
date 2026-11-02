@@ -367,11 +367,11 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                 />
               </div>
 
-              <div className="flex items-center gap-2 w-full md:w-auto flex-wrap sm:flex-nowrap">
+              <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full md:w-auto">
                 <select
                   value={filterLogModulo}
                   onChange={(e) => setFilterLogModulo(e.target.value)}
-                  className="p-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none"
+                  className="w-full sm:w-auto p-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none"
                 >
                   <option value="todos">Todos os Módulos</option>
                   <option value="Utilizadores">Utilizadores</option>
@@ -386,7 +386,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                 <select
                   value={filterLogEstado}
                   onChange={(e) => setFilterLogEstado(e.target.value)}
-                  className="p-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none"
+                  className="w-full sm:w-auto p-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none"
                 >
                   <option value="todos">Todos os Estados</option>
                   <option value="Sucesso">Sucesso</option>
@@ -444,11 +444,11 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                       printWindow.print();
                     }
                   }}
-                  className="p-2 bg-blue-50 hover:bg-blue-100 text-blue-800 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                  className="col-span-2 sm:col-span-1 p-2 bg-blue-50 hover:bg-blue-100 text-blue-800 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0"
                   title="Exportar Relatório em Formato Oficial"
                 >
                   <Printer className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Exportar Auditoria</span>
+                  <span>Exportar Auditoria</span>
                 </button>
               </div>
             </div>
@@ -456,7 +456,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
 
           {/* Tabela Principal de Logs de Atividades */}
           <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
-            <div className="p-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs font-bold text-slate-700">
+            <div className="p-3 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs font-bold text-slate-700">
               <span className="uppercase text-[10px] text-slate-500 font-extrabold flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5 text-blue-600" />
                 Registos em Tempo Real ({filteredLogs.length} eventos listados)
@@ -466,7 +466,55 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
               </span>
             </div>
 
-            <div className="overflow-x-auto">
+            {/* Versão Cartões em Celular */}
+            <div className="block md:hidden divide-y divide-slate-100 p-3 space-y-3">
+              {filteredLogs.map((log) => (
+                <div key={log.id} className="pt-3 first:pt-0 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[10px] text-slate-400">
+                      {log.data} • {log.hora}
+                    </span>
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-extrabold uppercase ${
+                      log.estado === 'Sucesso' 
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' 
+                        : log.estado === 'Alerta'
+                        ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                        : 'bg-rose-50 text-rose-700 border border-rose-200'
+                    }`}>
+                      {log.estado}
+                    </span>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-bold text-slate-900 text-xs">{log.utilizador}</span>
+                      <span className="text-[10px] text-slate-500">({log.perfil})</span>
+                    </div>
+                    <span className="inline-block mt-1 px-1.5 py-0.5 bg-blue-50 text-blue-800 border border-blue-100 rounded text-[9px] font-bold">
+                      {log.modulo}
+                    </span>
+                  </div>
+
+                  <p className="text-xs text-slate-700 leading-relaxed font-medium">
+                    {log.acao}
+                  </p>
+
+                  <div className="flex items-center justify-between pt-1 border-t border-slate-100 text-[11px]">
+                    <span className="text-slate-400 font-mono">IP: {log.ip}</span>
+                    <button
+                      onClick={() => setSelectedLogDetail(log)}
+                      className="px-2 py-1 bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 rounded text-xs font-bold transition-colors cursor-pointer flex items-center gap-1"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>Detalhes</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Versão Tabela em Desktop */}
+            <div className="hidden md:block overflow-x-auto w-full max-w-full">
               <table className="w-full text-left border-collapse text-xs min-w-[750px]">
                 <thead>
                   <tr className="bg-slate-50/80 border-b border-slate-200 text-[10px] font-bold text-slate-500 uppercase tracking-wider">

@@ -1523,8 +1523,133 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
         </div>
       )}
 
-      {/* TABELA DE UTILIZADORES */}
-      <div className="bg-white border border-slate-200 rounded-2xl overflow-x-auto shadow-xs">
+      {/* LISTAGEM DE UTILIZADORES: CARDS NO CELULAR + TABELA NO DESKTOP */}
+      
+      {/* 1. VISÃO EM CARTÕES PARA CELULARES (block md:hidden) */}
+      <div className="block md:hidden space-y-3">
+        {utilizadoresPaginados.length === 0 ? (
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center text-slate-500 shadow-2xs">
+            <Users className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+            <p className="font-semibold text-slate-700 text-xs">Nenhum utilizador encontrado</p>
+            <p className="text-[11px] text-slate-400 mt-0.5">Tente ajustar os filtros de pesquisa acima.</p>
+          </div>
+        ) : (
+          utilizadoresPaginados.map((u) => {
+            const isTargetAdminGeral = u.nivel === 'admin_geral';
+            const isTargetAdjunto = u.nivel === 'admin_auxiliar';
+            const isSelf = (currentUserId && String(u.id) === String(currentUserId)) ||
+                           (currentUserEmail && u.email.toLowerCase() === currentUserEmail.toLowerCase()) ||
+                           (isGeral && isTargetAdminGeral) ||
+                           (isAdjunto && isTargetAdjunto);
+            const canEditThis = (isAdjunto && !isTargetAdminGeral) || (isGeral);
+
+            return (
+              <div key={`m-${u.id}`} className="bg-white border border-slate-200 rounded-xl p-3.5 space-y-2.5 shadow-2xs">
+                {/* Cabeçalho do Card */}
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    {u.foto ? (
+                      <img 
+                        src={u.foto} 
+                        alt={u.nome} 
+                        className="w-10 h-10 rounded-full object-cover border border-slate-200 shrink-0 shadow-xs" 
+                      />
+                    ) : (
+                      <div className="w-10 h-10 rounded-full bg-[#1054A3]/10 text-[#1054A3] flex items-center justify-center font-bold text-xs uppercase border border-[#1054A3]/20 shrink-0">
+                        {u.nome?.substring(0, 2) || 'UT'}
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <p className="font-bold text-slate-900 leading-snug truncate text-xs">{u.nome}</p>
+                      <p className="text-[10px] text-slate-500 truncate">{u.cargo}</p>
+                      {isAdmin ? (
+                        <p className="text-[10px] text-blue-700 font-mono truncate">{u.email}</p>
+                      ) : (
+                        <p className="text-[10px] text-slate-400 font-mono flex items-center gap-1 mt-0.5">
+                          <Lock className="w-2.5 h-2.5 text-slate-400" />
+                          <span>•••••••••@cacuaco.gov.ao</span>
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold border shrink-0 ${
+                    u.status === 'Ativa' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' :
+                    u.status === 'Pendente' ? 'bg-amber-50 text-amber-800 border-amber-200' :
+                    'bg-slate-100 text-slate-700 border-slate-200'
+                  }`}>
+                    {u.status}
+                  </span>
+                </div>
+
+                {/* Função & Âmbito */}
+                <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 text-[10px]">
+                  <span className="font-bold px-2 py-0.5 rounded border bg-blue-50 text-blue-900 border-blue-200">
+                    {getNivelBadge(u.nivel, u.direcaoId, u.instituicoesIds, u.instituicaoDesignada, u.cargo)}
+                  </span>
+                  <span className="text-slate-600 bg-slate-50 px-2 py-0.5 rounded border border-slate-200 truncate max-w-[220px]">
+                    {getAmbitoLabel(u.ambitoTipo || (u.instituicaoDesignada ? 'instituicao' : u.areaSetorial ? 'direcao' : 'municipio'), u.direcaoId || u.areaSetorial?.toLowerCase(), u.instituicoesIds)}
+                  </span>
+                </div>
+
+                {/* Ações no Celular */}
+                <div className="flex items-center justify-end gap-1.5 pt-2 border-t border-slate-100 flex-wrap">
+                  {isGeral && u.status === 'Pendente' && !isSelf && (
+                    <button 
+                      onClick={() => handleAprovarConta(u.id, u.nome)}
+                      className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-bold cursor-pointer inline-flex items-center gap-1 shadow-xs"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" /> Aprovar
+                    </button>
+                  )}
+
+                  {(currentUserRole === 'gestor_institucional' || currentUserRole === 'gestor_direcao' || isGeral || isAdjunto) && u.nivel === 'visualizador' && (
+                    <button
+                      onClick={() => handleOpenVisualizadorConfig(u)}
+                      className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-lg text-[11px] font-bold cursor-pointer inline-flex items-center gap-1"
+                    >
+                      <Eye className="w-3.5 h-3.5 text-amber-700" />
+                      <span>Autorizar</span>
+                    </button>
+                  )}
+
+                  {canEditThis && (
+                    <button 
+                      onClick={() => handleOpenEdit(u)}
+                      className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer inline-flex items-center gap-1"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      <span>Editar</span>
+                    </button>
+                  )}
+
+                  {isAdmin && u.nivel !== 'admin_geral' && (
+                    <button 
+                      onClick={() => handleToggleStatus(u.id, u.status)}
+                      className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer inline-flex items-center gap-1"
+                    >
+                      <Lock className="w-3.5 h-3.5" />
+                      <span>{u.status === 'Ativa' ? 'Bloquear' : 'Ativar'}</span>
+                    </button>
+                  )}
+
+                  {isAdmin && !isSelf && ((isAdjunto && !isTargetAdminGeral) || isGeral) && (
+                    <button 
+                      onClick={() => handleRequestEliminar(u)}
+                      className="p-1.5 rounded-lg transition-colors cursor-pointer bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 shadow-2xs inline-flex items-center"
+                      title="Eliminar Conta"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* 2. VISÃO EM TABELA PARA COMPUTADORES & TABLETS (hidden md:block) */}
+      <div className="hidden md:block bg-white border border-slate-200 rounded-2xl overflow-x-auto shadow-xs w-full max-w-full">
         <table className="w-full text-left border-collapse text-xs min-w-[720px]">
           <thead>
             <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold text-slate-500 uppercase tracking-wider">

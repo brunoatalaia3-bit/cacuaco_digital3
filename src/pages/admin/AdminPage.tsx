@@ -1710,7 +1710,7 @@ export const AdminPage: React.FC = () => {
       </header>
 
       {/* Main Layout Area: Sidebar (7 Menus) + Content */}
-      <div className="flex-grow max-w-7xl w-full mx-auto px-2.5 sm:px-4 md:px-6 lg:px-8 py-4 sm:py-6 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
+      <div className="flex-grow max-w-7xl w-full mx-auto px-2 sm:px-4 md:px-6 lg:px-8 py-3 sm:py-6 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start min-w-0 max-w-full">
         
         {/* DESKTOP SIDEBAR */}
         <aside className="hidden lg:block lg:col-span-3 bg-white border border-slate-200/80 rounded-2xl p-3.5 shadow-xs space-y-3">
@@ -1840,24 +1840,24 @@ export const AdminPage: React.FC = () => {
         )}
 
         {/* ÁREA DE CONTEÚDO PRINCIPAL DO PAINEL */}
-        <main className="lg:col-span-9 space-y-6 min-w-0 w-full max-w-full overflow-hidden">
+        <main className="lg:col-span-9 space-y-4 sm:space-y-6 min-w-0 w-full max-w-full overflow-x-hidden">
 
           {/* MENU 1: DASHBOARD DINÂMICO & INSTITUCIONAL */}
           {activeMainTab === 'dashboard' && (
-            <div className="space-y-6 animate-in fade-in duration-200">
+            <div className="space-y-4 sm:space-y-6 animate-in fade-in duration-200 min-w-0 max-w-full">
 
               {/* ========================================================================= */}
               {/* CASO A1: TELA EXECUTIVA DO ADMINISTRADOR GERAL (NÍVEL 1) */}
               {/* ========================================================================= */}
               {userSession.nivel === 'admin_geral' && (
-                <div className="space-y-6">
+                <div className="space-y-4 sm:space-y-6">
                   {/* Bloco 1: Saudação (2 linhas: nome + estado) */}
-                  <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex items-center justify-between">
-                    <div>
-                      <h2 className="text-base font-extrabold text-slate-900">
+                  <div className="bg-white border border-slate-200 rounded-2xl p-3.5 sm:p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="min-w-0">
+                      <h2 className="text-sm sm:text-base font-extrabold text-slate-900 truncate">
                         Bem-vindo, {userSession.nome}
                       </h2>
-                      <p className="text-xs text-slate-500 font-medium mt-0.5">
+                      <p className="text-[11px] sm:text-xs text-slate-500 font-medium mt-0.5 truncate">
                         {userSession.cargo} — Estado: Sistema Operacional & Ativo
                       </p>
                     </div>
@@ -1994,14 +1994,14 @@ export const AdminPage: React.FC = () => {
 
                   {/* Bloco 3: Contas pendentes de criação (lista com botão [Criar]) */}
                   <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs space-y-3">
-                    <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-100 pb-2 gap-2">
                       <h3 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider flex items-center gap-2">
                         <UserCheck className="w-4 h-4 text-[#1054A3]" />
                         Gestão & Criação de Utilizadores
                       </h3>
                       <button 
                         onClick={() => handleNavigate('utilizadores', 'utilizadores_contas')}
-                        className="text-xs text-[#1054A3] font-bold hover:underline"
+                        className="text-xs text-[#1054A3] font-bold hover:underline self-start sm:self-auto cursor-pointer"
                       >
                         + Criar Nova Conta
                       </button>
@@ -2009,25 +2009,25 @@ export const AdminPage: React.FC = () => {
                     <div className="space-y-2">
                       {getStoredUsers().filter(u => u.status === 'Pendente').length > 0 ? (
                         getStoredUsers().filter(u => u.status === 'Pendente').slice(0, 3).map(u => (
-                          <div key={u.id} className="flex items-center justify-between p-3 bg-slate-50 border border-slate-200 rounded-xl">
-                            <div>
-                              <p className="text-xs font-bold text-slate-900">{u.nome}</p>
-                              <p className="text-[10px] text-slate-500">{u.email} • {u.cargo}</p>
+                          <div key={u.id} className="flex flex-col sm:flex-row sm:items-center justify-between p-3 bg-slate-50 border border-slate-200 rounded-xl gap-2.5">
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-slate-900 truncate">{u.nome}</p>
+                              <p className="text-[10px] text-slate-500 truncate">{u.email} • {u.cargo}</p>
                             </div>
                             <button 
                               onClick={() => handleNavigate('utilizadores', 'utilizadores_contas')}
-                              className="px-3 py-1 bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-extrabold rounded-lg cursor-pointer"
+                              className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-extrabold rounded-lg cursor-pointer self-start sm:self-auto shrink-0 shadow-2xs"
                             >
                               Ativar Conta
                             </button>
                           </div>
                         ))
                       ) : (
-                        <div className="flex items-center justify-between p-3 bg-slate-50 border border-slate-200 rounded-xl">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between p-3 bg-slate-50 border border-slate-200 rounded-xl gap-2.5">
                           <p className="text-xs text-slate-600 font-medium">Todas as contas municipais foram devidamente processadas e validadas.</p>
                           <button 
                             onClick={() => handleNavigate('utilizadores', 'utilizadores_contas')}
-                            className="px-3 py-1 bg-[#1054A3] text-white text-[11px] font-bold rounded-lg cursor-pointer"
+                            className="px-3 py-1.5 bg-[#1054A3] hover:bg-[#0D4485] text-white text-[11px] font-bold rounded-lg cursor-pointer self-start sm:self-auto shrink-0 shadow-2xs"
                           >
                             Criar Utilizador
                           </button>
@@ -2038,7 +2038,7 @@ export const AdminPage: React.FC = () => {
 
                   {/* Bloco 4: Comunicações internas (de Direções/Admin/Atendentes) */}
                   <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs space-y-3">
-                    <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-100 pb-2 gap-1">
                       <h3 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider flex items-center gap-2">
                         <Mail className="w-4 h-4 text-[#1054A3]" />
                         Comunicações Internas Recentes
@@ -2058,9 +2058,9 @@ export const AdminPage: React.FC = () => {
                           <div 
                             key={item.id} 
                             onClick={() => handleNavigate('servicos', 'comunicados_direcao')}
-                            className="flex items-center justify-between p-3 bg-slate-50 hover:bg-blue-50/60 border border-slate-200 rounded-xl cursor-pointer transition-all"
+                            className="flex items-center justify-between p-3 bg-slate-50 hover:bg-blue-50/60 border border-slate-200 rounded-xl cursor-pointer transition-all gap-2"
                           >
-                            <div className="min-w-0 pr-3">
+                            <div className="min-w-0 pr-2 flex-1">
                               <p className="text-xs font-bold text-slate-900 truncate">{item.assunto}</p>
                               <p className="text-[10px] text-slate-500 truncate">{item.remetenteNome} • {item.dataEnvio}</p>
                             </div>

@@ -234,17 +234,17 @@ export const AdminAprovacoes: React.FC<AdminAprovacoesProps> = ({
                 </div>
 
                 {['admin_geral', 'admin_auxiliar', 'gestor_institucional'].includes(userRole) && item.approvalStatus !== 'Publicado' && (
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                     <button
                       onClick={() => handleAprovar(item.id, item.titulo)}
-                      className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-xs cursor-pointer"
+                      className="flex-1 sm:flex-initial px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
                     >
                       <Check className="w-4 h-4" /> Aprovar & Publicar
                     </button>
 
                     <button
                       onClick={() => handleRejeitar(item.id, item.titulo)}
-                      className="px-3 py-1.5 bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold rounded-xl text-xs flex items-center gap-1.5 cursor-pointer"
+                      className="flex-1 sm:flex-initial px-3 py-1.5 bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <X className="w-4 h-4" /> Devolver / Rejeitar
                     </button>

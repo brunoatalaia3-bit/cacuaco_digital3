@@ -1402,8 +1402,8 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
         </div>
 
         {/* Campo de pesquisa e botão de envio interno */}
-        <div className="flex items-center gap-2">
-          <div className="relative sm:w-64">
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="relative flex-1 sm:w-64 min-w-0">
             <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-slate-400" />
             <input
               type="text"
@@ -1429,7 +1429,7 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
               title="Enviar novo documento interno"
             >
               <Plus className="w-3.5 h-3.5 text-amber-300" />
-              <span className="hidden sm:inline">Enviar</span>
+              <span className="sm:inline">Enviar</span>
             </button>
           )}
         </div>

@@ -1569,8 +1569,133 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
         </div>
       )}
 
-      {/* LISTAGEM EM TABELA DE INSTITUIÇÕES */}
-      <div className="bg-white border border-slate-200 rounded-2xl overflow-x-auto shadow-xs">
+      {/* LISTAGEM DE INSTITUIÇÕES: CARDS NO CELULAR + TABELA NO DESKTOP */}
+      
+      {/* 1. VISÃO EM CARTÕES PARA CELULARES (block md:hidden) */}
+      <div className="block md:hidden space-y-3">
+        {instituicoesPaginadas.length === 0 ? (
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center text-slate-500 shadow-2xs">
+            <Building2 className="w-10 h-10 text-slate-300 mx-auto mb-2" />
+            <p className="font-bold text-slate-700 text-xs">Nenhuma instituição cadastrada</p>
+            <p className="text-[11px] text-slate-400 mt-0.5">
+              Não foram encontradas instituições municipais com os filtros aplicados.
+            </p>
+          </div>
+        ) : (
+          instituicoesPaginadas.map((inst) => {
+            const dirNome = inst.director?.nome || inst.responsavelNome || inst.coordenadores?.[0]?.nome || 'Director Nomeado';
+            const dirCargo = inst.director?.cargo || inst.responsavelCargo || inst.coordenadores?.[0]?.cargo || 'Director da Instituição';
+            const dirFoto = inst.director?.fotoUrl || inst.director?.foto || inst.fotoUrl || inst.coordenadores?.[0]?.foto || getDefaultDirectorPhoto(0);
+
+            return (
+              <div key={`m-${inst.id}`} className="bg-white border border-slate-200 rounded-xl p-3.5 space-y-2.5 shadow-2xs">
+                {/* Header: Imagens e Nome */}
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <div className="flex -space-x-2 shrink-0 mt-0.5">
+                      {(inst.imagens && inst.imagens.length > 0 ? inst.imagens.slice(0, 2) : getDefaultCategoryPhotos(inst.categoria)).map((imgUrl, fIdx) => (
+                        <div key={fIdx} className="w-9 h-9 rounded-lg overflow-hidden border-2 border-white shadow-xs bg-slate-200 shrink-0">
+                          <img 
+                            src={imgUrl} 
+                            alt="" 
+                            className="w-full h-full object-cover" 
+                            onError={(e) => { (e.target as HTMLElement).style.display = 'none'; }}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                    <div className="min-w-0">
+                      <h4 className="font-bold text-slate-900 leading-snug truncate text-xs">{inst.nome}</h4>
+                      <p className="text-[10px] text-slate-500 truncate">{inst.localizacao.distrito} — {inst.localizacao.bairro}</p>
+                      <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                        <span className="text-[9px] px-1.5 py-0.2 bg-blue-50 text-blue-800 rounded font-bold uppercase">
+                          {inst.tipo_gestao}
+                        </span>
+                        <span className="text-[9px] px-1.5 py-0.2 bg-slate-100 text-slate-600 rounded font-bold">
+                          {inst.categoria.replace('_', ' ')}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="shrink-0 text-right">
+                    {getApprovalBadge(inst.approval_status)}
+                    <span className={`block mt-1 text-[9px] font-bold px-1.5 py-0.2 rounded border text-center ${
+                      inst.status_operacional === 'Inativa' 
+                        ? 'bg-rose-50 text-rose-700 border-rose-200' 
+                        : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                    }`}>
+                      {inst.status_operacional || 'Ativa'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Director & Estatísticas */}
+                <div className="grid grid-cols-2 gap-2 bg-slate-50 p-2 rounded-lg border border-slate-100 text-[11px]">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <img src={dirFoto} alt="Director" className="w-7 h-7 rounded-full object-cover border border-slate-300 shrink-0" />
+                    <div className="min-w-0">
+                      <span className="text-[9px] text-slate-400 font-bold block uppercase truncate">Responsável</span>
+                      <p className="font-bold text-slate-800 text-[11px] truncate">{dirNome}</p>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-[9px] text-slate-400 font-bold block uppercase">Estatísticas</span>
+                    <p className="font-bold text-[#1054A3] text-[11px]">{inst.estatisticas.utentes_alunos_qtd} utentes</p>
+                  </div>
+                </div>
+
+                {/* Ações no Celular */}
+                <div className="flex items-center justify-end gap-1.5 pt-1 border-t border-slate-100 flex-wrap">
+                  {canModifyThisInst(inst) ? (
+                    <>
+                      <button
+                        onClick={() => handleOpenEdit(inst)}
+                        className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-[#1054A3] rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" /> Editar
+                      </button>
+
+                      {canDeactivateInst(inst) && (
+                        <button
+                          onClick={() => handleToggleStatus(inst)}
+                          className={`px-2.5 py-1 text-[11px] font-bold rounded-lg cursor-pointer transition-colors ${
+                            inst.status_operacional === 'Inativa' 
+                              ? 'bg-emerald-100 text-emerald-800' 
+                              : 'bg-amber-100 text-amber-900'
+                          }`}
+                        >
+                          {inst.status_operacional === 'Inativa' ? 'Ativar' : 'Desativar'}
+                        </button>
+                      )}
+
+                      {canDeleteInst(inst) && (
+                        <button
+                          onClick={() => handleDelete(inst.id, inst.nome)}
+                          className="p-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg cursor-pointer"
+                          title="Eliminar"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    <button
+                      onClick={() => handleOpenEdit(inst)}
+                      className="px-2.5 py-1 bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-800 rounded-lg text-[11px] font-bold cursor-pointer inline-flex items-center gap-1"
+                    >
+                      <Eye className="w-3.5 h-3.5 text-blue-700" /> Consultar
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* 2. LISTAGEM EM TABELA DE INSTITUIÇÕES PARA COMPUTADORES & TABLETS (hidden md:block) */}
+      <div className="hidden md:block bg-white border border-slate-200 rounded-2xl overflow-x-auto shadow-xs w-full max-w-full">
         <table className="w-full text-left border-collapse text-xs min-w-[800px]">
           <thead>
             <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold text-slate-500 uppercase tracking-wider">

@@ -463,9 +463,9 @@ export const AdminPromocaoEconomica: React.FC<AdminPromocaoEconomicaProps> = ({
       </div>
 
       {/* Tabela de Estabelecimentos e Mercados */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-          <div className="relative flex-1">
+      <div className="bg-white border border-slate-200 rounded-2xl p-3 sm:p-5 shadow-xs space-y-4">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-3">
+          <div className="relative flex-1 min-w-0 w-full">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
             <input
               type="text"
@@ -476,11 +476,11 @@ export const AdminPromocaoEconomica: React.FC<AdminPromocaoEconomicaProps> = ({
             />
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
             <select
               value={tipoFilter}
               onChange={(e) => setTipoFilter(e.target.value)}
-              className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 focus:outline-none"
+              className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 focus:outline-none font-medium"
             >
               <option value="todos">Todos os Tipos</option>
               <option value="Mercado Municipal">Mercados Municipais</option>
@@ -492,7 +492,7 @@ export const AdminPromocaoEconomica: React.FC<AdminPromocaoEconomicaProps> = ({
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 focus:outline-none"
+              className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 focus:outline-none font-medium"
             >
               <option value="todos">Todos os Estados</option>
               <option value="Válido">Válidos</option>
@@ -503,7 +503,75 @@ export const AdminPromocaoEconomica: React.FC<AdminPromocaoEconomicaProps> = ({
           </div>
         </div>
 
-        <div className="overflow-x-auto rounded-xl border border-slate-200">
+        {/* Versão Cartões em Celular */}
+        <div className="block md:hidden space-y-3">
+          {filteredItems.length === 0 ? (
+            <div className="p-6 text-center text-slate-500 text-xs bg-slate-50 rounded-xl border border-slate-200">
+              Nenhum estabelecimento ou mercado encontrado.
+            </div>
+          ) : (
+            filteredItems.map(item => (
+              <div key={item.id} className="bg-white border border-slate-200 rounded-xl p-3.5 space-y-2.5 shadow-2xs">
+                <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                  <div>
+                    <span className="text-[10px] font-mono text-[#1054A3] font-bold block">{item.id}</span>
+                    <h4 className="font-bold text-slate-900 text-xs">{item.nome}</h4>
+                  </div>
+                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                    item.alvaraStatus === 'Válido' ? 'bg-emerald-50 text-emerald-700' :
+                    item.alvaraStatus === 'Pendente' ? 'bg-amber-50 text-amber-700' :
+                    'bg-rose-50 text-rose-700'
+                  }`}>
+                    {item.alvaraStatus}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-xs text-slate-600">
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Tipo:</span>
+                    <span className="font-medium text-slate-800">{item.tipo}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Taxa Mensal:</span>
+                    <span className="font-bold text-slate-900">{item.taxaMensalKz.toLocaleString('pt-AO')} Kz</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Proprietário:</span>
+                    <span className="font-medium text-slate-800 truncate block">{item.proprietario}</span>
+                    <span className="text-[10px] text-slate-400 font-mono">NIF: {item.nif}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Localização:</span>
+                    <span className="font-medium text-slate-800">{item.distrito}</span>
+                    <span className="text-[10px] text-slate-400 block">{item.bairro}</span>
+                  </div>
+                </div>
+
+                {!isReadOnly && (
+                  <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                    <button
+                      onClick={() => handleOpenEdit(item)}
+                      className="px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-[#1054A3] rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      <span>Editar</span>
+                    </button>
+                    <button
+                      onClick={() => handleDelete(item.id)}
+                      className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Eliminar</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Versão Tabela em Desktop */}
+        <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200 w-full max-w-full">
           <table className="w-full text-left text-xs border-collapse min-w-[700px]">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase text-[10px]">

@@ -730,141 +730,132 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
         </div>
       </div>
 
-      {/* 2. CARTÕES DE ESTATÍSTICA (NÚMEROS) - NÚMEROS MÉDIOS, FUNDO BRANCO E BORDA SUTIL SLATE-200 */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+      {/* 2. CARTÕES DE ESTATÍSTICA (NÚMEROS) - TOTALMENTE RESPONSIVO EM CELULAR */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-2.5">
         <div 
           onClick={() => { setActiveTab('contactos_gerais'); setSearchTerm(''); }}
-          className={`px-3 py-2 rounded-xl border flex items-center justify-between shadow-2xs cursor-pointer transition-all ${
-            activeTab === 'contactos_gerais' ? 'bg-blue-50/60 border-[#1054A3]' : 'bg-white border-slate-200 hover:border-slate-300'
+          className={`p-2.5 sm:px-3 sm:py-2.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-2 shadow-2xs cursor-pointer transition-all min-w-0 ${
+            activeTab === 'contactos_gerais' ? 'bg-blue-50/70 border-[#1054A3]' : 'bg-white border-slate-200 hover:border-slate-300'
           }`}
         >
-          <div className="flex items-center gap-2">
-            <ClipboardList className="w-4 h-4 text-slate-500" />
-            <div className="text-left">
-              <span className="text-[11px] font-bold text-slate-700 block">Contactos Gerais</span>
-              <span className="text-[10px] text-slate-400">{contactosGeraisPendingCount} pendentes</span>
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+            <ClipboardList className="w-4 h-4 text-slate-500 shrink-0" />
+            <div className="text-left min-w-0">
+              <span className="text-[11px] font-bold text-slate-800 block truncate">Contactos</span>
+              <span className="text-[10px] text-slate-400 block truncate">{contactosGeraisPendingCount} pendentes</span>
             </div>
           </div>
-          <span className="text-sm font-bold text-slate-800">{contactosGeraisList.length}</span>
+          <span className="text-xs sm:text-sm font-bold text-slate-800 self-end sm:self-auto shrink-0">{contactosGeraisList.length}</span>
         </div>
 
         <div 
           onClick={() => { setActiveTab('cmpc'); setSearchTerm(''); }}
-          className={`px-3 py-2 rounded-xl border flex items-center justify-between shadow-2xs cursor-pointer transition-all ${
-            activeTab === 'cmpc' ? 'bg-red-50/60 border-red-400' : 'bg-white border-slate-200 hover:border-slate-300'
+          className={`p-2.5 sm:px-3 sm:py-2.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-2 shadow-2xs cursor-pointer transition-all min-w-0 ${
+            activeTab === 'cmpc' ? 'bg-red-50/70 border-red-400' : 'bg-white border-slate-200 hover:border-slate-300'
           }`}
         >
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-red-600" />
-            <div className="text-left">
-              <span className="text-[11px] font-bold text-slate-700 block">CMPC (Proteção Civil)</span>
-              <span className="text-[10px] text-slate-400">{cmpcPendingCount} pendentes</span>
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+            <ShieldCheck className="w-4 h-4 text-red-600 shrink-0" />
+            <div className="text-left min-w-0">
+              <span className="text-[11px] font-bold text-slate-800 block truncate">CMPC (Civil)</span>
+              <span className="text-[10px] text-slate-400 block truncate">{cmpcPendingCount} pendentes</span>
             </div>
           </div>
-          <span className="text-sm font-bold text-slate-800">{cmpcList.length}</span>
+          <span className="text-xs sm:text-sm font-bold text-slate-800 self-end sm:self-auto shrink-0">{cmpcList.length}</span>
         </div>
 
         <div 
           onClick={() => { setActiveTab('conselhos'); setSearchTerm(''); }}
-          className={`px-3 py-2 rounded-xl border flex items-center justify-between shadow-2xs cursor-pointer transition-all ${
-            activeTab === 'conselhos' ? 'bg-blue-50/60 border-blue-400' : 'bg-white border-slate-200 hover:border-slate-300'
+          className={`p-2.5 sm:px-3 sm:py-2.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-2 shadow-2xs cursor-pointer transition-all min-w-0 ${
+            activeTab === 'conselhos' ? 'bg-blue-50/70 border-blue-400' : 'bg-white border-slate-200 hover:border-slate-300'
           }`}
         >
-          <div className="flex items-center gap-2">
-            <FileText className="w-4 h-4 text-[#1054A3]" />
-            <div className="text-left">
-              <span className="text-[11px] font-bold text-slate-700 block">Conselhos Municipais</span>
-              <span className="text-[10px] text-slate-400">{conselhosPendingCount} pendentes</span>
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+            <FileText className="w-4 h-4 text-[#1054A3] shrink-0" />
+            <div className="text-left min-w-0">
+              <span className="text-[11px] font-bold text-slate-800 block truncate">Conselhos</span>
+              <span className="text-[10px] text-slate-400 block truncate">{conselhosPendingCount} pendentes</span>
             </div>
           </div>
-          <span className="text-sm font-bold text-slate-800">{conselhosList.length}</span>
+          <span className="text-xs sm:text-sm font-bold text-slate-800 self-end sm:self-auto shrink-0">{conselhosList.length}</span>
         </div>
 
         <div 
           onClick={() => { setActiveTab('documentos_sms'); setSearchTerm(''); }}
-          className={`px-3 py-2 rounded-xl border flex items-center justify-between shadow-2xs cursor-pointer transition-all ${
+          className={`p-2.5 sm:px-3 sm:py-2.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-2 shadow-2xs cursor-pointer transition-all min-w-0 ${
             activeTab === 'documentos_sms' ? 'bg-slate-100 border-slate-400' : 'bg-white border-slate-200 hover:border-slate-300'
           }`}
         >
-          <div className="flex items-center gap-2">
-            <Mail className="w-4 h-4 text-slate-500" />
-            <div className="text-left">
-              <span className="text-[11px] font-bold text-slate-700 block">Comunicações Internas</span>
-              <span className="text-[10px] text-slate-400">Ofícios e SMS</span>
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+            <Mail className="w-4 h-4 text-slate-500 shrink-0" />
+            <div className="text-left min-w-0">
+              <span className="text-[11px] font-bold text-slate-800 block truncate">Comunicações</span>
+              <span className="text-[10px] text-slate-400 block truncate">Ofícios e SMS</span>
             </div>
           </div>
-          <span className="text-sm font-bold text-slate-800">{documentosSms.length}</span>
+          <span className="text-xs sm:text-sm font-bold text-slate-800 self-end sm:self-auto shrink-0">{documentosSms.length}</span>
         </div>
       </div>
 
-      {/* 3. AS 4 ABAS DA SECRETARIA DIGITAL / ATENDENTE (SEM EMOJIS, ORGANIZADAS) */}
-      <div className="bg-white p-1.5 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-1.5 shadow-2xs">
-        <div className="flex flex-wrap items-center gap-1.5">
+      {/* 3. AS 4 ABAS DA SECRETARIA DIGITAL / ATENDENTE (SEM EMOJIS, TOTALMENTE RESPONSIVO) */}
+      <div className="bg-white p-1.5 rounded-xl border border-slate-200 shadow-2xs">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 w-full">
           {/* ABA 1: CONTACTOS GERAIS */}
           <button
             type="button"
             onClick={() => { setActiveTab('contactos_gerais'); setSearchTerm(''); }}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
+            className={`w-full sm:w-auto px-2 sm:px-3 py-2 sm:py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center justify-center sm:justify-start gap-1.5 cursor-pointer text-center ${
               activeTab === 'contactos_gerais'
                 ? 'bg-[#1054A3] text-white shadow-xs font-bold'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 bg-slate-50 sm:bg-transparent'
             }`}
           >
-            <ClipboardList className="w-4 h-4 shrink-0" />
-            <span>Contactos Gerais ({contactosGeraisPendingCount > 0 ? contactosGeraisPendingCount : contactosGeraisList.length})</span>
+            <ClipboardList className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">Contactos ({contactosGeraisPendingCount > 0 ? contactosGeraisPendingCount : contactosGeraisList.length})</span>
           </button>
 
           {/* ABA 2: CMPC – PROTEÇÃO CIVIL */}
           <button
             type="button"
             onClick={() => { setActiveTab('cmpc'); setSearchTerm(''); }}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
+            className={`w-full sm:w-auto px-2 sm:px-3 py-2 sm:py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center justify-center sm:justify-start gap-1.5 cursor-pointer text-center ${
               activeTab === 'cmpc'
                 ? 'bg-[#1054A3] text-white shadow-xs font-bold'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 bg-slate-50 sm:bg-transparent'
             }`}
           >
-            <ShieldCheck className="w-4 h-4 shrink-0" />
-            <span>CMPC – Proteção Civil ({cmpcPendingCount > 0 ? cmpcPendingCount : cmpcList.length})</span>
+            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">CMPC ({cmpcPendingCount > 0 ? cmpcPendingCount : cmpcList.length})</span>
           </button>
 
           {/* ABA 3: CONSELHOS MUNICIPAIS */}
           <button
             type="button"
             onClick={() => { setActiveTab('conselhos'); setSearchTerm(''); }}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
+            className={`w-full sm:w-auto px-2 sm:px-3 py-2 sm:py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center justify-center sm:justify-start gap-1.5 cursor-pointer text-center ${
               activeTab === 'conselhos'
                 ? 'bg-[#1054A3] text-white shadow-xs font-bold'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 bg-slate-50 sm:bg-transparent'
             }`}
           >
-            <FileText className="w-4 h-4 shrink-0" />
-            <span>Conselhos Municipais ({conselhosPendingCount > 0 ? conselhosPendingCount : conselhosList.length})</span>
+            <FileText className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">Conselhos ({conselhosPendingCount > 0 ? conselhosPendingCount : conselhosList.length})</span>
           </button>
 
           {/* ABA 4: COMUNICAÇÕES INTERNAS */}
           <button
             type="button"
             onClick={() => { setActiveTab('documentos_sms'); setSearchTerm(''); }}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
+            className={`w-full sm:w-auto px-2 sm:px-3 py-2 sm:py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center justify-center sm:justify-start gap-1.5 cursor-pointer text-center ${
               activeTab === 'documentos_sms'
                 ? 'bg-[#1054A3] text-white shadow-xs font-bold'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 bg-slate-50 sm:bg-transparent'
             }`}
           >
-            <Mail className="w-4 h-4 shrink-0" />
-            <span>Comunicações Internas ({documentosSms.length})</span>
+            <Mail className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">Interno ({documentosSms.length})</span>
           </button>
         </div>
-
-        <button
-          type="button"
-          onClick={loadData}
-          title="Atualizar Dados"
-          className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
-        >
-          <RefreshCw className="w-4 h-4" />
-        </button>
       </div>
 
       {/* ===================================================================== */}
@@ -873,18 +864,18 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
       {activeTab !== 'documentos_sms' && (
         <div className="space-y-3 animate-in fade-in duration-150">
           
-          {/* Barra de Filtros e Pesquisa (Sem rodapé com scroll horizontal que estava quebrado) */}
-          <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
-            <div className="flex flex-col sm:flex-row items-center gap-2.5">
+          {/* Barra de Filtros e Pesquisa */}
+          <div className="bg-white p-2.5 sm:p-3 rounded-xl border border-slate-200 shadow-2xs">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-2.5">
               {/* Campo de Pesquisa */}
-              <div className="relative flex-1 w-full">
+              <div className="relative flex-1 w-full min-w-0">
                 <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
                   type="text"
-                  placeholder="Pesquisar por protocolo, munícipe, telefone, assunto ou bairro..."
+                  placeholder="Pesquisar por protocolo, munícipe, telefone, assunto..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full pl-9 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-[#1054A3] focus:bg-white transition-all"
+                  className="w-full pl-9 pr-8 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-[#1054A3] focus:bg-white transition-all"
                 />
                 {searchTerm && (
                   <button
@@ -897,12 +888,12 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
                 )}
               </div>
 
-              {/* Filtro de Estado (Pendente vs Encaminhado vs Todos) */}
-              <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg w-full sm:w-auto shrink-0">
+              {/* Filtro de Estado (Pendente vs Encaminhado vs Todos) - Grid 3 cols em celular */}
+              <div className="grid grid-cols-3 sm:flex items-center gap-1 bg-slate-100 p-1 rounded-lg w-full sm:w-auto shrink-0">
                 <button
                   type="button"
                   onClick={() => setFilterStatus('pendente')}
-                  className={`px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer transition-all ${
+                  className={`w-full sm:w-auto px-1.5 sm:px-2.5 py-1.5 sm:py-1 rounded-md text-[10px] sm:text-xs font-semibold cursor-pointer transition-all text-center truncate ${
                     filterStatus === 'pendente'
                       ? 'bg-white text-slate-900 shadow-2xs font-bold'
                       : 'text-slate-600 hover:text-slate-900'
@@ -913,18 +904,18 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
                 <button
                   type="button"
                   onClick={() => setFilterStatus('encaminhado')}
-                  className={`px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer transition-all ${
+                  className={`w-full sm:w-auto px-1.5 sm:px-2.5 py-1.5 sm:py-1 rounded-md text-[10px] sm:text-xs font-semibold cursor-pointer transition-all text-center truncate ${
                     filterStatus === 'encaminhado'
                       ? 'bg-white text-slate-900 shadow-2xs font-bold'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  Encaminhados ({currentTabForwardedCount})
+                  Encam. ({currentTabForwardedCount})
                 </button>
                 <button
                   type="button"
                   onClick={() => setFilterStatus('todos')}
-                  className={`px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer transition-all ${
+                  className={`w-full sm:w-auto px-1.5 sm:px-2.5 py-1.5 sm:py-1 rounded-md text-[10px] sm:text-xs font-semibold cursor-pointer transition-all text-center truncate ${
                     filterStatus === 'todos'
                       ? 'bg-white text-slate-900 shadow-2xs font-bold'
                       : 'text-slate-600 hover:text-slate-900'

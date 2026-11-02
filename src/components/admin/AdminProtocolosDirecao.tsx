@@ -576,49 +576,55 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
       {/* 2. TABS & BARRA DE FILTROS */}
       <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-4">
         {/* TAB BUTTONS */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
-          <div className="flex gap-2">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 border-b border-slate-200 pb-3">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2 w-full sm:w-auto">
             <button
               onClick={() => setActiveTab('requerimentos')}
-              className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+              className={`w-full sm:w-auto px-3.5 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-between sm:justify-start gap-2 cursor-pointer ${
                 activeTab === 'requerimentos'
                   ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20'
                   : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
               }`}
             >
-              <Sparkles className="w-4 h-4" />
-              Requerimentos de Criação de Entidades
-              <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${activeTab === 'requerimentos' ? 'bg-indigo-700 text-white' : 'bg-slate-200 text-slate-800'}`}>
+              <div className="flex items-center gap-2 truncate">
+                <Sparkles className="w-4 h-4 shrink-0" />
+                <span className="truncate">Requerimentos de Criação</span>
+              </div>
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${activeTab === 'requerimentos' ? 'bg-indigo-700 text-white' : 'bg-slate-200 text-slate-800'}`}>
                 {requerimentosCriacao.length}
               </span>
             </button>
 
             <button
               onClick={() => setActiveTab('todos')}
-              className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+              className={`w-full sm:w-auto px-3.5 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-between sm:justify-start gap-2 cursor-pointer ${
                 activeTab === 'todos'
                   ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20'
                   : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
               }`}
             >
-              <FileText className="w-4 h-4" />
-              Todos os Protocolos Encaminhados
-              <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${activeTab === 'todos' ? 'bg-indigo-700 text-white' : 'bg-slate-200 text-slate-800'}`}>
+              <div className="flex items-center gap-2 truncate">
+                <FileText className="w-4 h-4 shrink-0" />
+                <span className="truncate">Todos os Protocolos</span>
+              </div>
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${activeTab === 'todos' ? 'bg-indigo-700 text-white' : 'bg-slate-200 text-slate-800'}`}>
                 {protocols.length}
               </span>
             </button>
 
             <button
               onClick={() => setActiveTab('cadastrados')}
-              className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+              className={`w-full sm:w-auto px-3.5 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-between sm:justify-start gap-2 cursor-pointer ${
                 activeTab === 'cadastrados'
                   ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/20'
                   : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
               }`}
             >
-              <CheckCircle2 className="w-4 h-4" />
-              Entidades Cadastradas
-              <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${activeTab === 'cadastrados' ? 'bg-emerald-700 text-white' : 'bg-slate-200 text-slate-800'}`}>
+              <div className="flex items-center gap-2 truncate">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span className="truncate">Entidades Cadastradas</span>
+              </div>
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${activeTab === 'cadastrados' ? 'bg-emerald-700 text-white' : 'bg-slate-200 text-slate-800'}`}>
                 {cadastradosNoSistema}
               </span>
             </button>

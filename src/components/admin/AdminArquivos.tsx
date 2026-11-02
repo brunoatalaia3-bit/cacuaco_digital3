@@ -241,8 +241,89 @@ export const AdminArquivos: React.FC<AdminArquivosProps> = ({ onShowFeedback, cu
         </div>
       </div>
 
-      {/* Tabela de Ficheiros */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto shadow-xs">
+      {/* Lista de Ficheiros */}
+      {/* Versão Cartões em Celular */}
+      <div className="block md:hidden space-y-2.5">
+        {filteredArquivos.length === 0 ? (
+          <div className="p-6 text-center text-xs text-slate-500 bg-white rounded-xl border border-slate-200">
+            Nenhum ficheiro encontrado.
+          </div>
+        ) : (
+          filteredArquivos.map((file) => (
+            <div key={file.id} className="bg-white border border-slate-200 rounded-xl p-3.5 space-y-2.5 shadow-2xs">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  {file.categoria === 'PDFs' && <FileText className="w-4 h-4 text-rose-500 shrink-0" />}
+                  {file.categoria === 'Fotografias' && <ImageIcon className="w-4 h-4 text-blue-500 shrink-0" />}
+                  {file.categoria === 'Documentos' && <FileText className="w-4 h-4 text-amber-500 shrink-0" />}
+                  {file.categoria === 'Outros' && <FileCode className="w-4 h-4 text-emerald-500 shrink-0" />}
+                  <span className="font-bold text-slate-900 text-xs truncate">{file.nome}</span>
+                </div>
+                <span className="px-1.5 py-0.5 bg-slate-100 text-slate-700 font-bold rounded text-[9px] shrink-0">
+                  {file.categoria}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between text-[11px] text-slate-500 font-mono">
+                <span>{file.tamanho} • {file.data}</span>
+                <span className="text-slate-600 font-sans">{file.autor}</span>
+              </div>
+
+              <div className="flex items-center justify-end gap-1.5 pt-2 border-t border-slate-100">
+                {file.url && file.url !== '#' && file.categoria === 'Fotografias' && (
+                  <button 
+                    type="button"
+                    onClick={() => setPreviewFile(file)}
+                    className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg cursor-pointer"
+                    title="Pré-visualizar"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                  </button>
+                )}
+
+                <button 
+                  type="button"
+                  onClick={() => handleCopyLink(file)}
+                  className="px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-[#1054A3] rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1"
+                >
+                  {copiedId === file.id ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedId === file.id ? 'Copiado' : 'Link'}</span>
+                </button>
+
+                <button 
+                  type="button"
+                  onClick={() => {
+                    if (file.url && file.url.startsWith('data:')) {
+                      const a = document.createElement('a');
+                      a.href = file.url;
+                      a.download = file.nome;
+                      a.click();
+                    } else {
+                      onShowFeedback(`A descarregar ${file.nome}`);
+                    }
+                  }}
+                  className="p-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg cursor-pointer"
+                  title="Transferir Ficheiro"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                </button>
+
+                <button 
+                  type="button"
+                  onClick={() => handleEliminar(file.id, file.nome)}
+                  className="p-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg cursor-pointer"
+                  title="Eliminar Ficheiro"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Versão Tabela em Desktop */}
+      <div className="hidden md:block bg-white border border-slate-200 rounded-xl overflow-x-auto shadow-xs w-full max-w-full">
         <table className="w-full text-left border-collapse text-xs min-w-[650px]">
           <thead>
             <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold text-slate-500 uppercase tracking-wider">

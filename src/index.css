@@ -46,4 +46,14 @@ img.object-bottom {
 html, body {
   background-color: #F8F9FA;
   color: #212529;
+  overflow-x: hidden;
+  max-width: 100%;
+  width: 100%;
+}
+
+#root {
+  overflow-x: hidden;
+  max-width: 100%;
+  width: 100%;
+  min-height: 100vh;
 }
