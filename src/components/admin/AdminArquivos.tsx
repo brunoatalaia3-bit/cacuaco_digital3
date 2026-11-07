@@ -27,9 +27,9 @@ const STORAGE_KEY = 'cacuaco_stored_arquivos_v1';
 const DEFAULT_FILES: ArquivoMock[] = [
   { id: 1, nome: 'Relatorio_Anual_Inspecao_ITTTIC_2026.pdf', categoria: 'PDFs', tamanho: '3.4 MB', data: '21/07/2026', autor: 'Custódio Martins', formato: 'PDF', url: '#' },
   { id: 2, nome: 'Plano_Diretor_Saneamento_Cacuaco.pdf', categoria: 'PDFs', tamanho: '8.1 MB', data: '19/07/2026', autor: 'Direção de Obras', formato: 'PDF', url: '#' },
-  { id: 3, nome: 'Foto_Inauguracao_Laboratorio_Fibras.jpg', categoria: 'Fotografias', tamanho: '2.8 MB', data: '18/07/2026', autor: 'Imprensa', formato: 'JPG', url: '/src/assets/images/hospital_geral_cacuaco_1783077288761.jpg' },
+  { id: 3, nome: 'Foto_Inauguracao_Laboratorio_Fibras.jpg', categoria: 'Fotografias', tamanho: '2.8 MB', data: '18/07/2026', autor: 'Imprensa', formato: 'JPG', url: '/hospital_geral_cacuaco_1783077288761.jpg' },
   { id: 4, nome: 'Formulario_Solicitacao_Alvara_Comercial.docx', categoria: 'Documentos', tamanho: '450 KB', data: '15/07/2026', autor: 'Balcão Único', formato: 'DOCX', url: '#' },
-  { id: 5, nome: 'Mapa_Geografico_Bairros_Cacuaco.png', categoria: 'Fotografias', tamanho: '5.2 MB', data: '10/07/2026', autor: 'Urbanismo', formato: 'PNG', url: '/src/assets/images/escola_moderna_1783077275597.jpg' },
+  { id: 5, nome: 'Mapa_Geografico_Bairros_Cacuaco.png', categoria: 'Fotografias', tamanho: '5.2 MB', data: '10/07/2026', autor: 'Urbanismo', formato: 'PNG', url: '/escola_moderna_1783077275597.jpg' },
   { id: 6, nome: 'Tabela_Taxas_Licenciamento_2026.xlsx', categoria: 'Outros', tamanho: '1.1 MB', data: '05/07/2026', autor: 'Finanças', formato: 'XLSX', url: '#' }
 ];
 

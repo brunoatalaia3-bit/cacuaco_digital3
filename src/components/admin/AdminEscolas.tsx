@@ -16,7 +16,7 @@ import { getDefaultDirectorPhoto } from '../../data/direcoesEntidadesData';
 import { apiCriarInstituicao, apiEditarInstituicao, apiEliminarInstituicao } from '../../services/apiConfig';
 import { apiData } from '../../services/apiData';
 import { FotoUploadField } from '../common/FotoUploadField';
-import { CursoSelectorField } from '../CursoSelectorField';
+import { CursoSelectorField, isNivelComCursos } from '../CursoSelectorField';
 import { comprimirArquivoParaDataUrl } from '../../utils/imageOptimizer';
 import { usePagination } from '../../hooks/usePagination';
 import { PaginationControls } from '../common/PaginationControls';
@@ -62,7 +62,7 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
   // Formulário Estruturado - Todos os Campos de Ficha Escolar
   const [nome, setNome] = useState('');
   const [tipoGestao, setTipoGestao] = useState<'publica' | 'comparticipada' | 'privada'>('publica');
-  const [nivelEnsino, setNivelEnsino] = useState<'primario' | 'secundario' | 'medio'>('primario');
+  const [nivelEnsino, setNivelEnsino] = useState<'primario' | 'secundario' | 'medio' | 'superior'>('primario');
   const [turnos, setTurnos] = useState<string[]>(['Manhã', 'Tarde']);
   
   const [distrito, setDistrito] = useState('Cacuaco Sede');
@@ -130,7 +130,7 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
     setFoto1Input('');
     setFoto2Input('');
     setFoto3Input('');
-    setCursos('Ensino Primário Geral (1ª à 6ª Classe)');
+    setCursos('');
     setInfraestruturas('Salas de Aula Climatizadas, Gabinete de Coordenação, Instalações Sanitárias');
     setAlunosQtd(450);
     setFuncionariosQtd(18);
@@ -138,7 +138,7 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
     setTelefone('+244 923 000 000');
     setEmail('');
     setHorario('07:30 - 17:30 (Segunda a Sexta-feira)');
-    setImagemCapa('/src/assets/images/escola_visita_1783077261303.jpg');
+    setImagemCapa('/escola_visita_1783077261303.jpg');
     setStatusEstado('Ativa');
     setShowModal(true);
   };
@@ -1105,18 +1105,6 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
                 </button>
               </>
             )}
-
-            {isGestorDirecaoEducacao ? (
-              <span className="text-[11px] font-bold text-[#1054A3] bg-blue-50 border border-blue-200 px-3 py-1.5 rounded-lg flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-[#1054A3]" />
-                <span>Supervisão da Direção (Informações Concedidas • Consulta)</span>
-              </span>
-            ) : !canRegisterSchool && (
-              <span className="text-[11px] font-bold text-slate-600 bg-slate-100 border border-slate-200 px-3 py-1.5 rounded-lg flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-slate-500" />
-                <span>Modo de Leitura e Consulta</span>
-              </span>
-            )}
           </div>
         </div>
 
@@ -1206,12 +1194,19 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
                 <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">Nível de Ensino *</label>
                 <select
                   value={nivelEnsino}
-                  onChange={(e) => setNivelEnsino(e.target.value as any)}
+                  onChange={(e) => {
+                    const val = e.target.value as any;
+                    setNivelEnsino(val);
+                    if (!isNivelComCursos(val)) {
+                      setCursos('');
+                    }
+                  }}
                   className="w-full text-xs p-2.5 bg-white border border-slate-300 rounded-lg font-bold text-slate-900"
                 >
                   <option value="primario">Ensino Primário (1ª à 6ª Classe)</option>
                   <option value="secundario">Ensino Secundário (I Ciclo - 7ª à 9ª)</option>
                   <option value="medio">Ensino Médio / Técnico (10ª à 13ª)</option>
+                  <option value="superior">Ensino Superior / Politécnico (Graduação)</option>
                 </select>
               </div>
 

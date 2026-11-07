@@ -8,7 +8,7 @@ import {
   ArrowRightLeft, Download, ShieldCheck, Eye, Share2, AlertTriangle,
   Send, RefreshCw, ChevronRight, FileSpreadsheet, FileDown, UserCheck,
   CheckSquare, MessageSquare, Briefcase, ExternalLink, Droplet, TrendingUp,
-  Sliders, Calendar, HelpCircle, Lock
+  Sliders, Calendar, HelpCircle, Lock, ClipboardList
 } from 'lucide-react';
 import { 
   DIRECOES_MUNICIPAIS_DATA,
@@ -31,6 +31,10 @@ import { AdminSaudeDetalheModal } from './AdminSaudeDetalheModal';
 import { AdminUnidadeGenericaDetalheModal } from './AdminUnidadeGenericaDetalheModal';
 import { FotoUploadField } from '../common/FotoUploadField';
 import { getDefaultDirectorPhoto } from '../../data/direcoesEntidadesData';
+import { getStoredComunicadosInstitucionais, getStoredProtocols } from '../../data/municipalStore';
+import { sortByArrivalOrder } from '../../utils/protocolDeduplication';
+import { matchesProtocolToDirecao } from '../../utils/rbac';
+import { descarregarPdfSeguro, converterProtocoloParaPdfOptions } from '../../utils/pdfDocumentGenerator';
 
 interface AdminDirecoesProps {
   onShowFeedback: (msg: string) => void;
@@ -681,15 +685,6 @@ export const AdminDirecoes: React.FC<AdminDirecoesProps> = ({
                 <span>Painel da Sua Direção Atribuída</span>
               </div>
             )}
-
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-slate-500">Acesso:</span>
-              <span className={`px-2 py-0.5 rounded font-bold text-xs uppercase ${
-                isGestorDestaDirecao ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-50 text-blue-800'
-              }`}>
-                {isGestorDestaDirecao ? 'Gestor Titular (Edição Ativa)' : userRole.replace('_', ' ') + ' (Somente Leitura)'}
-              </span>
-            </div>
           </div>
 
           {/* DIRECTORATE HEADER HERO CARD */}
@@ -773,12 +768,7 @@ export const AdminDirecoes: React.FC<AdminDirecoesProps> = ({
                     <Edit3 className="w-3.5 h-3.5" />
                     <span>Editar Dados da Direção</span>
                   </button>
-                ) : (
-                  <div className="mt-2 py-1 px-2.5 bg-slate-100 rounded-lg text-[10px] text-slate-500 font-semibold text-center border border-slate-200 flex items-center justify-center gap-1">
-                    <Lock className="w-3 h-3 text-slate-400" />
-                    <span>Somente Leitura (Gestor Titular)</span>
-                  </div>
-                )}
+                ) : null}
               </div>
             </div>
           </div>
@@ -1228,59 +1218,245 @@ export const AdminDirecoes: React.FC<AdminDirecoesProps> = ({
             </div>
           )}
 
-          {/* SUB-TAB 5: DOCUMENTOS OFICIAIS */}
-          {activeSubTab === 'documentos' && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
-                <div>
-                  <h3 className="font-extrabold text-slate-900 text-sm">
-                    Arquivo e Documentos Regulamentares da Direção
-                  </h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Decretos municipais, ofícios, circulares, editais e regulamentos setoriais.
-                  </p>
-                </div>
-              </div>
+          {/* SUB-TAB 5: DOCUMENTOS OFICIAIS & EXPEDIENTE RECEBIDO */}
+          {activeSubTab === 'documentos' && (() => {
+            const allComunicados = getStoredComunicadosInstitucionais();
+            const allProtocols = getStoredProtocols();
+            const dirId = activeDirecao.id.toLowerCase().trim();
+            const dirNome = activeDirecao.nome.toLowerCase().trim();
 
-              <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
-                <div className="divide-y divide-slate-100">
-                  {activeDirecao.documentos.map(doc => (
-                    <div key={doc.id} className="p-4 hover:bg-slate-50 transition-colors flex items-center justify-between gap-4">
-                      <div className="flex items-start gap-3">
-                        <div className="p-2 bg-blue-50 text-blue-700 rounded-xl mt-0.5">
-                          <FileText className="w-5 h-5" />
-                        </div>
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-[10px] font-bold">
-                              {doc.categoria}
-                            </span>
-                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                              doc.visibilidade === 'publico' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'
-                            }`}>
-                              {doc.visibilidade.toUpperCase()}
-                            </span>
-                          </div>
-                          <h4 className="font-bold text-slate-900 text-xs sm:text-sm mt-1">
-                            {doc.titulo}
-                          </h4>
-                          <span className="text-[11px] text-slate-500">Emitido em: {doc.dataEmissao} por {doc.autor}</span>
-                        </div>
+            const isDirMatch = (idTarget?: string, nameTarget?: string) => {
+              if (!idTarget && !nameTarget) return false;
+              const a = (idTarget || '').toLowerCase().trim();
+              const b = (nameTarget || '').toLowerCase().trim();
+              if (a === dirId || b === dirId || a.includes(dirId) || b.includes(dirId)) return true;
+              if (dirNome && (a.includes(dirNome) || b.includes(dirNome))) return true;
+              if ((dirId === 'educacao' || dirId === 'dme' || dirId === 'dmed') && (a.includes('educa') || b.includes('educa'))) return true;
+              if ((dirId === 'saude' || dirId === 'dms') && (a.includes('saud') || b.includes('saúd') || b.includes('saude'))) return true;
+              if ((dirId === 'transportes' || dirId === 'dmttm') && (a.includes('transp') || b.includes('transp'))) return true;
+              if ((dirId === 'obras' || dirId === 'dmiuh') && (a.includes('obra') || b.includes('obra') || a.includes('infra') || b.includes('infra'))) return true;
+              return false;
+            };
+
+            // Documentos/Ofícios recebidos por esta Direção
+            const comunicadosDirecao = allComunicados.filter(c => 
+              isDirMatch(c.direcaoDestinoId, c.direcaoDestinoNome) ||
+              isDirMatch(undefined, c.destinatarioNome)
+            );
+
+            // Protocolos encaminhados a esta Direção
+            const protocolosDirecao = allProtocols.filter(p => {
+              const isEncaminhado = p.status === 'Encaminhado' || p.encaminhadoPorAtendente;
+              if (!isEncaminhado) return false;
+              return isDirMatch(p.direcaoDestinoId, p.setorResponsavel) || matchesProtocolToDirecao(p, dirId);
+            });
+
+            // Ordenados por ordem de chegada (mais recentes primeiro)
+            const comunicadosSorted = sortByArrivalOrder(comunicadosDirecao, c => c.dataEnvio, c => c.horaEnvio, true);
+            const protocolosSorted = sortByArrivalOrder(protocolosDirecao, p => p.dataSubmissao, undefined, true);
+
+            return (
+              <div className="space-y-6">
+                {/* 1. DOCUMENTOS & OFÍCIOS RECEBIDOS / EXPEDIDOS */}
+                <div className="space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                        <h3 className="font-extrabold text-slate-900 text-sm">
+                          Expediente & Documentos Recebidos da Direção
+                        </h3>
+                        <span className="px-2 py-0.5 bg-blue-50 text-[#1054A3] border border-blue-200 rounded-md text-[10px] font-mono font-bold">
+                          {comunicadosSorted.length} ofícios
+                        </span>
                       </div>
-
-                      <button
-                        onClick={() => onShowFeedback(`A descarregar documento oficial: ${doc.titulo}`)}
-                        className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        <span className="hidden sm:inline">Descarregar</span>
-                      </button>
+                      <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5 text-slate-400" />
+                        <span>Organizado por <strong>ordem de chegada</strong> (mais recentes primeiro). Ofícios e relatórios enviados das escolas, unidades e balcão.</span>
+                      </p>
                     </div>
-                  ))}
+                  </div>
+
+                  {comunicadosSorted.length === 0 ? (
+                    <div className="bg-white p-6 rounded-2xl border border-slate-200 text-center text-xs text-slate-500">
+                      Nenhum ofício ou relatório recebido recentemente para esta Direção.
+                    </div>
+                  ) : (
+                    <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs divide-y divide-slate-100">
+                      {comunicadosSorted.map(c => (
+                        <div key={c.id} className="p-4 hover:bg-slate-50/80 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="flex items-start gap-3 min-w-0">
+                            <div className="p-2 bg-blue-50 text-[#1054A3] rounded-xl mt-0.5 shrink-0">
+                              <FileText className="w-4 h-4" />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-mono text-[10px] font-bold bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded">
+                                  {c.protocolo || c.numeroOficio}
+                                </span>
+                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200">
+                                  {c.status || 'Recebido'}
+                                </span>
+                                <span className="text-[11px] text-slate-400">
+                                  {c.dataEnvio}{c.horaEnvio ? `, ${c.horaEnvio}` : ''}
+                                </span>
+                              </div>
+                              <h4 className="font-bold text-slate-900 text-xs sm:text-sm mt-1 truncate">
+                                {c.assunto}
+                              </h4>
+                              <div className="text-[11px] text-slate-600 mt-0.5">
+                                <span className="font-semibold text-slate-700">De:</span> {c.remetenteNome} • <span className="font-semibold text-slate-700">Para:</span> {c.direcaoDestinoNome || c.destinatarioNome}
+                              </div>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nome = c.documentoPdf?.nome || `Oficio_${c.numeroOficio || c.id}.pdf`;
+                              const dataUrl = c.documentoPdf?.dataUrl;
+                              descarregarPdfSeguro(nome, dataUrl);
+                              onShowFeedback(`A descarregar ${nome}`);
+                            }}
+                            className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 self-start sm:self-auto"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            <span>PDF Oficial</span>
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* 2. PROTOCOLOS E PROCESSOS DE MUNÍCIPES ENCAMINHADOS */}
+                <div className="space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="w-2.5 h-2.5 rounded-full bg-blue-500"></span>
+                        <h3 className="font-extrabold text-slate-900 text-sm">
+                          Protocolos & Processos de Utentes Encaminhados
+                        </h3>
+                        <span className="px-2 py-0.5 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-md text-[10px] font-mono font-bold">
+                          {protocolosSorted.length} processos
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5 text-slate-400" />
+                        <span>Processos validados no Balcão Único e formalmente tramitados para o despacho desta Direção.</span>
+                      </p>
+                    </div>
+                  </div>
+
+                  {protocolosSorted.length === 0 ? (
+                    <div className="bg-white p-6 rounded-2xl border border-slate-200 text-center text-xs text-slate-500">
+                      Nenhum protocolo ou processo de munícipe pendente de despacho nesta Direção.
+                    </div>
+                  ) : (
+                    <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs divide-y divide-slate-100">
+                      {protocolosSorted.map(p => (
+                        <div key={p.id} className="p-4 hover:bg-slate-50/80 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="flex items-start gap-3 min-w-0">
+                            <div className="p-2 bg-emerald-50 text-emerald-700 rounded-xl mt-0.5 shrink-0">
+                              <ClipboardList className="w-4 h-4" />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-mono text-[10px] font-bold bg-slate-100 text-slate-800 px-1.5 py-0.5 rounded">
+                                  {p.protocolo}
+                                </span>
+                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-blue-50 text-[#1054A3] border border-blue-200">
+                                  {p.status}
+                                </span>
+                                <span className="text-[11px] text-slate-400">
+                                  {p.dataSubmissao}
+                                </span>
+                              </div>
+                              <h4 className="font-bold text-slate-900 text-xs sm:text-sm mt-1 truncate">
+                                {p.assunto}
+                              </h4>
+                              <div className="text-[11px] text-slate-600 mt-0.5">
+                                <span className="font-semibold text-slate-700">Requerente:</span> {p.cidadaoNome} ({p.cidadaoTelefone}) • <span className="font-semibold text-slate-700">Localização:</span> {p.bairro}, {p.distrito}
+                              </div>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const opts = converterProtocoloParaPdfOptions(p);
+                              const nome = `Ficha_Protocolo_${p.protocolo.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
+                              const dataUrl = p.dadosCriacaoEntidade?.documentoPdf?.dataUrl || p.documentoPdf?.dataUrl;
+                              descarregarPdfSeguro(nome, dataUrl, opts);
+                              onShowFeedback(`A descarregar ficha oficial do protocolo ${p.protocolo}`);
+                            }}
+                            className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 self-start sm:self-auto"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            <span>Ficha do Processo</span>
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* 3. ARQUIVO E DOCUMENTOS REGULAMENTARES DA DIREÇÃO */}
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+                    <div>
+                      <h3 className="font-extrabold text-slate-900 text-sm">
+                        Arquivo e Documentos Regulamentares da Direção
+                      </h3>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Decretos municipais, ofícios, circulares, editais e regulamentos setoriais.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
+                    <div className="divide-y divide-slate-100">
+                      {activeDirecao.documentos.map(doc => (
+                        <div key={doc.id} className="p-4 hover:bg-slate-50 transition-colors flex items-center justify-between gap-4">
+                          <div className="flex items-start gap-3">
+                            <div className="p-2 bg-blue-50 text-blue-700 rounded-xl mt-0.5">
+                              <FileText className="w-5 h-5" />
+                            </div>
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <span className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-[10px] font-bold">
+                                  {doc.categoria}
+                                </span>
+                                <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                  doc.visibilidade === 'publico' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'
+                                }`}>
+                                  {doc.visibilidade.toUpperCase()}
+                                </span>
+                              </div>
+                              <h4 className="font-bold text-slate-900 text-xs sm:text-sm mt-1">
+                                {doc.titulo}
+                              </h4>
+                              <span className="text-[11px] text-slate-500">Emitido em: {doc.dataEmissao} por {doc.autor}</span>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => onShowFeedback(`A descarregar documento oficial: ${doc.titulo}`)}
+                            className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            <span className="hidden sm:inline">Descarregar</span>
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* SUB-TAB 6: OCORRÊNCIAS & NECESSIDADES */}
           {activeSubTab === 'ocorrencias' && (

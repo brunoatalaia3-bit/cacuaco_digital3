@@ -537,13 +537,13 @@ export const AdminGaleria: React.FC<AdminGaleriaProps> = ({ onShowFeedback, curr
 
                 <div className="pt-2 border-t border-slate-200/80">
                   <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
-                    Ou insira uma ligação direta da imagem (Opcional):
+                    Ou insira o caminho local do ficheiro no servidor (Opcional):
                   </label>
                   <input 
-                    type="url" 
+                    type="text" 
                     value={novaFotoUrl}
                     onChange={(e) => setNovaFotoUrl(e.target.value)}
-                    placeholder="https://exemplo.gov.ao/imagem.webp"
+                    placeholder="Ex: /uploads/foto.webp ou /IMG-20260703-WA0032.jpg"
                     className="w-full p-2 bg-white border border-slate-300 rounded-lg text-xs focus:outline-none focus:border-[#1054A3]"
                   />
                 </div>

@@ -44,6 +44,8 @@ import { getStoredNews, authenticateUser, UserAccountItem, getStoredUsers, saveS
 import { apiLoginAdmin, USE_PHP_BACKEND } from '../../services/apiConfig';
 import { matchesProtocolToDirecao } from '../../utils/rbac';
 import { AdminPerfilModal } from '../../components/admin/AdminPerfilModal';
+import { AdminExecutiveOverview } from '../../components/admin/AdminExecutiveOverview';
+import { AdminDirecoesExecutivas } from '../../components/admin/AdminDirecoesExecutivas';
 
 /**
  * PAINEL ADMINISTRATIVO COM ARQUITETURA BASEADA EM:
@@ -160,9 +162,10 @@ export interface AtividadeRecenteItem {
   requerPermissao?: string;
 }
 
-// 6 CATEGORIAS DE MENU PRINCIPAL
+// CATEGORIAS DE MENU PRINCIPAL
 export type MainMenuType = 
   | 'dashboard'
+  | 'direcoes_admin'
   | 'comunicacao'
   | 'servicos'
   | 'estrutura'
@@ -197,13 +200,13 @@ export const AdminPage: React.FC = () => {
     return {
       id: '1',
       nome: 'Francisco João',
-      cargo: 'Administrador Geral Municipal',
+      cargo: 'Administrador Municipal',
       email: 'admin.geral@cacuaco.gov.ao',
       nivel: 'admin_geral',
       ambitoTipo: 'municipio',
       ambito: 'Município (Geral)',
-      permissoes: ['visualizar', 'criar', 'editar', 'eliminar', 'aprovar', 'administrar'],
-      badge: 'Administrador Geral'
+      permissoes: ['visualizar'],
+      badge: 'Administrador'
     };
   });
 
@@ -478,7 +481,7 @@ export const AdminPage: React.FC = () => {
         const sessionObj: AdminUserSession = {
           id: (u.id || '1').toString(),
           nome: u.nome || (isAdjunto ? 'Bruno João' : 'Francisco João'),
-          cargo: u.cargo || (isAdjunto ? 'Administrador-Adjunto Municipal' : 'Administrador Geral Municipal'),
+          cargo: u.cargo || (isAdjunto ? 'Administrador Técnico' : 'Administrador Municipal'),
           email: u.email || loginEmail,
           nivel: userNivel,
           ambitoTipo: userAmbitoTipo,
@@ -488,7 +491,7 @@ export const AdminPage: React.FC = () => {
           instituicoesIds: u.instituicoesIds,
           instituicaoDesignada: u.instituicaoDesignada,
           ambito: u.ambito || getAmbitoLabel(userAmbitoTipo, u.direcaoId, u.instituicoesIds),
-          permissoes: u.permissoes || (userNivel === 'admin_geral' ? ['visualizar', 'criar', 'editar', 'eliminar', 'aprovar', 'administrar'] : ['visualizar', 'criar', 'editar']),
+          permissoes: u.permissoes || (userNivel === 'admin_auxiliar' ? ['visualizar', 'criar', 'editar', 'eliminar', 'aprovar', 'administrar'] : ['visualizar']),
           badge: getRoleBadgeText(userNivel, u.direcaoId, u.instituicoesIds, u.instituicaoDesignada, u.cargo)
         };
 
@@ -558,8 +561,8 @@ export const AdminPage: React.FC = () => {
   };
 
   // Navegador centralizado para sub-abas e módulos
-  const handleNavigate = (tab: MainMenuType, subTab?: string) => {
-    setActiveMainTab(tab);
+  const handleNavigate = (tab: MainMenuType | string, subTab?: string) => {
+    setActiveMainTab(tab as MainMenuType);
     if (tab === 'comunicacao' && subTab) setComunicacaoSubTab(subTab as any);
     if (tab === 'servicos' && subTab) setServicosSubTab(subTab as any);
     if (tab === 'estrutura' && subTab) setEstruturaSubTab(subTab as any);
@@ -570,14 +573,14 @@ export const AdminPage: React.FC = () => {
   const getDashboardSectionInfo = () => {
     if (userSession.nivel === 'admin_geral') {
       return {
-        titulo: 'Supervisão Máxima — Administrador Geral',
-        subtitulo: 'Visão executiva global de todas as direções, órgãos, segurança e utilizadores municipais.',
+        titulo: 'Administrador Municipal',
+        subtitulo: 'Visão executiva global de todas as direções, diretores, órgãos setoriais e relatórios do município.',
       };
     }
     if (userSession.nivel === 'admin_auxiliar') {
       return {
-        titulo: 'Gestão Operacional — Administrador Auxiliar',
-        subtitulo: 'Acompanhamento do dia a dia municipal, notícias, protocolos, agendamentos e aprovações.',
+        titulo: 'Admin Técnico',
+        subtitulo: 'Nível principal de gestão técnica de contas, permissões, credenciais e retificações operacionais.',
       };
     }
     if (userSession.nivel === 'coordenador_instituicao' || (userSession.nivel as string) === 'gestor_instituicao' || (userSession.nivel as string) === 'operador_institucional') {
@@ -1249,6 +1252,28 @@ export const AdminPage: React.FC = () => {
         </div>
       </button>
 
+      {/* DIREÇÕES MUNICIPAIS (EXCLUSIVO PARA O ADMINISTRADOR - N1) */}
+      {userSession.nivel === 'admin_geral' && (
+        <button
+          onClick={() => { setActiveMainTab('direcoes_admin'); if (isMobile) setMobileMenuOpen(false); }}
+          className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+            activeMainTab === 'direcoes_admin'
+              ? 'bg-[#1054A3] text-white shadow-xs font-bold'
+              : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <Building2 className={`w-3.5 h-3.5 shrink-0 ${activeMainTab === 'direcoes_admin' ? 'text-white' : 'text-[#1054A3]'}`} />
+            <span className="truncate">Direções Municipais</span>
+          </div>
+          <span className={`text-[9px] px-1.5 py-0.2 rounded-full font-bold ${
+            activeMainTab === 'direcoes_admin' ? 'bg-white/20 text-white' : 'bg-blue-100 text-[#1054A3]'
+          }`}>
+            10
+          </span>
+        </button>
+      )}
+
       {/* IMPRENSA & COMUNICAÇÃO (EXCLUSIVO GESTOR DE CONTEÚDO - N7) */}
       {userSession.nivel === 'gestor_conteudo' && (
         <div className="space-y-0.5">
@@ -1551,8 +1576,8 @@ export const AdminPage: React.FC = () => {
         </div>
       )}
 
-      {/* UTILIZADORES & PERMISSÕES (N1, N2 - SEM N3, N4, N6, N7, N8) */}
-      {(userSession.nivel === 'admin_geral' || userSession.nivel === 'admin_auxiliar') && (
+      {/* UTILIZADORES & PERMISSÕES (EXCLUSIVO ADMIN TÉCNICO - N2) */}
+      {userSession.nivel === 'admin_auxiliar' && (
         <div className="space-y-0.5">
           <button
             onClick={() => {
@@ -1656,7 +1681,11 @@ export const AdminPage: React.FC = () => {
             </button>
 
             <Link to="/" title="Ir para o Portal Público" className="p-1 sm:p-1.5 bg-white/20 hover:bg-white/30 rounded-xl text-white transition-all shadow-xs shrink-0 flex items-center justify-center">
-              <CacuacoLogo light={true} showText={false} className="w-7 h-7 sm:w-9 sm:h-9" />
+              <img 
+                src="/assets/aistudio/image_768eb6df.png" 
+                alt="Insígnia da República de Angola" 
+                className="w-7 h-7 sm:w-8 sm:h-8 object-contain drop-shadow-xs" 
+              />
             </Link>
 
             <div className="min-w-0 flex-1">
@@ -1773,7 +1802,11 @@ export const AdminPage: React.FC = () => {
             <div className="relative flex flex-col w-80 max-w-[85vw] bg-white h-full shadow-2xl z-50 animate-in slide-in-from-left duration-200 border-r border-slate-200">
               <div className="bg-[#1054A3] text-white p-4 flex items-center justify-between shrink-0">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <CacuacoLogo light={true} showText={false} className="h-7 w-7" />
+                  <img 
+                    src="/assets/aistudio/image_768eb6df.png" 
+                    alt="Insígnia da República de Angola" 
+                    className="h-7 w-7 object-contain drop-shadow-xs" 
+                  />
                   <div className="min-w-0">
                     <span className="font-bold text-xs text-white uppercase tracking-wider block truncate">Painel de Gestão</span>
                     <p className="text-[10px] text-blue-100 truncate">Cacuaco</p>
@@ -1847,83 +1880,19 @@ export const AdminPage: React.FC = () => {
             <div className="space-y-4 sm:space-y-6 animate-in fade-in duration-200 min-w-0 max-w-full">
 
               {/* ========================================================================= */}
-              {/* CASO A1: TELA EXECUTIVA DO ADMINISTRADOR GERAL (NÍVEL 1) */}
+              {/* CASO A1: TELA EXECUTIVA DO ADMINISTRADOR (NÍVEL 1) */}
               {/* ========================================================================= */}
               {userSession.nivel === 'admin_geral' && (
                 <div className="space-y-4 sm:space-y-6">
-                  {/* Bloco 1: Saudação (2 linhas: nome + estado) */}
-                  <div className="bg-white border border-slate-200 rounded-2xl p-3.5 sm:p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                    <div className="min-w-0">
-                      <h2 className="text-sm sm:text-base font-extrabold text-slate-900 truncate">
-                        Bem-vindo, {userSession.nome}
-                      </h2>
-                      <p className="text-[11px] sm:text-xs text-slate-500 font-medium mt-0.5 truncate">
-                        {userSession.cargo} — Estado: Sistema Operacional & Ativo
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Bloco 2: 4 KPIs */}
-                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-                    <div 
-                      onClick={() => handleNavigate('servicos', 'comunicados_direcao')}
-                      className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs hover:border-[#1054A3] transition-all cursor-pointer group"
-                    >
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="text-[11px] font-bold text-slate-500 uppercase">Mensagens</span>
-                        <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#1054A3]" />
-                      </div>
-                      <p className="text-2xl font-black text-slate-900">{comunicadosCount}</p>
-                      <p className="text-[11px] text-slate-500 font-medium truncate">Comunicações Não Lidas</p>
-                    </div>
-
-                    <div 
-                      onClick={() => handleNavigate('servicos', 'protocolos_direcao')}
-                      className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs hover:border-[#1054A3] transition-all cursor-pointer group"
-                    >
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="text-[11px] font-bold text-slate-500 uppercase">Protocolos</span>
-                        <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#1054A3]" />
-                      </div>
-                      <p className="text-2xl font-black text-slate-900">
-                        {getStoredProtocols().filter(p => p.status === 'Recebido' || p.status === 'Encaminhado').length}
-                      </p>
-                      <p className="text-[11px] text-slate-500 font-medium truncate mt-0.5">Requerimentos / Processos</p>
-                    </div>
-
-                    <div 
-                      onClick={() => handleNavigate('servicos', 'comunicados_direcao')}
-                      className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs hover:border-[#1054A3] transition-all cursor-pointer group"
-                    >
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="text-[11px] font-bold text-slate-500 uppercase">Documentos</span>
-                        <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#1054A3]" />
-                      </div>
-                      <p className="text-2xl font-black text-slate-900">
-                        {getStoredComunicadosInstitucionais().filter(c => c.documentoPdf).length}
-                      </p>
-                      <p className="text-[11px] text-slate-500 font-medium truncate">Ofícios & Relatórios</p>
-                    </div>
-
-                    <div 
-                      onClick={() => handleNavigate('servicos', 'comunicados_direcao')}
-                      className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs hover:border-[#1054A3] transition-all cursor-pointer group"
-                    >
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="text-[11px] font-bold text-slate-500 uppercase">Pendentes</span>
-                        <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#1054A3]" />
-                      </div>
-                      <p className="text-2xl font-black text-amber-600">
-                        {getStoredComunicadosInstitucionais().filter(c => c.status === 'Recebido' || c.status === 'Em Análise').length}
-                      </p>
-                      <p className="text-[11px] text-slate-500 font-medium truncate">Despachos Pendentes</p>
-                    </div>
-                  </div>
+                  <AdminExecutiveOverview 
+                    onNavigateToTab={handleNavigate} 
+                    onShowFeedback={showFeedback} 
+                  />
                 </div>
               )}
 
               {/* ========================================================================= */}
-              {/* CASO A2: TELA OPERACIONAL DO ADMINISTRADOR ADJUNTO (NÍVEL 2) */}
+              {/* CASO A2: TELA OPERACIONAL DO ADMIN TÉCNICO (NÍVEL 2) */}
               {/* ========================================================================= */}
               {userSession.nivel === 'admin_auxiliar' && (
                 <div className="space-y-6">
@@ -1934,7 +1903,7 @@ export const AdminPage: React.FC = () => {
                         Bem-vindo, {userSession.nome}
                       </h2>
                       <p className="text-xs text-slate-500 font-medium mt-0.5">
-                        {userSession.cargo} — Gestão de Contas & Operação Municipal
+                        {userSession.cargo} — Nível Principal de Gestão Técnica de Contas & Retificações
                       </p>
                     </div>
                   </div>
@@ -1972,103 +1941,36 @@ export const AdminPage: React.FC = () => {
                       className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs hover:border-[#1054A3] transition-all cursor-pointer group"
                     >
                       <div className="flex items-center justify-between mb-1">
-                        <span className="text-[11px] font-bold text-slate-500 uppercase">Mensagens</span>
+                        <span className="text-[11px] font-bold text-slate-500 uppercase">Mensagens Técnicas</span>
                         <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#1054A3]" />
                       </div>
                       <p className="text-2xl font-black text-slate-900">{comunicadosCount}</p>
-                      <p className="text-[11px] text-slate-500 font-medium truncate">Comunicações Internas</p>
+                      <p className="text-[11px] text-slate-500 font-medium truncate">Pedidos de Retificação</p>
                     </div>
 
                     <div 
-                      onClick={() => handleNavigate('estrutura', 'direcoes')}
+                      onClick={() => handleNavigate('utilizadores', 'utilizadores_contas')}
                       className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs hover:border-[#1054A3] transition-all cursor-pointer group"
                     >
                       <div className="flex items-center justify-between mb-1">
-                        <span className="text-[11px] font-bold text-slate-500 uppercase">Direções</span>
+                        <span className="text-[11px] font-bold text-slate-500 uppercase">Ações Técnicas</span>
                         <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#1054A3]" />
                       </div>
-                      <p className="text-2xl font-black text-slate-900">10</p>
-                      <p className="text-[11px] text-slate-500 font-medium truncate">Direções Municipais</p>
+                      <p className="text-2xl font-black text-slate-900">Total</p>
+                      <p className="text-[11px] text-slate-500 font-medium truncate">Retificações & Gestão</p>
                     </div>
                   </div>
 
-                  {/* Bloco 3: Contas pendentes de criação (lista com botão [Criar]) */}
-                  <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs space-y-3">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-100 pb-2 gap-2">
-                      <h3 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider flex items-center gap-2">
-                        <UserCheck className="w-4 h-4 text-[#1054A3]" />
-                        Gestão & Criação de Utilizadores
-                      </h3>
-                      <button 
-                        onClick={() => handleNavigate('utilizadores', 'utilizadores_contas')}
-                        className="text-xs text-[#1054A3] font-bold hover:underline self-start sm:self-auto cursor-pointer"
-                      >
-                        + Criar Nova Conta
-                      </button>
-                    </div>
-                    <div className="space-y-2">
-                      {getStoredUsers().filter(u => u.status === 'Pendente').length > 0 ? (
-                        getStoredUsers().filter(u => u.status === 'Pendente').slice(0, 3).map(u => (
-                          <div key={u.id} className="flex flex-col sm:flex-row sm:items-center justify-between p-3 bg-slate-50 border border-slate-200 rounded-xl gap-2.5">
-                            <div className="min-w-0">
-                              <p className="text-xs font-bold text-slate-900 truncate">{u.nome}</p>
-                              <p className="text-[10px] text-slate-500 truncate">{u.email} • {u.cargo}</p>
-                            </div>
-                            <button 
-                              onClick={() => handleNavigate('utilizadores', 'utilizadores_contas')}
-                              className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-extrabold rounded-lg cursor-pointer self-start sm:self-auto shrink-0 shadow-2xs"
-                            >
-                              Ativar Conta
-                            </button>
-                          </div>
-                        ))
-                      ) : (
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between p-3 bg-slate-50 border border-slate-200 rounded-xl gap-2.5">
-                          <p className="text-xs text-slate-600 font-medium">Todas as contas municipais foram devidamente processadas e validadas.</p>
-                          <button 
-                            onClick={() => handleNavigate('utilizadores', 'utilizadores_contas')}
-                            className="px-3 py-1.5 bg-[#1054A3] hover:bg-[#0D4485] text-white text-[11px] font-bold rounded-lg cursor-pointer self-start sm:self-auto shrink-0 shadow-2xs"
-                          >
-                            Criar Utilizador
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Bloco 4: Comunicações internas (de Direções/Admin/Atendentes) */}
-                  <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs space-y-3">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-100 pb-2 gap-1">
-                      <h3 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider flex items-center gap-2">
-                        <Mail className="w-4 h-4 text-[#1054A3]" />
-                        Comunicações Internas Recentes
-                      </h3>
-                      <span className="text-[10px] text-slate-500">Direções / Atendentes / Administração</span>
-                    </div>
-                    <div className="space-y-2">
-                      {getStoredComunicadosInstitucionais()
-                        .filter(c => 
-                          c.remetenteNome?.toLowerCase().includes('direção') ||
-                          c.remetenteNome?.toLowerCase().includes('admin') ||
-                          c.remetenteNome?.toLowerCase().includes('atendente') ||
-                          c.destinatarioTipo === 'admin_adjunto'
-                        )
-                        .slice(0, 3)
-                        .map(item => (
-                          <div 
-                            key={item.id} 
-                            onClick={() => handleNavigate('servicos', 'comunicados_direcao')}
-                            className="flex items-center justify-between p-3 bg-slate-50 hover:bg-blue-50/60 border border-slate-200 rounded-xl cursor-pointer transition-all gap-2"
-                          >
-                            <div className="min-w-0 pr-2 flex-1">
-                              <p className="text-xs font-bold text-slate-900 truncate">{item.assunto}</p>
-                              <p className="text-[10px] text-slate-500 truncate">{item.remetenteNome} • {item.dataEnvio}</p>
-                            </div>
-                            <ArrowRight className="w-4 h-4 text-slate-400 shrink-0" />
-                          </div>
-                        ))}
-                    </div>
-                  </div>
+                  {/* Gestão Direta de Utilizadores para o Admin Técnico */}
+                  <AdminUtilizadores
+                    onShowFeedback={showFeedback}
+                    currentUserRole={userSession.nivel}
+                    userDirecaoScope={userSession.direcaoId}
+                    currentUserId={userSession.id}
+                    currentUserEmail={userSession.email}
+                    currentUserName={userSession.nome}
+                    onLogout={handleLogout}
+                  />
                 </div>
               )}
 
@@ -2201,751 +2103,105 @@ export const AdminPage: React.FC = () => {
                       );
                     })()
                   ) : (userSession.nivel === 'gestor_direcao' || (userSession.ambitoTipo === 'direcao' && userSession.nivel === 'gestor_institucional')) ? (
-                    /* CASO 2: GESTOR DE DIREÇÃO (TODAS AS DIREÇÕES) */
-                    <div className="space-y-6">
-                      {/* Barra de Abas do Gestor de Direção */}
-                      <div className="bg-white border border-slate-200 rounded-2xl p-2 sm:p-2.5 shadow-xs flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setGestorDirecaoTab('supervisao')}
-                            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
-                              gestorDirecaoTab === 'supervisao'
-                                ? 'bg-[#1054A3] text-white shadow-xs'
-                                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                            }`}
-                          >
-                            <Building2 className="w-4 h-4" />
-                            <span>Supervisão da Rede & Informações Concedidas</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => setGestorDirecaoTab('comunicados')}
-                            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
-                              gestorDirecaoTab === 'comunicados' || gestorDirecaoTab === 'protocolos'
-                                ? 'bg-[#1054A3] text-white shadow-xs'
-                                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                            }`}
-                          >
-                            <FileText className="w-4 h-4 text-amber-300" />
-                            <span>Documentos & Protocolos</span>
-                            {(() => {
-                              const userDirComms = getStoredComunicadosInstitucionais().filter(c =>
-                                !userSession.direcaoId || userSession.direcaoId === 'todas' || c.direcaoDestinoId === userSession.direcaoId
-                              ).length;
-                              const pendingProtocols = getStoredProtocols().filter(p => 
-                                p.status === 'Encaminhado' && matchesProtocolToDirecao(p, userSession.direcaoId || '', userSession.areaSetorial || '')
-                              ).length;
-                              const total = userDirComms + pendingProtocols;
-                              if (total > 0) {
-                                return (
-                                  <span className={`text-[10px] px-2 py-0.5 rounded-full font-black ${
-                                    (gestorDirecaoTab === 'comunicados' || gestorDirecaoTab === 'protocolos') ? 'bg-white text-[#1054A3]' : 'bg-emerald-100 text-emerald-800'
-                                  }`}>
-                                    {total}
-                                  </span>
-                                );
-                              }
-                              return null;
-                            })()}
-                          </button>
-                        </div>
-
-                        <div className="text-right hidden md:block pr-2">
-                          <span className="text-[10px] font-extrabold uppercase text-slate-400 block tracking-wider">
-                            Gestão Setorial
-                          </span>
-                          <span className="text-xs font-bold text-slate-700">
-                            {userSession.cargo || 'Direção Municipal'}
-                          </span>
-                        </div>
-                      </div>
-
-                      {(gestorDirecaoTab === 'comunicados' || gestorDirecaoTab === 'protocolos') ? (
-                        <AdminComunicacoesSMS 
-                          direcaoFiltroId={userSession.direcaoId}
-                          direcaoNome={userSession.direcaoNome}
-                          onShowFeedback={showFeedback}
-                          userRole={userSession.nivel}
-                          userEmail={userSession.email}
-                          userNome={userSession.nome}
-                          userCargo={userSession.cargo}
-                          userInstituicoesIds={userSession.instituicoesIds}
-                          userInstituicaoDesignada={userSession.instituicaoDesignada}
-                          initialTab={gestorDirecaoTab === 'protocolos' ? 'protocolos' : 'interno'}
-                        />
-                      ) : (
-                        (() => {
-                          const dirId = userSession.direcaoId || 'educacao';
-                          const dirMeta = LISTA_DIRECOES_MUNICIPAIS.find(d => d.id === dirId);
-                          const dirNome = dirMeta ? dirMeta.nome : (userSession.areaSetorial || 'Direção Municipal');
+                    /* CASO 2: GESTOR DE DIREÇÃO (VISUALIZAÇÃO DIRETA DA SUA DIREÇÃO SEM ELEMENTOS REDUNDANTES) */
+                    (() => {
+                      const dirId = userSession.direcaoId || 'educacao';
 
                       // 1. EDUCAÇÃO
                       if (dirId === 'educacao' || dirId === 'dme') {
                         return (
-                          <div className="space-y-6 animate-in fade-in duration-200">
-                            <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-xs space-y-4">
-                              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-4">
-                                <div className="space-y-1">
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-blue-50 text-[#1054A3] border border-blue-200">
-                                      DIREÇÃO MUNICIPAL DA EDUCAÇÃO
-                                    </span>
-                                    <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200 flex items-center gap-1">
-                                      <ShieldCheck className="w-3 h-3 text-amber-600" />
-                                      <span>Supervisão & Informações Concedidas</span>
-                                    </span>
-                                  </div>
-                                  <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                                    Visão Geral da Rede Escolar Municipal
-                                  </h2>
-                                  <p className="text-xs text-slate-500 max-w-3xl truncate">
-                                    Supervisão consolidada da rede escolar e instituições de ensino da Educação.
-                                  </p>
-                                </div>
-
-                                <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3 sm:px-4 text-xs space-y-0.5 shrink-0">
-                                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                                    Regime de Acesso
-                                  </span>
-                                  <p className="font-extrabold text-slate-900 text-sm">
-                                    Consulta & Supervisão
-                                  </p>
-                                  <p className="text-[11px] text-emerald-700 font-semibold">
-                                    Informações Concedidas
-                                  </p>
-                                </div>
-                              </div>
-
-                              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 pt-1">
-                                <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-                                  <div className="flex items-center justify-between mb-1">
-                                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Escolas da Rede</span>
-                                    <Building2 className="w-4 h-4 text-[#1054A3]" />
-                                  </div>
-                                  <p className="text-2xl font-black text-slate-900 tracking-tight">24</p>
-                                  <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Unidades sob supervisão</p>
-                                </div>
-                                <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-                                  <div className="flex items-center justify-between mb-1">
-                                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Alunos Matriculados</span>
-                                    <Users className="w-4 h-4 text-[#1054A3]" />
-                                  </div>
-                                  <p className="text-2xl font-black text-slate-900 tracking-tight">18.450</p>
-                                  <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Capacidade global ativa</p>
-                                </div>
-                                <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-                                  <div className="flex items-center justify-between mb-1">
-                                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Corpo Docente</span>
-                                    <GraduationCap className="w-4 h-4 text-[#1054A3]" />
-                                  </div>
-                                  <p className="text-2xl font-black text-slate-900 tracking-tight">720</p>
-                                  <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Professores e técnicos</p>
-                                </div>
-                                <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-                                  <div className="flex items-center justify-between mb-1">
-                                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Processos em Análise</span>
-                                    <Clock className="w-4 h-4 text-[#1054A3]" />
-                                  </div>
-                                  <p className="text-2xl font-black text-amber-700 tracking-tight">2</p>
-                                  <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Pareceres pendentes</p>
-                                </div>
-                              </div>
-                            </div>
-
-                            <AdminEscolas 
-                              onShowFeedback={showFeedback} 
-                              isReadOnly={false} 
-                              userRole={userSession.nivel}
-                              userInstituicoesIds={userSession.instituicoesIds}
-                              userInstituicaoDesignada={userSession.instituicaoDesignada}
-                            />
-                          </div>
+                          <AdminEscolas 
+                            onShowFeedback={showFeedback} 
+                            isReadOnly={false} 
+                            userRole={userSession.nivel}
+                            userInstituicoesIds={userSession.instituicoesIds}
+                            userInstituicaoDesignada={userSession.instituicaoDesignada}
+                          />
                         );
                       }
 
                       // 2. SAÚDE
                       if (dirId === 'saude' || dirId === 'dms') {
                         return (
-                          <div className="space-y-6 animate-in fade-in duration-200">
-                            <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-xs space-y-4">
-                              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-4">
-                                <div className="space-y-1">
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                      DIREÇÃO MUNICIPAL DA SAÚDE
-                                    </span>
-                                    <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200 flex items-center gap-1">
-                                      <ShieldCheck className="w-3 h-3 text-amber-600" />
-                                      <span>Supervisão & Informações Concedidas</span>
-                                    </span>
-                                  </div>
-                                  <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                                    Visão Geral da Rede Sanitária Municipal
-                                  </h2>
-                                  <p className="text-xs text-slate-500 max-w-3xl truncate">
-                                    Supervisão consolidada das unidades sanitárias e serviços da Saúde.
-                                  </p>
-                                </div>
-
-                                <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3 sm:px-4 text-xs space-y-0.5 shrink-0">
-                                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                                    Regime de Acesso
-                                  </span>
-                                  <p className="font-extrabold text-slate-900 text-sm">
-                                    Consulta & Supervisão
-                                  </p>
-                                  <p className="text-[11px] text-emerald-700 font-semibold">
-                                    Informações Concedidas
-                                  </p>
-                                </div>
-                              </div>
-
-                              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 pt-1">
-                                <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-                                  <div className="flex items-center justify-between mb-1">
-                                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Unidades Sanitárias</span>
-                                    <Building2 className="w-4 h-4 text-emerald-600" />
-                                  </div>
-                                  <p className="text-2xl font-black text-slate-900 tracking-tight">28</p>
-                                  <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Hospitais, centros e postos</p>
-                                </div>
-                                <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-                                  <div className="flex items-center justify-between mb-1">
-                                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Atendimentos Mensais</span>
-                                    <Users className="w-4 h-4 text-emerald-600" />
-                                  </div>
-                                  <p className="text-2xl font-black text-slate-900 tracking-tight">42.600</p>
-                                  <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Consultas e urgências</p>
-                                </div>
-                                <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-                                  <div className="flex items-center justify-between mb-1">
-                                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Corpo Clínico</span>
-                                    <HeartPulse className="w-4 h-4 text-emerald-600" />
-                                  </div>
-                                  <p className="text-2xl font-black text-slate-900 tracking-tight">485</p>
-                                  <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Médicos e enfermeiros</p>
-                                </div>
-                                <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-                                  <div className="flex items-center justify-between mb-1">
-                                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Vistorias & Processos</span>
-                                    <Clock className="w-4 h-4 text-emerald-600" />
-                                  </div>
-                                  <p className="text-2xl font-black text-amber-700 tracking-tight">3</p>
-                                  <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Processos em monitorização</p>
-                                </div>
-                              </div>
-                            </div>
-
-                            <HealthExplorer 
-                              userRole={userSession.nivel} 
-                              isReadOnly={false} 
-                              userInstituicoesIds={userSession.instituicoesIds} 
-                              userInstituicaoDesignada={userSession.instituicaoDesignada} 
-                              onShowFeedback={showFeedback} 
-                            />
-                          </div>
+                          <HealthExplorer 
+                            userRole={userSession.nivel} 
+                            isReadOnly={false} 
+                            userInstituicoesIds={userSession.instituicoesIds} 
+                            userInstituicaoDesignada={userSession.instituicaoDesignada} 
+                            onShowFeedback={showFeedback} 
+                          />
                         );
                       }
 
                       // 3. TRANSPORTES
                       if (dirId === 'transportes' || dirId === 'dmttmu') {
                         return (
-                          <div className="space-y-6 animate-in fade-in duration-200">
-                            <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-xs space-y-4">
-                              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-4">
-                                <div className="space-y-1">
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
-                                      DIREÇÃO MUNICIPAL DOS TRANSPORTES, TRÁFEGO E MOBILIDADE
-                                    </span>
-                                    <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200 flex items-center gap-1">
-                                      <ShieldCheck className="w-3 h-3 text-amber-600" />
-                                      <span>Supervisão & Informações Concedidas</span>
-                                    </span>
-                                  </div>
-                                  <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                                    Visão Geral dos Operadores e Mobilidade Urbana
-                                  </h2>
-                                  <p className="text-xs text-slate-500 max-w-3xl truncate">
-                                    Supervisão de operadores de transporte, rotas urbanas e mobilidade.
-                                  </p>
-                                </div>
-
-                                <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3 sm:px-4 text-xs space-y-0.5 shrink-0">
-                                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                                    Regime de Acesso
-                                  </span>
-                                  <p className="font-extrabold text-slate-900 text-sm">
-                                    Consulta & Supervisão
-                                  </p>
-                                  <p className="text-[11px] text-emerald-700 font-semibold">
-                                    Informações Concedidas
-                                  </p>
-                                </div>
-                              </div>
-
-                              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 pt-1">
-                                <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-                                  <div className="flex items-center justify-between mb-1">
-                                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Operadores Registados</span>
-                                    <Truck className="w-4 h-4 text-amber-700" />
-                                  </div>
-                                  <p className="text-2xl font-black text-slate-900 tracking-tight">12</p>
-                                  <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Cooperativas e frotas</p>
-                                </div>
-                                <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-                                  <div className="flex items-center justify-between mb-1">
-                                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Rotas & Linhas</span>
-                                    <Layers className="w-4 h-4 text-amber-700" />
-                                  </div>
-                                  <p className="text-2xl font-black text-slate-900 tracking-tight">18</p>
-                                  <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Trajetos municipais ativos</p>
-                                </div>
-                                <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-                                  <div className="flex items-center justify-between mb-1">
-                                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Vistorias & Licenças</span>
-                                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                                  </div>
-                                  <p className="text-2xl font-black text-slate-900 tracking-tight">38</p>
-                                  <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Licenciamentos emitidos</p>
-                                </div>
-                                <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-                                  <div className="flex items-center justify-between mb-1">
-                                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Processos em Análise</span>
-                                    <Clock className="w-4 h-4 text-amber-700" />
-                                  </div>
-                                  <p className="text-2xl font-black text-amber-700 tracking-tight">2</p>
-                                  <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Pareceres pendentes</p>
-                                </div>
-                              </div>
-                            </div>
-
-                            <AdminTransportesModule 
-                              onShowFeedback={showFeedback} 
-                              userRole={userSession.nivel} 
-                              isReadOnly={false}
-                              userInstituicoesIds={userSession.instituicoesIds} 
-                              userInstituicaoDesignada={userSession.instituicaoDesignada} 
-                            />
-                          </div>
+                          <AdminTransportesModule 
+                            onShowFeedback={showFeedback} 
+                            userRole={userSession.nivel} 
+                            isReadOnly={false}
+                            userInstituicoesIds={userSession.instituicoesIds} 
+                            userInstituicaoDesignada={userSession.instituicaoDesignada} 
+                          />
                         );
                       }
 
                       // 4. PROMOÇÃO ECONÓMICA
                       if (dirId === 'promocao' || dirId === 'economia' || dirId === 'dmpdei') {
                         return (
-                          <div className="space-y-6 animate-in fade-in duration-200">
-                            <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-xs space-y-4">
-                              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-4">
-                                <div className="space-y-1">
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                      DIREÇÃO MUNICIPAL DE PROMOÇÃO DO DESENVOLVIMENTO ECONÓMICO
-                                    </span>
-                                    <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200 flex items-center gap-1">
-                                      <ShieldCheck className="w-3 h-3 text-amber-600" />
-                                      <span>Supervisão & Informações Concedidas</span>
-                                    </span>
-                                  </div>
-                                  <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                                    Visão Geral dos Mercados e Atividades Económicas
-                                  </h2>
-                                  <p className="text-xs text-slate-500 max-w-3xl">
-                                    Supervisão consolidada de feiras, mercados municipais, armazéns e estabelecimentos comerciais sob alçada da Direção de Promoção Económica. O Gestor de Direção consulta exclusivamente as informações concedidas.
-                                  </p>
-                                </div>
-
-                                <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3 sm:px-4 text-xs space-y-0.5 shrink-0">
-                                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                                    Regime de Acesso
-                                  </span>
-                                  <p className="font-extrabold text-slate-900 text-sm">
-                                    Consulta & Supervisão
-                                  </p>
-                                  <p className="text-[11px] text-emerald-700 font-semibold">
-                                    Informações Concedidas
-                                  </p>
-                                </div>
-                              </div>
-
-                              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 pt-1">
-                                <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-                                  <div className="flex items-center justify-between mb-1">
-                                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Mercados & Feiras</span>
-                                    <Store className="w-4 h-4 text-emerald-600" />
-                                  </div>
-                                  <p className="text-2xl font-black text-slate-900 tracking-tight">8</p>
-                                  <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Instalações municipais</p>
-                                </div>
-                                <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-                                  <div className="flex items-center justify-between mb-1">
-                                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Comerciantes Cadastrados</span>
-                                    <Users className="w-4 h-4 text-emerald-600" />
-                                  </div>
-                                  <p className="text-2xl font-black text-slate-900 tracking-tight">1.240</p>
-                                  <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Operadores e bancas</p>
-                                </div>
-                                <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-                                  <div className="flex items-center justify-between mb-1">
-                                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Vistorias Comerciais</span>
-                                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                                  </div>
-                                  <p className="text-2xl font-black text-slate-900 tracking-tight">24</p>
-                                  <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Inspecionados no mês</p>
-                                </div>
-                                <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-                                  <div className="flex items-center justify-between mb-1">
-                                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Processos de Alvará</span>
-                                    <Clock className="w-4 h-4 text-amber-700" />
-                                  </div>
-                                  <p className="text-2xl font-black text-amber-700 tracking-tight">4</p>
-                                  <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Em tramitação regular</p>
-                                </div>
-                              </div>
-                            </div>
-
-                            <AdminPromocaoEconomica 
-                              onShowFeedback={showFeedback} 
-                              isReadOnly={false} 
-                              userRole={userSession.nivel}
-                              userInstituicoesIds={userSession.instituicoesIds} 
-                              userInstituicaoDesignada={userSession.instituicaoDesignada} 
-                            />
-                          </div>
+                          <AdminPromocaoEconomica 
+                            onShowFeedback={showFeedback} 
+                            isReadOnly={false} 
+                            userRole={userSession.nivel}
+                            userInstituicoesIds={userSession.instituicoesIds} 
+                            userInstituicaoDesignada={userSession.instituicaoDesignada} 
+                          />
                         );
                       }
 
                       // 5. FISCALIZAÇÃO
                       if (dirId === 'fiscalizacao' || dirId === 'dmfsc') {
                         return (
-                          <div className="space-y-6 animate-in fade-in duration-200">
-                            <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-xs space-y-4">
-                              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-4">
-                                <div className="space-y-1">
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
-                                      DIREÇÃO MUNICIPAL DA FISCALIZAÇÃO E SEGURANÇA COMUNITÁRIA
-                                    </span>
-                                    <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200 flex items-center gap-1">
-                                      <ShieldCheck className="w-3 h-3 text-amber-600" />
-                                      <span>Supervisão & Informações Concedidas</span>
-                                    </span>
-                                  </div>
-                                  <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                                    Visão Geral das Operações de Fiscalização e Posturas Municipais
-                                  </h2>
-                                  <p className="text-xs text-slate-500 max-w-3xl">
-                                    Supervisão consolidada dos autos de fiscalização, inspeções de obras e posturas, notificações e equipas de fiscais em serviço no município. O Gestor de Direção consulta todas as informações concedidas.
-                                  </p>
-                                </div>
-
-                                <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3 sm:px-4 text-xs space-y-0.5 shrink-0">
-                                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                                    Regime de Acesso
-                                  </span>
-                                  <p className="font-extrabold text-slate-900 text-sm">
-                                    Consulta & Supervisão
-                                  </p>
-                                  <p className="text-[11px] text-emerald-700 font-semibold">
-                                    Informações Concedidas
-                                  </p>
-                                </div>
-                              </div>
-
-                              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 pt-1">
-                                <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-                                  <div className="flex items-center justify-between mb-1">
-                                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Autos de Fiscalização</span>
-                                    <ShieldAlert className="w-4 h-4 text-amber-700" />
-                                  </div>
-                                  <p className="text-2xl font-black text-slate-900 tracking-tight">42</p>
-                                  <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Notificações do mês</p>
-                                </div>
-                                <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-                                  <div className="flex items-center justify-between mb-1">
-                                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Inspeções Realizadas</span>
-                                    <Search className="w-4 h-4 text-blue-700" />
-                                  </div>
-                                  <p className="text-2xl font-black text-slate-900 tracking-tight">128</p>
-                                  <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Comércio e posturas</p>
-                                </div>
-                                <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-                                  <div className="flex items-center justify-between mb-1">
-                                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Fiscais no Terreno</span>
-                                    <Users className="w-4 h-4 text-blue-700" />
-                                  </div>
-                                  <p className="text-2xl font-black text-slate-900 tracking-tight">36</p>
-                                  <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Efetivo operacional</p>
-                                </div>
-                                <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-                                  <div className="flex items-center justify-between mb-1">
-                                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Vistorias Pendentes</span>
-                                    <Clock className="w-4 h-4 text-amber-700" />
-                                  </div>
-                                  <p className="text-2xl font-black text-amber-700 tracking-tight">6</p>
-                                  <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Processos a aguardar</p>
-                                </div>
-                              </div>
-                            </div>
-
-                            <AdminFiscalizacaoSection 
-                              onShowFeedback={showFeedback} 
-                              isReadOnly={false} 
-                              userRole={userSession.nivel} 
-                            />
-                          </div>
+                          <AdminFiscalizacaoSection 
+                            onShowFeedback={showFeedback} 
+                            isReadOnly={false} 
+                            userRole={userSession.nivel} 
+                          />
                         );
                       }
 
                       // 6. AGRICULTURA
                       if (dirId === 'agricultura' || dirId === 'dmapp') {
                         return (
-                          <div className="space-y-6 animate-in fade-in duration-200">
-                            <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-xs space-y-4">
-                              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-4">
-                                <div className="space-y-1">
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
-                                      DIREÇÃO MUNICIPAL DA AGRICULTURA, PECUÁRIA E PESCAS
-                                    </span>
-                                    <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200 flex items-center gap-1">
-                                      <ShieldCheck className="w-3 h-3 text-amber-600" />
-                                      <span>Supervisão & Informações Concedidas</span>
-                                    </span>
-                                  </div>
-                                  <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                                    Visão Geral da Produção Agropecuária e Pesqueira
-                                  </h2>
-                                  <p className="text-xs text-slate-500 max-w-3xl">
-                                    Supervisão consolidada das cooperativas de camponeses, comunidades piscatórias, feiras agrícolas e projetos de fomento no município. O Gestor de Direção consulta todas as informações concedidas em modo exclusivo de supervisão.
-                                  </p>
-                                </div>
-
-                                <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3 sm:px-4 text-xs space-y-0.5 shrink-0">
-                                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                                    Regime de Acesso
-                                  </span>
-                                  <p className="font-extrabold text-slate-900 text-sm">
-                                    Consulta & Supervisão
-                                  </p>
-                                  <p className="text-[11px] text-emerald-700 font-semibold">
-                                    Informações Concedidas
-                                  </p>
-                                </div>
-                              </div>
-
-                              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 pt-1">
-                                <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-                                  <div className="flex items-center justify-between mb-1">
-                                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Cooperativas & Associações</span>
-                                    <Building2 className="w-4 h-4 text-emerald-700" />
-                                  </div>
-                                  <p className="text-2xl font-black text-slate-900 tracking-tight">34</p>
-                                  <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Cadastradas no município</p>
-                                </div>
-                                <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-                                  <div className="flex items-center justify-between mb-1">
-                                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Produtores Rurais</span>
-                                    <Users className="w-4 h-4 text-emerald-700" />
-                                  </div>
-                                  <p className="text-2xl font-black text-slate-900 tracking-tight">1.420</p>
-                                  <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Agricultores e pescadores</p>
-                                </div>
-                                <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-                                  <div className="flex items-center justify-between mb-1">
-                                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Feiras da Produção</span>
-                                    <Store className="w-4 h-4 text-emerald-700" />
-                                  </div>
-                                  <p className="text-2xl font-black text-slate-900 tracking-tight">12</p>
-                                  <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Edições realizadas</p>
-                                </div>
-                                <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-                                  <div className="flex items-center justify-between mb-1">
-                                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Projetos de Fomento</span>
-                                    <Clock className="w-4 h-4 text-amber-700" />
-                                  </div>
-                                  <p className="text-2xl font-black text-amber-700 tracking-tight">5</p>
-                                  <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Apoios técnicos em curso</p>
-                                </div>
-                              </div>
-                            </div>
-
-                            <AdminAgriculturaSection 
-                              onShowFeedback={showFeedback} 
-                              isReadOnly={false} 
-                              userRole={userSession.nivel} 
-                            />
-                          </div>
+                          <AdminAgriculturaSection 
+                            onShowFeedback={showFeedback} 
+                            isReadOnly={false} 
+                            userRole={userSession.nivel} 
+                          />
                         );
                       }
 
                       // 7. AÇÃO SOCIAL, CULTURA E DESPORTOS
                       if (dirId === 'social' || dirId === 'dmascjd') {
                         return (
-                          <div className="space-y-6 animate-in fade-in duration-200">
-                            <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-xs space-y-4">
-                              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-4">
-                                <div className="space-y-1">
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200">
-                                      DIREÇÃO MUNICIPAL DA AÇÃO SOCIAL, CULTURA, JUVENTUDE E DESPORTOS
-                                    </span>
-                                    <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200 flex items-center gap-1">
-                                      <ShieldCheck className="w-3 h-3 text-amber-600" />
-                                      <span>Supervisão & Informações Concedidas</span>
-                                    </span>
-                                  </div>
-                                  <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                                    Visão Geral dos Programas Sociais, Culturais e Desportivos
-                                  </h2>
-                                  <p className="text-xs text-slate-500 max-w-3xl">
-                                    Supervisão consolidada dos centros comunitários, inquéritos socioeconómicos, famílias assistidas e eventos desportivos e culturais no município de Cacuaco. O Gestor de Direção consulta todas as informações concedidas.
-                                  </p>
-                                </div>
-
-                                <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3 sm:px-4 text-xs space-y-0.5 shrink-0">
-                                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                                    Regime de Acesso
-                                  </span>
-                                  <p className="font-extrabold text-slate-900 text-sm">
-                                    Consulta & Supervisão
-                                  </p>
-                                  <p className="text-[11px] text-emerald-700 font-semibold">
-                                    Informações Concedidas
-                                  </p>
-                                </div>
-                              </div>
-
-                              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 pt-1">
-                                <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-                                  <div className="flex items-center justify-between mb-1">
-                                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Famílias Acompanhadas</span>
-                                    <Users className="w-4 h-4 text-indigo-700" />
-                                  </div>
-                                  <p className="text-2xl font-black text-slate-900 tracking-tight">890</p>
-                                  <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Programas sociais ativos</p>
-                                </div>
-                                <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-                                  <div className="flex items-center justify-between mb-1">
-                                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Centros & Espaços</span>
-                                    <Building2 className="w-4 h-4 text-indigo-700" />
-                                  </div>
-                                  <p className="text-2xl font-black text-slate-900 tracking-tight">8</p>
-                                  <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Espaços culturais/desportivos</p>
-                                </div>
-                                <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-                                  <div className="flex items-center justify-between mb-1">
-                                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Eventos Realizados</span>
-                                    <Calendar className="w-4 h-4 text-indigo-700" />
-                                  </div>
-                                  <p className="text-2xl font-black text-slate-900 tracking-tight">18</p>
-                                  <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Cultura, juventude e desporto</p>
-                                </div>
-                                <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-                                  <div className="flex items-center justify-between mb-1">
-                                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Apoios Solicitados</span>
-                                    <Clock className="w-4 h-4 text-amber-700" />
-                                  </div>
-                                  <p className="text-2xl font-black text-amber-700 tracking-tight">7</p>
-                                  <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Processos em análise</p>
-                                </div>
-                              </div>
-                            </div>
-
-                            <AdminAcaoSocialSection 
-                              onShowFeedback={showFeedback} 
-                              isReadOnly={false} 
-                              userRole={userSession.nivel} 
-                            />
-                          </div>
+                          <AdminAcaoSocialSection 
+                            onShowFeedback={showFeedback} 
+                            isReadOnly={false} 
+                            userRole={userSession.nivel} 
+                          />
                         );
                       }
 
                       // 8. DEMAIS DIREÇÕES (Ambiente, Infraestruturas, Energia e Águas, Comunicação, etc.)
                       return (
-                        <div className="space-y-6 animate-in fade-in duration-200">
-                          <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-xs space-y-4">
-                            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-4">
-                              <div className="space-y-1">
-                                <div className="flex items-center gap-2 flex-wrap">
-                                  <span className="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-blue-50 text-[#1054A3] border border-blue-200">
-                                    DIREÇÃO MUNICIPAL — {dirNome.toUpperCase()}
-                                  </span>
-                                  <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200 flex items-center gap-1">
-                                    <ShieldCheck className="w-3 h-3 text-amber-600" />
-                                    <span>Supervisão & Informações Concedidas</span>
-                                  </span>
-                                </div>
-                                <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                                  Visão Geral dos Serviços e Estrutura — {dirNome}
-                                </h2>
-                                <p className="text-xs text-slate-500 max-w-3xl">
-                                  Supervisão consolidada de todas as instituições, infraestruturas, serviços e relatórios sob alçada da Direção da {dirNome}. O Gestor de Direção consulta exclusivamente as informações concedidas em regime de supervisão.
-                                </p>
-                              </div>
-
-                              <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3 sm:px-4 text-xs space-y-0.5 shrink-0">
-                                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                                  Regime de Acesso
-                                </span>
-                                <p className="font-extrabold text-slate-900 text-sm">
-                                  Consulta & Supervisão
-                                </p>
-                                <p className="text-[11px] text-emerald-700 font-semibold">
-                                  Informações Concedidas
-                                </p>
-                              </div>
-                            </div>
-
-                            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 pt-1">
-                              <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-                                <div className="flex items-center justify-between mb-1">
-                                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Unidades & Serviços</span>
-                                  <Building2 className="w-4 h-4 text-[#1054A3]" />
-                                </div>
-                                <p className="text-2xl font-black text-slate-900 tracking-tight">14</p>
-                                <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Rede sob alçada setorial</p>
-                              </div>
-                              <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-                                <div className="flex items-center justify-between mb-1">
-                                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Notícias & Avisos</span>
-                                  <Newspaper className="w-4 h-4 text-[#1054A3]" />
-                                </div>
-                                <p className="text-2xl font-black text-slate-900 tracking-tight">6</p>
-                                <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Publicações oficiais</p>
-                              </div>
-                              <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-                                <div className="flex items-center justify-between mb-1">
-                                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Serviços Oficiais</span>
-                                  <FileText className="w-4 h-4 text-[#1054A3]" />
-                                </div>
-                                <p className="text-2xl font-black text-slate-900 tracking-tight">8</p>
-                                <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Guias e procedimentos</p>
-                              </div>
-                              <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-                                <div className="flex items-center justify-between mb-1">
-                                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Pendências do Setor</span>
-                                  <Clock className="w-4 h-4 text-[#1054A3]" />
-                                </div>
-                                <p className="text-2xl font-black text-amber-700 tracking-tight">2</p>
-                                <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Processos em análise</p>
-                              </div>
-                            </div>
-                          </div>
-
-                          <AdminDirecoes 
-                            onShowFeedback={showFeedback} 
-                            isReadOnly={false} 
-                            userRole={userSession.nivel} 
-                            userDirecaoScope={userSession.direcaoId} 
-                          />
-                        </div>
+                        <AdminDirecoes 
+                          onShowFeedback={showFeedback} 
+                          isReadOnly={false} 
+                          userRole={userSession.nivel} 
+                          userDirecaoScope={userSession.direcaoId} 
+                        />
                       );
                     })()
-                  )}
-                  </div>
                   ) : (
                     /* CASO 3: DEMAIS NÍVEIS (N3, N4, N6, N7, N8) -> DASHBOARD SETORIAL PADRÃO */
                     <div className="space-y-6">
@@ -3001,6 +2257,16 @@ export const AdminPage: React.FC = () => {
                 </div>
               )}
 
+            </div>
+          )}
+
+          {/* MENU EXCLUSIVO DO ADMINISTRADOR: DIREÇÕES MUNICIPAIS & UNIDADES TUTELADAS */}
+          {activeMainTab === 'direcoes_admin' && (
+            <div className="space-y-6 animate-in fade-in duration-200">
+              <AdminDirecoesExecutivas
+                onNavigateToTab={handleNavigate}
+                onShowFeedback={showFeedback}
+              />
             </div>
           )}
 

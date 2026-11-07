@@ -48,8 +48,16 @@ import {
   FirestoreCadastramentoComercial,
   FirestoreComunicado,
   FirestoreUsuario,
-  FirestoreEvento
+  FirestoreEvento,
+  fsReencaminharProtocoloTransacional,
+  ReencaminhamentoTransacionalInput
 } from './firestoreService';
+
+export {
+  fsReencaminharProtocoloTransacional,
+  type ReencaminhamentoTransacionalInput,
+  type FirestoreComunicado
+};
 
 import { uploadImagemOtimizada } from '../utils/imageOptimizer';
 
@@ -534,6 +542,16 @@ export async function apiAtualizarEstadoProtocolo(dados: {
     respondidoPor: dados.tecnicoResponsavel
   });
 }
+
+/**
+ * Reencaminhamento de documento/protocolo com transação atómica no Firestore
+ */
+export async function apiReencaminharProtocoloTransacional(
+  input: ReencaminhamentoTransacionalInput
+): Promise<{ success: boolean; dispatchId?: string; error?: string }> {
+  return fsReencaminharProtocoloTransacional(input);
+}
+
 
 /**
  * 4. Instituições (Escolas, Hospitais, Mercados, Cantinas, Armazéns)

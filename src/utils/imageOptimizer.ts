@@ -244,16 +244,30 @@ export async function comprimirArquivoParaDataUrl(
 /**
  * Sanitiza URLs de imagens para evitar que referências efêmeras "blob:" quebrem no reload ou no InfinityFree
  */
-export function sanitizarUrlImagem(url: string | undefined | null, fallback = '/IMG-20260703-WA0032.webp'): string {
+export function sanitizarUrlImagem(url: string | undefined | null, fallback = ''): string {
   if (!url || typeof url !== 'string') return fallback;
   const limpa = url.trim();
   if (limpa.startsWith('blob:')) {
-    // Referência de memória que expirou
+    // Referência de memória efêmera que expirou
     return fallback;
   }
-  // Se for DataURL (data:image/...) ou URL externa absoluta (http/https)
-  if (limpa.startsWith('data:image/') || limpa.startsWith('http://') || limpa.startsWith('https://')) {
+  // Se for DataURL (data:image/...) é upload direto persistido em WebP
+  if (limpa.startsWith('data:image/')) {
     return limpa;
+  }
+  // Se for URL externa absoluta (http/https), rejeitar ligações remotas externas
+  if (limpa.startsWith('http://') || limpa.startsWith('https://')) {
+    try {
+      if (typeof window !== 'undefined') {
+        const parsed = new URL(limpa);
+        // Se pertencer ao próprio host local/servidor
+        if (parsed.origin === window.location.origin) {
+          return parsed.pathname;
+        }
+      }
+    } catch {}
+    // URL externa rejeitada (não utilizar imagens remotas)
+    return fallback;
   }
   // Corrigir referências legadas a /src/assets/images/ ou src/assets/images/
   if (limpa.startsWith('/src/assets/images/')) {

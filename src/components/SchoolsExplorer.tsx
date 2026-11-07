@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import { Escola, getStoredSchools, saveSchoolsList, addProtocolo, CitizenProtocol, sincronizarInstituicoesComFirestore, normalizeEscola } from '../data/municipalStore';
 import { descarregarPdfSeguro, converterProtocoloParaPdfOptions } from '../utils/pdfDocumentGenerator';
-import { CursoSelectorField } from './CursoSelectorField';
+import { CursoSelectorField, isNivelComCursos } from './CursoSelectorField';
 import { fsSubscreverInstituicoes } from '../services/firestoreService';
 import { FotoUploadField } from './common/FotoUploadField';
 import { getDefaultDirectorPhoto, getDefaultDirecaoPhotos } from '../data/direcoesEntidadesData';
@@ -76,8 +76,8 @@ const ESCOLAS_INICIAIS: Escola[] = [
     },
     imagens: [
       '/IMG-20260703-WA0032.jpg',
-      '/src/assets/images/escola_visita_1783077261303.jpg',
-      '/src/assets/images/escola_moderna_1783077275597.jpg'
+      '/escola_visita_1783077261303.jpg',
+      '/escola_moderna_1783077275597.jpg'
     ]
   },
   {
@@ -362,7 +362,7 @@ export const SchoolsExplorer: React.FC = () => {
   // Campos do formulário da Instituição Escolar
   const [novoNomeEscola, setNovoNomeEscola] = useState('');
   const [novoTipoEscola, setNovoTipoEscola] = useState<'publica' | 'comparticipada' | 'privada'>('publica');
-  const [novoNivelEscola, setNovoNivelEscola] = useState<'primario' | 'secundario' | 'medio'>('primario');
+  const [novoNivelEscola, setNovoNivelEscola] = useState<'primario' | 'secundario' | 'medio' | 'superior'>('primario');
   const [novoDistrito, setNovoDistrito] = useState('Sede');
   const [novoBairro, setNovoBairro] = useState('');
   const [novaRua, setNovaRua] = useState('');
@@ -530,6 +530,7 @@ export const SchoolsExplorer: React.FC = () => {
 
     // Reset form fields
     setNovoNomeEscola('');
+    setNovoNivelEscola('primario');
     setNovoBairro('');
     setNovaRua('');
     setNovosCursos('');
@@ -572,7 +573,11 @@ export const SchoolsExplorer: React.FC = () => {
         <button
           id="btn-pedir-registo-escola"
           type="button"
-          onClick={() => setExibirModalAdicionar(true)}
+          onClick={() => {
+            setNovoNivelEscola('primario');
+            setNovosCursos('');
+            setExibirModalAdicionar(true);
+          }}
           className="bg-[#1054A3] hover:bg-blue-800 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-xs inline-flex items-center gap-2 transition-all transform active:scale-98 cursor-pointer shrink-0 self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
@@ -1364,12 +1369,19 @@ export const SchoolsExplorer: React.FC = () => {
                     <label className="block text-[10px] font-bold text-[#5C677D] uppercase mb-1">Nível de Ensino *</label>
                     <select
                       value={novoNivelEscola}
-                      onChange={(e) => setNovoNivelEscola(e.target.value as 'primario' | 'secundario' | 'medio')}
+                      onChange={(e) => {
+                        const val = e.target.value as 'primario' | 'secundario' | 'medio' | 'superior';
+                        setNovoNivelEscola(val);
+                        if (!isNivelComCursos(val)) {
+                          setNovosCursos('');
+                        }
+                      }}
                       className="w-full bg-slate-50 border border-[#DEE2E6] text-xs font-bold p-2.5 rounded-lg focus:outline-none text-slate-800"
                     >
                       <option value="primario">Ensino Primário (1ª à 6ª Classe)</option>
                       <option value="secundario">Ensino Secundário - I Ciclo (7ª à 9ª Classe)</option>
                       <option value="medio">Ensino Médio / Técnico-Profissional (10ª à 13ª Classe)</option>
+                      <option value="superior">Ensino Superior / Instituto Superior (Graduação)</option>
                     </select>
                   </div>
                 </div>
@@ -1424,7 +1436,7 @@ export const SchoolsExplorer: React.FC = () => {
                     onChange={(val) => setNovosCursos(val)}
                     nivelEnsino={novoNivelEscola}
                     label="Cursos e Oferta Formativa"
-                    sublabel="Para o Ensino Médio / Técnico, selecione os cursos autorizados leccionados nesta escola."
+                    sublabel="Selecione os cursos leccionados nesta escola."
                   />
 
                   <div>

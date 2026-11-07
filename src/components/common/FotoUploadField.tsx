@@ -94,12 +94,17 @@ export const FotoUploadField: React.FC<FotoUploadFieldProps> = ({
   };
 
   const handleUrlSubmit = () => {
-    if (inputUrlVal.trim()) {
-      onChange(inputUrlVal.trim());
+    const val = inputUrlVal.trim();
+    if (!val) return;
+    if (val.startsWith('http://') || val.startsWith('https://')) {
+      setErro('Apenas ficheiros locais armazenados no servidor ou uploads são permitidos. Links externos não são aceites.');
+      return;
     }
+    setErro(null);
+    onChange(val);
   };
 
-  const displayImage = fotoUrl || placeholderPhoto || '';
+  const displayImage = fotoUrl || '';
 
   return (
     <div className="space-y-2 text-left" id={id}>
@@ -176,9 +181,7 @@ export const FotoUploadField: React.FC<FotoUploadFieldProps> = ({
               alt={label}
               className="w-full h-full object-cover"
               onError={(e) => {
-                if (placeholderPhoto) {
-                  (e.target as HTMLImageElement).src = placeholderPhoto;
-                }
+                (e.target as HTMLImageElement).style.display = 'none';
               }}
             />
             <span className="absolute bottom-0.5 right-0.5 bg-black/75 text-white text-[8px] font-bold px-1 py-0.2 rounded">
@@ -258,8 +261,8 @@ export const FotoUploadField: React.FC<FotoUploadFieldProps> = ({
         <div className="space-y-1.5 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
           <div className="flex gap-1.5">
             <input
-              type="url"
-              placeholder={isPerfil ? "https://exemplo.gov.ao/fotos/director.webp" : "https://exemplo.gov.ao/fotos/fachada.webp"}
+              type="text"
+              placeholder={isPerfil ? "Ex: /uploads/director.webp (caminho local)" : "Ex: /uploads/fachada.webp"}
               value={inputUrlVal}
               onChange={(e) => setInputUrlVal(e.target.value)}
               className="flex-1 bg-white border border-slate-300 focus:border-[#1054A3] text-xs font-medium p-2 rounded-lg focus:outline-none transition-colors text-slate-800"

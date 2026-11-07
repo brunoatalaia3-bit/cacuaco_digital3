@@ -95,7 +95,7 @@ export const AdminEventos: React.FC<AdminEventosProps> = ({ onShowFeedback, user
   const [local, setLocal] = useState('');
   const [categoria, setCategoria] = useState('Geral');
   const [status, setStatus] = useState<'Publicado' | 'Em Revisão' | 'Rascunho'>('Publicado');
-  const [imagem, setImagem] = useState('https://images.unsplash.com/photo-1511578314322-379afb476865?auto=format&fit=crop&w=600&q=80');
+  const [imagem, setImagem] = useState('/IMG-20260703-WA0032.jpg');
 
   // Propostas pendentes a aguardar validação do Gestor de Conteúdo
   const pendingProposals = eventos.filter(e => e.status === 'Em Revisão');
@@ -113,7 +113,7 @@ export const AdminEventos: React.FC<AdminEventosProps> = ({ onShowFeedback, user
     setHora('');
     setLocal('');
     setCategoria('Geral');
-    setImagem('https://images.unsplash.com/photo-1511578314322-379afb476865?auto=format&fit=crop&w=600&q=80');
+    setImagem('/IMG-20260703-WA0032.jpg');
     setStatus(isContentManager ? 'Publicado' : 'Em Revisão');
   };
 
@@ -151,7 +151,7 @@ export const AdminEventos: React.FC<AdminEventosProps> = ({ onShowFeedback, user
     }
 
     let updatedList: StoredEventItem[];
-    const safeImage = sanitizarUrlImagem(imagem.trim(), 'https://images.unsplash.com/photo-1511578314322-379afb476865?auto=format&fit=crop&w=600&q=80');
+    const safeImage = sanitizarUrlImagem(imagem.trim(), '/IMG-20260703-WA0032.jpg');
 
     if (editingEventId) {
       updatedList = eventos.map(ev => {
@@ -600,7 +600,7 @@ export const AdminEventos: React.FC<AdminEventosProps> = ({ onShowFeedback, user
                     value={imagem}
                     aspectRatio="video"
                     onChange={(caminho, previewUrl, stats) => {
-                      const safeUrl = sanitizarUrlImagem(previewUrl || caminho, 'https://images.unsplash.com/photo-1511578314322-379afb476865?auto=format&fit=crop&w=600&q=80');
+                      const safeUrl = sanitizarUrlImagem(previewUrl || caminho, '/IMG-20260703-WA0032.jpg');
                       setImagem(safeUrl);
                       if (stats) {
                         onShowFeedback(`Cartaz do evento otimizado em WebP (${stats.reducaoPercentual}% menor)!`);
@@ -612,13 +612,13 @@ export const AdminEventos: React.FC<AdminEventosProps> = ({ onShowFeedback, user
 
                   <div className="pt-2 border-t border-slate-200">
                     <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
-                      Ou insira uma ligação direta (URL de imagem):
+                      Ou insira o caminho local do ficheiro no servidor (Opcional):
                     </label>
                     <input 
-                      type="url" 
+                      type="text" 
                       value={imagem}
                       onChange={(e) => setImagem(e.target.value)}
-                      placeholder="https://exemplo.gov.ao/cartaz.webp"
+                      placeholder="Ex: /uploads/cartaz.webp ou /IMG-20260703-WA0032.jpg"
                       className="w-full text-xs p-2 bg-white border border-slate-300 rounded-lg focus:border-[#1054A3] focus:outline-none"
                     />
                   </div>

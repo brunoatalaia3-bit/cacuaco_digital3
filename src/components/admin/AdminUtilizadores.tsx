@@ -174,10 +174,10 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
   const isAdmin = normalizedRole === 'admin_geral' || normalizedRole === 'admin_auxiliar' || normalizedRole === 'admin' || normalizedRole === 'administrador' || normalizedRole === 'superadmin' || normalizedRole === 'admin_adjunto';
   const isAdjunto = normalizedRole === 'admin_auxiliar' || normalizedRole === 'admin_adjunto';
   const isGeral = normalizedRole === 'admin_geral' || normalizedRole === 'admin' || normalizedRole === 'administrador';
-  
-  // Apenas o Administrador Geral pode criar novas contas de utilizador. O Adjunto não pode.
-  const canCreateAccounts = isGeral;
-  const canManageAccounts = isAdmin;
+  // O Admin Técnico (admin_auxiliar) é o responsável por criar, editar, retificar e eliminar contas.
+  // O Administrador (admin_geral) tem visão de acompanhamento de todo o município (sem alterar).
+  const canCreateAccounts = isAdjunto;
+  const canManageAccounts = isAdjunto;
   const [utilizadores, setUtilizadores] = useState<UserAccountItem[]>(() => getStoredUsers());
 
   const loadUtilizadores = async () => {
@@ -1572,13 +1572,6 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
                       )}
                     </div>
                   </div>
-                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold border shrink-0 ${
-                    u.status === 'Ativa' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' :
-                    u.status === 'Pendente' ? 'bg-amber-50 text-amber-800 border-amber-200' :
-                    'bg-slate-100 text-slate-700 border-slate-200'
-                  }`}>
-                    {u.status}
-                  </span>
                 </div>
 
                 {/* Função & Âmbito */}
@@ -1591,57 +1584,49 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
                   </span>
                 </div>
 
-                {/* Ações no Celular */}
-                <div className="flex items-center justify-end gap-1.5 pt-2 border-t border-slate-100 flex-wrap">
-                  {isGeral && u.status === 'Pendente' && !isSelf && (
-                    <button 
-                      onClick={() => handleAprovarConta(u.id, u.nome)}
-                      className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-bold cursor-pointer inline-flex items-center gap-1 shadow-xs"
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5" /> Aprovar
-                    </button>
-                  )}
+                {/* Ações Técnicas no Celular (Geridas pelo Admin Técnico) */}
+                {isAdjunto && (
+                  <div className="flex items-center justify-end gap-1.5 pt-2 border-t border-slate-100 flex-wrap">
+                    {u.status === 'Pendente' && !isSelf && (
+                      <button 
+                        onClick={() => handleAprovarConta(u.id, u.nome)}
+                        className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-bold cursor-pointer inline-flex items-center gap-1 shadow-xs"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Aprovar
+                      </button>
+                    )}
 
-                  {(currentUserRole === 'gestor_institucional' || currentUserRole === 'gestor_direcao' || isGeral || isAdjunto) && u.nivel === 'visualizador' && (
-                    <button
-                      onClick={() => handleOpenVisualizadorConfig(u)}
-                      className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-lg text-[11px] font-bold cursor-pointer inline-flex items-center gap-1"
-                    >
-                      <Eye className="w-3.5 h-3.5 text-amber-700" />
-                      <span>Autorizar</span>
-                    </button>
-                  )}
+                    {!isTargetAdminGeral && (
+                      <button 
+                        onClick={() => handleOpenEdit(u)}
+                        className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer inline-flex items-center gap-1"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>Retificar</span>
+                      </button>
+                    )}
 
-                  {canEditThis && (
-                    <button 
-                      onClick={() => handleOpenEdit(u)}
-                      className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer inline-flex items-center gap-1"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                      <span>Editar</span>
-                    </button>
-                  )}
+                    {!isTargetAdminGeral && (
+                      <button 
+                        onClick={() => handleToggleStatus(u.id, u.status)}
+                        className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer inline-flex items-center gap-1"
+                      >
+                        <Lock className="w-3.5 h-3.5" />
+                        <span>{u.status === 'Ativa' ? 'Bloquear' : 'Ativar'}</span>
+                      </button>
+                    )}
 
-                  {isAdmin && u.nivel !== 'admin_geral' && (
-                    <button 
-                      onClick={() => handleToggleStatus(u.id, u.status)}
-                      className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer inline-flex items-center gap-1"
-                    >
-                      <Lock className="w-3.5 h-3.5" />
-                      <span>{u.status === 'Ativa' ? 'Bloquear' : 'Ativar'}</span>
-                    </button>
-                  )}
-
-                  {isAdmin && !isSelf && ((isAdjunto && !isTargetAdminGeral) || isGeral) && (
-                    <button 
-                      onClick={() => handleRequestEliminar(u)}
-                      className="p-1.5 rounded-lg transition-colors cursor-pointer bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 shadow-2xs inline-flex items-center"
-                      title="Eliminar Conta"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
+                    {!isSelf && !isTargetAdminGeral && (
+                      <button 
+                        onClick={() => handleRequestEliminar(u)}
+                        className="p-1.5 rounded-lg transition-colors cursor-pointer bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 shadow-2xs inline-flex items-center"
+                        title="Eliminar Conta"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })
@@ -1731,96 +1716,40 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
 
                   {/* Ações */}
                   <td className="p-3.5 text-right space-x-1 whitespace-nowrap">
-                    {/* Aprovação de conta pendente: Apenas Administrador Geral, e NUNCA a sua própria conta */}
-                    {isGeral && u.status === 'Pendente' && (() => {
-                      const isSelf = (currentUserId && String(u.id) === String(currentUserId)) ||
-                                     (currentUserEmail && u.email.toLowerCase() === currentUserEmail.toLowerCase());
-                      if (isSelf) return null;
-                      return (
-                        <button 
-                          onClick={() => handleAprovarConta(u.id, u.nome)}
-                          className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[10px] font-bold cursor-pointer inline-flex items-center gap-1 shadow-xs"
-                          title="Aprovar Conta (Despacho do Administrador Geral)"
-                        >
-                          <CheckCircle2 className="w-3 h-3" /> Aprovar
-                        </button>
-                      );
-                    })()}
+                    {/* Ações Técnicas operadas pelo Admin Técnico */}
+                    {isAdjunto && (
+                      <>
+                        {u.status === 'Pendente' && !((currentUserId && String(u.id) === String(currentUserId)) || (currentUserEmail && u.email.toLowerCase() === currentUserEmail.toLowerCase())) && (
+                          <button 
+                            onClick={() => handleAprovarConta(u.id, u.nome)}
+                            className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[10px] font-bold cursor-pointer inline-flex items-center gap-1 shadow-xs"
+                            title="Aprovar Conta de Utilizador"
+                          >
+                            <CheckCircle2 className="w-3 h-3" /> Aprovar
+                          </button>
+                        )}
 
-                    {/* Botão Especial: Parametrização de Visualizador (N8) */}
-                    {(currentUserRole === 'gestor_institucional' || currentUserRole === 'gestor_direcao' || isGeral || isAdjunto) && u.nivel === 'visualizador' && (
-                      <button
-                        onClick={() => handleOpenVisualizadorConfig(u)}
-                        className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-lg text-[10px] font-bold cursor-pointer inline-flex items-center gap-1 shadow-2xs"
-                        title="Definir Módulos que o Visualizador pode Consultar"
-                      >
-                        <Eye className="w-3 h-3 text-amber-700" />
-                        <span>Autorizar Consulta</span>
-                      </button>
-                    )}
-
-                    {/* Editar Utilizador: Ambos os administradores podem editar contas autorizadas */}
-                    {(() => {
-                      const isTargetAdminGeral = u.nivel === 'admin_geral';
-                      const isSelf = (currentUserId && String(u.id) === String(currentUserId)) ||
-                                     (currentUserEmail && u.email.toLowerCase() === currentUserEmail.toLowerCase()) ||
-                                     (isGeral && isTargetAdminGeral);
-
-                      const canEditThis = (isAdjunto && !isTargetAdminGeral) || (isGeral);
-
-                      if (canEditThis) {
-                        return (
+                        {u.nivel !== 'admin_geral' && (
                           <button 
                             onClick={() => handleOpenEdit(u)}
-                            className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition-colors cursor-pointer"
-                            title={isSelf ? "Editar os Meus Dados" : "Editar Utilizador"}
+                            className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition-colors cursor-pointer inline-flex items-center"
+                            title="Retificar Conta & Permissões"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                           </button>
-                        );
-                      }
-                      return null;
-                    })()}
+                        )}
 
-                    {/* Ativar / Desativar Conta: Administradores */}
-                    {isAdmin && u.nivel !== 'admin_geral' && (
-                      <button 
-                        onClick={() => handleToggleStatus(u.id, u.status)}
-                        className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition-colors cursor-pointer"
-                        title={u.status === 'Ativa' ? 'Desativar / Bloquear' : 'Ativar'}
-                      >
-                        <Lock className="w-3.5 h-3.5" />
-                      </button>
-                    )}
+                        {u.nivel !== 'admin_geral' && (
+                          <button 
+                            onClick={() => handleToggleStatus(u.id, u.status)}
+                            className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition-colors cursor-pointer inline-flex items-center"
+                            title={u.status === 'Ativa' ? 'Desativar / Bloquear' : 'Ativar'}
+                          >
+                            <Lock className="w-3.5 h-3.5" />
+                          </button>
+                        )}
 
-
-                    {/* Eliminar Conta: Administrador Geral apaga o Adjunto e demais; Administrador-Adjunto apaga demais menos o Geral; NINGUÉM se auto-elimina */}
-                    {isAdmin && (() => {
-                      const isTargetAdminGeral = u.nivel === 'admin_geral';
-                      const isTargetAdjunto = u.nivel === 'admin_auxiliar';
-                      const isSelf = (currentUserId && String(u.id) === String(currentUserId)) ||
-                                     (currentUserEmail && u.email.toLowerCase() === currentUserEmail.toLowerCase()) ||
-                                     (isGeral && isTargetAdminGeral) ||
-                                     (isAdjunto && isTargetAdjunto);
-
-                      // Regra fundamental: Ninguém pode se auto-eliminar (sem botão de auto-eliminar)
-                      if (isSelf) {
-                        return null;
-                      }
-
-                      // Administrador-Adjunto não pode eliminar a conta do Administrador Geral
-                      if (isAdjunto) {
-                        if (isTargetAdminGeral) {
-                          return (
-                            <span 
-                              className="p-1.5 rounded-lg bg-slate-100 text-slate-400 cursor-not-allowed inline-flex items-center"
-                              title="Ação Bloqueada: O Administrador-Adjunto não tem autorização para eliminar a conta do Administrador Geral."
-                            >
-                              <Lock className="w-3.5 h-3.5 text-slate-400" />
-                            </span>
-                          );
-                        }
-                        return (
+                        {u.nivel !== 'admin_geral' && !((currentUserId && String(u.id) === String(currentUserId)) || (currentUserEmail && u.email.toLowerCase() === currentUserEmail.toLowerCase())) && (
                           <button 
                             onClick={() => handleRequestEliminar(u)}
                             className="p-1.5 rounded-lg transition-colors cursor-pointer bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 hover:border-rose-300 shadow-2xs inline-flex items-center"
@@ -1828,29 +1757,8 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
-                        );
-                      }
-
-                      // Administrador Geral: Tem o poder de apagar o Administrador-Adjunto e restantes contas subordinadas
-                      if (isGeral) {
-                        return (
-                          <button 
-                            onClick={() => handleRequestEliminar(u)}
-                            className="p-1.5 rounded-lg transition-colors cursor-pointer bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 hover:border-rose-300 shadow-2xs inline-flex items-center"
-                            title={isTargetAdjunto ? "Eliminar Conta do Administrador-Adjunto" : "Eliminar Conta"}
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        );
-                      }
-
-                      return null;
-                    })()}
-
-                    {!isAdmin && u.nivel !== 'visualizador' && (
-                      <span className="text-[10px] text-slate-400 font-medium px-2 py-0.5 bg-slate-50 border border-slate-200 rounded">
-                        {u.status === 'Ativa' ? 'Conta Ativa' : u.status}
-                      </span>
+                        )}
+                      </>
                     )}
                   </td>
                 </tr>

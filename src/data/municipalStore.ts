@@ -71,6 +71,7 @@ import {
 import { fsSalvarConfiguracao, fsSubscreverConfiguracao } from '../services/firestoreService';
 import { sanitizarUrlImagem } from '../utils/imageOptimizer';
 import { gerarPdfDataUrl, converterProtocoloParaPdfOptions } from '../utils/pdfDocumentGenerator';
+import { deduplicateProtocols } from '../utils/protocolDeduplication';
 
 export interface GovMemberData {
   id: string;
@@ -135,6 +136,109 @@ export interface ContactosData {
   mapaLocalizacao?: string;
   mapaGoogleUrl?: string;
   sloganRodape?: string;
+}
+
+/**
+ * Utilitário seguro para salvar dados no LocalStorage com proteção ativa contra QuotaExceededError.
+ * Se o limite de 5MB for atingido, executa purga de chaves legadas e remove anexos Base64 pesados.
+ */
+export const safeLocalStorageSet = (key: string, data: any): boolean => {
+  if (typeof window === 'undefined') return false;
+  try {
+    const serialized = typeof data === 'string' ? data : JSON.stringify(data);
+    localStorage.setItem(key, serialized);
+    return true;
+  } catch (err: any) {
+    console.warn(`[LocalStorage] Cota excedida ao salvar "${key}". Aplicando limpeza e compactação de contingência...`, err);
+
+    // 1. Limpar chaves legadas e caches pesados obsoletos
+    const legacyKeysToPurge = [
+      'cacuaco_protocols_data_v2',
+      'cacuaco_protocols_data_v1',
+      'cacuaco_direct_gallery_v1',
+      'cacuaco_content_approval_sms',
+      'cacuaco_editorial_history_v1'
+    ];
+    legacyKeysToPurge.forEach(k => {
+      try { localStorage.removeItem(k); } catch {}
+    });
+
+    // 2. Se for array, higienizar anexos e campos base64 > 500 bytes de cada item
+    try {
+      if (Array.isArray(data)) {
+        const sanitized = data.slice(0, 35).map(item => {
+          if (!item || typeof item !== 'object') return item;
+          const clone = { ...item };
+          if (clone.documentoPdf && clone.documentoPdf.dataUrl) {
+            clone.documentoPdf = { ...clone.documentoPdf, dataUrl: '' };
+          }
+          if (Array.isArray(clone.anexos)) {
+            clone.anexos = clone.anexos.map((a: any) => (a && typeof a === 'object' ? { ...a, dataUrl: '' } : a));
+          }
+          if (typeof clone.image === 'string' && clone.image.length > 5000 && clone.image.startsWith('data:')) {
+            clone.image = '';
+          }
+          if (typeof clone.imageUrl === 'string' && clone.imageUrl.length > 5000 && clone.imageUrl.startsWith('data:')) {
+            clone.imageUrl = '';
+          }
+          return clone;
+        });
+
+        localStorage.setItem(key, JSON.stringify(sanitized));
+        return true;
+      }
+    } catch {}
+
+    // 3. Compactação extrema para os 10 itens mais recentes caso ainda persista
+    try {
+      if (Array.isArray(data)) {
+        const mini = data.slice(0, 10).map(item => {
+          if (!item || typeof item !== 'object') return item;
+          const clone = { ...item };
+          if (clone.documentoPdf) clone.documentoPdf = { ...clone.documentoPdf, dataUrl: '' };
+          if (clone.anexos) clone.anexos = [];
+          return clone;
+        });
+        localStorage.setItem(key, JSON.stringify(mini));
+        return true;
+      }
+      localStorage.setItem(key, typeof data === 'string' ? data : JSON.stringify(data));
+      return true;
+    } catch (finalErr) {
+      console.warn(`[LocalStorage] Não foi possível persistir "${key}". Dados mantidos na memória da sessão para evitar crash.`);
+      return false;
+    }
+  }
+};
+
+// Higienização preventiva de cota no arranque do navegador
+if (typeof window !== 'undefined') {
+  try {
+    ['cacuaco_protocols_data_v2', 'cacuaco_protocols_data_v1', 'cacuaco_direct_gallery_v1'].forEach(k => {
+      try { localStorage.removeItem(k); } catch {}
+    });
+
+    const comKey = 'cacuaco_comunicados_instituicao_direcao_v6';
+    const comRaw = localStorage.getItem(comKey);
+    if (comRaw && comRaw.length > 300000) {
+      try {
+        const parsed = JSON.parse(comRaw);
+        if (Array.isArray(parsed)) {
+          const sanitized = parsed.slice(0, 30).map((c: any) => {
+            if (c?.documentoPdf?.dataUrl && c.documentoPdf.dataUrl.length > 500) {
+              return { ...c, documentoPdf: { ...c.documentoPdf, dataUrl: '' } };
+            }
+            return c;
+          });
+          safeLocalStorageSet(comKey, sanitized);
+        }
+      } catch {
+        try { localStorage.removeItem(comKey); } catch {}
+      }
+    }
+  } catch (err) {
+    console.warn('Aviso na higienização de cota inicial:', err);
+  }
 }
 
 // Extensão dos tipos de notícias para suportar tempo de exibição, urgências e fluxo de encaminhamento das Direções ao Gestor de Conteúdo
@@ -252,8 +356,8 @@ export const ESCOLAS_INICIAIS: Escola[] = [
     },
     imagens: [
       '/IMG-20260703-WA0032.jpg',
-      '/src/assets/images/escola_visita_1783077261303.jpg',
-      '/src/assets/images/escola_moderna_1783077275597.jpg'
+      '/escola_visita_1783077261303.jpg',
+      '/escola_moderna_1783077275597.jpg'
     ]
   },
   {
@@ -532,60 +636,30 @@ export const getDefaultCategoryPhotos = (cat?: string): [string, string, string]
   switch (cat) {
     case 'escola':
       return [
-        'https://images.unsplash.com/photo-1580582932707-520aed937b7b?auto=format&fit=crop&w=800&q=80',
-        'https://images.unsplash.com/photo-1509062522246-3755977927d7?auto=format&fit=crop&w=800&q=80',
-        'https://images.unsplash.com/photo-1497633762265-9d179a990aa6?auto=format&fit=crop&w=800&q=80'
+        '/escola_moderna_1783077275597.jpg',
+        '/escola_ndala_muleba_1783077246437.jpg',
+        '/escola_visita_1783077261303.jpg'
       ];
     case 'hospital':
     case 'centro_saude':
     case 'posto_saude':
       return [
-        'https://images.unsplash.com/photo-1587351021759-3e566b6af7cc?auto=format&fit=crop&w=800&q=80',
-        'https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&w=800&q=80',
-        'https://images.unsplash.com/photo-1538108149393-fbbd81895907?auto=format&fit=crop&w=800&q=80'
+        '/hospital_geral_cacuaco_1783077288761.jpg',
+        '/hospital_geral_cacuaco_1783077288761.jpg',
+        '/hospital_geral_cacuaco_1783077288761.jpg'
       ];
     case 'cantina':
-      return [
-        'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=800&q=80',
-        'https://images.unsplash.com/photo-1567521464027-f127ff144326?auto=format&fit=crop&w=800&q=80',
-        'https://images.unsplash.com/photo-1559339352-11d035aa65de?auto=format&fit=crop&w=800&q=80'
-      ];
     case 'igreja':
-      return [
-        'https://images.unsplash.com/photo-1548625361-16a73c4f74d4?auto=format&fit=crop&w=800&q=80',
-        'https://images.unsplash.com/photo-1519817650390-64a93db51149?auto=format&fit=crop&w=800&q=80',
-        'https://images.unsplash.com/photo-1438232992991-995b7058bbb3?auto=format&fit=crop&w=800&q=80'
-      ];
     case 'pesca':
-      return [
-        'https://images.unsplash.com/photo-1544551763-46a013bb70d5?auto=format&fit=crop&w=800&q=80',
-        'https://images.unsplash.com/photo-1516253593875-bd7ba052fbc5?auto=format&fit=crop&w=800&q=80',
-        'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=800&q=80'
-      ];
     case 'energia':
     case 'ende':
-      return [
-        'https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=800&q=80',
-        'https://images.unsplash.com/photo-1473341304170-971dccb5ac1e?auto=format&fit=crop&w=800&q=80',
-        'https://images.unsplash.com/photo-1508873535684-277a3cbcc4e8?auto=format&fit=crop&w=800&q=80'
-      ];
     case 'mercado':
-      return [
-        'https://images.unsplash.com/photo-1533900298318-6b8da08a523e?auto=format&fit=crop&w=800&q=80',
-        'https://images.unsplash.com/photo-1488459716781-31db52582fe9?auto=format&fit=crop&w=800&q=80',
-        'https://images.unsplash.com/photo-1578916171728-46686eac8d58?auto=format&fit=crop&w=800&q=80'
-      ];
     case 'armazem':
-      return [
-        'https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=800&q=80',
-        'https://images.unsplash.com/photo-1553413077-190dd305871c?auto=format&fit=crop&w=800&q=80',
-        'https://images.unsplash.com/photo-1578575437130-527eed3abbec?auto=format&fit=crop&w=800&q=80'
-      ];
     default:
       return [
-        'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=800&q=80',
-        'https://images.unsplash.com/photo-1497215728101-856f4ea42174?auto=format&fit=crop&w=800&q=80',
-        'https://images.unsplash.com/photo-1497366811353-6870744d04b2?auto=format&fit=crop&w=800&q=80'
+        '/IMG-20260703-WA0032.jpg',
+        '/cacuaco_sede_banner_1790785538665.jpg',
+        '/adm_cacuaco_wide_hero_1790785522710.jpg'
       ];
   }
 };
@@ -754,7 +828,7 @@ export const saveInstituicoesList = (list: InstituicaoMunicipal[]): void => {
 
   try {
     _memoryCachedInstituicoes = list;
-    localStorage.setItem(LOCALSTORAGE_KEY_INSTITUICOES, JSON.stringify(list));
+    safeLocalStorageSet(LOCALSTORAGE_KEY_INSTITUICOES, list);
     window.dispatchEvent(new Event('municipal_instituicoes_changed'));
 
     // Atualiza também a cache de escolas se necessário
@@ -769,8 +843,8 @@ export const saveInstituicoesList = (list: InstituicaoMunicipal[]): void => {
 
 export const normalizeEscola = (raw: any): Escola => {
   const defaultPhotos = [
-    'https://images.unsplash.com/photo-1580582932707-520aed937b7b?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1509062522246-3755977927d7?auto=format&fit=crop&w=800&q=80'
+    '/escola_moderna_1783077275597.jpg',
+    '/escola_ndala_muleba_1783077246437.jpg'
   ];
 
   let rawNivel = (raw.nivel_ensino || raw.nivel_ensino_ou_especialidade || 'medio').toString().toLowerCase();
@@ -805,6 +879,10 @@ export const normalizeEscola = (raw: any): Escola => {
   if (raw.foto_url && !imgs.includes(raw.foto_url)) {
     imgs.unshift(raw.foto_url);
   }
+  imgs = imgs
+    .map((img: string) => sanitizarUrlImagem(img, defaultPhotos[0]))
+    .filter(Boolean);
+
   if (imgs.length === 0) {
     imgs = defaultPhotos;
   } else if (imgs.length === 1) {
@@ -930,7 +1008,7 @@ export const saveSchoolsList = (list: Escola[]): void => {
 
   try {
     _memoryCachedSchools = list;
-    localStorage.setItem(LOCALSTORAGE_KEY_SCHOOLS, JSON.stringify(list));
+    safeLocalStorageSet(LOCALSTORAGE_KEY_SCHOOLS, list);
     window.dispatchEvent(new Event('municipal_schools_changed'));
   } catch (err) {
     console.error('Erro ao guardar escolas:', err);
@@ -1165,14 +1243,18 @@ const LOCALSTORAGE_KEY_HEALTH_FACILITIES = 'cacuaco_health_facilities_prod_v1';
 
 export const normalizeHealthFacility = (raw: any): HealthFacility => {
   const defaultSaudeFotos = [
-    'https://images.unsplash.com/photo-1587351021759-3e566b6af7cc?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&w=800&q=80'
+    '/hospital_geral_cacuaco_1783077288761.jpg',
+    '/hospital_geral_cacuaco_1783077288761.jpg'
   ];
 
   let rawImgs = Array.isArray(raw.imagens) && raw.imagens.length > 0 ? [...raw.imagens] : [];
   if (raw.foto_url && !rawImgs.includes(raw.foto_url)) {
     rawImgs.unshift(raw.foto_url);
   }
+  rawImgs = rawImgs
+    .map((img: string) => sanitizarUrlImagem(img, defaultSaudeFotos[0]))
+    .filter(Boolean);
+
   if (rawImgs.length === 0) {
     rawImgs = defaultSaudeFotos;
   } else if (rawImgs.length === 1) {
@@ -1274,7 +1356,7 @@ export const getStoredHealthFacilities = (): HealthFacility[] => {
 
 export const saveHealthFacilities = (list: HealthFacility[]): void => {
   try {
-    localStorage.setItem(LOCALSTORAGE_KEY_HEALTH_FACILITIES, JSON.stringify(list));
+    safeLocalStorageSet(LOCALSTORAGE_KEY_HEALTH_FACILITIES, list);
     window.dispatchEvent(new Event('municipal_health_changed'));
     window.dispatchEvent(new Event('municipal_statistics_changed'));
 
@@ -1722,7 +1804,7 @@ export const getStoredNews = (includeExpiredForAdmin = false): ExtendedNewsItem[
       return { 
         ...item, 
         status: currentStatus,
-        image: sanitizarUrlImagem(item.image, 'https://images.unsplash.com/photo-1576091160550-2173dba999ef?auto=format&fit=crop&q=80&w=600')
+        image: sanitizarUrlImagem(item.image, '/adm_fernando_joao_1783077231745.jpg')
       };
     });
 
@@ -1801,7 +1883,7 @@ export const saveNewsList = (list: ExtendedNewsItem[]): { success: boolean; mess
   try {
     const sanitizedList = list.map(item => ({
       ...item,
-      image: sanitizarUrlImagem(item.image, 'https://images.unsplash.com/photo-1576091160550-2173dba999ef?auto=format&fit=crop&q=80&w=600')
+      image: sanitizarUrlImagem(item.image, '/adm_fernando_joao_1783077231745.jpg')
     }));
     localStorage.setItem(LOCALSTORAGE_KEY_NEWS, JSON.stringify(sanitizedList));
     window.dispatchEvent(new Event('municipal_news_changed'));
@@ -2013,7 +2095,7 @@ export const getStoredEvents = (): StoredEventItem[] => {
       if (Array.isArray(parsed)) {
         return parsed.map(ev => ({
           ...ev,
-          imagem: sanitizarUrlImagem(ev.imagem, 'https://images.unsplash.com/photo-1511578314322-379afb476865?auto=format&fit=crop&w=600&q=80')
+          imagem: sanitizarUrlImagem(ev.imagem, '/IMG-20260703-WA0032.jpg')
         }));
       }
     }
@@ -2075,7 +2157,7 @@ export const saveEventsList = (list: StoredEventItem[]): void => {
   try {
     const sanitizedList = list.map(ev => ({
       ...ev,
-      imagem: sanitizarUrlImagem(ev.imagem, 'https://images.unsplash.com/photo-1511578314322-379afb476865?auto=format&fit=crop&w=600&q=80')
+      imagem: sanitizarUrlImagem(ev.imagem, '/IMG-20260703-WA0032.jpg')
     }));
     localStorage.setItem(LOCALSTORAGE_KEY_EVENTS, JSON.stringify(sanitizedList));
     window.dispatchEvent(new Event('municipal_events_changed'));
@@ -2114,7 +2196,7 @@ export const getStoredDirectGallery = (): CentralGalleryItem[] => {
       if (Array.isArray(parsed)) {
         return parsed.map(item => ({
           ...item,
-          fotoUrl: sanitizarUrlImagem(item.fotoUrl, 'https://images.unsplash.com/photo-1576091160550-2173dba999ef?auto=format&fit=crop&q=80&w=600')
+          fotoUrl: sanitizarUrlImagem(item.fotoUrl, '/IMG-20260703-WA0032.jpg')
         }));
       }
     }
@@ -2128,7 +2210,7 @@ export const saveStoredDirectGallery = (list: CentralGalleryItem[]): void => {
   try {
     const sanitizedList = list.map(item => ({
       ...item,
-      fotoUrl: sanitizarUrlImagem(item.fotoUrl, 'https://images.unsplash.com/photo-1576091160550-2173dba999ef?auto=format&fit=crop&q=80&w=600')
+      fotoUrl: sanitizarUrlImagem(item.fotoUrl, '/IMG-20260703-WA0032.jpg')
     }));
     localStorage.setItem(LOCALSTORAGE_KEY_DIRECT_GALLERY, JSON.stringify(sanitizedList));
     window.dispatchEvent(new Event('municipal_gallery_changed'));
@@ -2371,7 +2453,7 @@ export const getAggregatedGallery = (): CentralGalleryItem[] => {
     titulo: 'Hospital Geral de Cacuaco Heróis de Kibando — Fachada Principal & Bloco Operatório',
     categoria: 'Saúde & Hospitais',
     origem: 'Rede de Saúde de Cacuaco',
-    fotoUrl: '/src/assets/images/hospital_geral_cacuaco_1783077288761.jpg',
+    fotoUrl: '/hospital_geral_cacuaco_1783077288761.jpg',
     data: 'Unidade Hospitalar'
   });
 
@@ -2582,19 +2664,14 @@ export const sincronizarProtocolosComFirestore = async (): Promise<CitizenProtoc
         };
       });
 
-      // Mesclar novos do Firestore com locais únicos que ainda não estejam no Firestore
-      const remoteProtocolosSet = new Set(novosFormatados.map(p => p.protocolo));
-      for (const loc of currentLocal) {
-        if (!remoteProtocolosSet.has(loc.protocolo)) {
-          novosFormatados.push(loc);
-        }
-      }
+      // Mesclar novos do Firestore com locais com deduplicação estrita garantida
+      const unificados = deduplicateProtocols([...novosFormatados, ...currentLocal]);
 
-      localStorage.setItem(LOCALSTORAGE_KEY_PROTOCOLS, JSON.stringify(novosFormatados));
+      safeLocalStorageSet(LOCALSTORAGE_KEY_PROTOCOLS, unificados);
       window.dispatchEvent(new Event('municipal_protocols_changed'));
-      return novosFormatados;
+      return unificados;
     } else {
-      localStorage.setItem(LOCALSTORAGE_KEY_PROTOCOLS, JSON.stringify([]));
+      safeLocalStorageSet(LOCALSTORAGE_KEY_PROTOCOLS, []);
       window.dispatchEvent(new Event('municipal_protocols_changed'));
       return [];
     }
@@ -2610,7 +2687,8 @@ export const getStoredProtocols = (): CitizenProtocol[] => {
   try {
     const stored = localStorage.getItem(LOCALSTORAGE_KEY_PROTOCOLS);
     if (stored) {
-      return JSON.parse(stored);
+      const parsed = JSON.parse(stored);
+      return Array.isArray(parsed) ? deduplicateProtocols(parsed) : [];
     }
   } catch (err) {
     console.error('Erro ao ler protocolos de munícipes:', err);
@@ -2696,8 +2774,10 @@ export function mapearDestinoInstitucional(input?: string): { id: string; nome: 
 
 export const saveStoredProtocols = (list: CitizenProtocol[]): void => {
   try {
+    const deduplicatedList = deduplicateProtocols(list);
+
     // 1. Persistir cópias de anexos pesados de forma assíncrona no IndexedDB
-    list.forEach(p => {
+    deduplicatedList.forEach(p => {
       const doc = p.dadosCriacaoEntidade?.documentoPdf || p.documentoPdf;
       if (doc && doc.dataUrl && doc.dataUrl.length > 50000) {
         import('../utils/attachmentStorage').then(({ salvarAnexoNoStorage }) => {
@@ -2716,12 +2796,12 @@ export const saveStoredProtocols = (list: CitizenProtocol[]): void => {
     });
 
     // 2. Compactar Base64 gigante para LocalStorage não estourar a cota de 5MB mantendo o ID rastreável
-    const safeList = list.map(p => {
+    const safeList = deduplicatedList.map(p => {
       const doc = p.documentoPdf;
       if (!doc) return p;
       const docStorageId = doc.id || `prot-doc-${p.protocolo.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
 
-      if (doc.dataUrl && doc.dataUrl.length > 50000) {
+      if (doc.dataUrl && doc.dataUrl.length > 1000) {
         import('../utils/attachmentStorage').then(({ salvarAnexoNoStorage }) => {
           salvarAnexoNoStorage({
             id: docStorageId,
@@ -2753,14 +2833,7 @@ export const saveStoredProtocols = (list: CitizenProtocol[]): void => {
       };
     });
 
-    try {
-      localStorage.setItem(LOCALSTORAGE_KEY_PROTOCOLS, JSON.stringify(safeList));
-    } catch (quotaErr) {
-      console.warn('Cota de LocalStorage excedida nos protocolos. Compactando...', quotaErr);
-      const compactList = safeList.slice(0, 50);
-      localStorage.setItem(LOCALSTORAGE_KEY_PROTOCOLS, JSON.stringify(compactList));
-    }
-
+    safeLocalStorageSet(LOCALSTORAGE_KEY_PROTOCOLS, safeList);
     window.dispatchEvent(new Event('municipal_protocols_changed'));
     window.dispatchEvent(new Event('municipal_protocolos_changed'));
   } catch (err) {
@@ -4079,10 +4152,10 @@ export const INITIAL_USERS: UserAccountItem[] = [
     nome: 'Francisco João',
     email: 'admin.geral@cacuaco.gov.ao',
     senha: 'admin',
-    cargo: 'Administrador Geral Municipal',
+    cargo: 'Administrador Municipal',
     nivel: 'admin_geral',
     ambitoTipo: 'municipio',
-    permissoes: ['visualizar', 'criar', 'editar', 'eliminar', 'aprovar', 'administrar'],
+    permissoes: ['visualizar'],
     modulosAutorizados: ['todas'],
     status: 'Ativa',
     ultimoAcesso: 'Ativo agora'
@@ -4092,7 +4165,7 @@ export const INITIAL_USERS: UserAccountItem[] = [
     nome: 'Bruno João',
     email: 'admin.adjunto@cacuaco.gov.ao',
     senha: 'admin',
-    cargo: 'Administrador-Adjunto Municipal',
+    cargo: 'Administrador Técnico',
     nivel: 'admin_auxiliar',
     ambitoTipo: 'municipio',
     permissoes: ['visualizar', 'criar', 'editar', 'eliminar', 'aprovar', 'administrar'],
@@ -5247,11 +5320,10 @@ export const sincronizarComunicadosComFirestore = async (): Promise<ComunicadoIn
         }
       }
 
-      localStorage.setItem(LOCALSTORAGE_KEY_COMUNICADOS, JSON.stringify(formatted));
-      window.dispatchEvent(new Event('cacuaco_comunicados_changed'));
+      saveStoredComunicadosInstitucionais(formatted);
       return formatted;
     } else {
-      localStorage.setItem(LOCALSTORAGE_KEY_COMUNICADOS, JSON.stringify([]));
+      safeLocalStorageSet(LOCALSTORAGE_KEY_COMUNICADOS, []);
       window.dispatchEvent(new Event('cacuaco_comunicados_changed'));
       return [];
     }
@@ -5294,7 +5366,7 @@ export const saveStoredComunicadosInstitucionais = (list: ComunicadoInstituciona
   try {
     // 1. Assegurar cópia no IndexedDB para anexos volumosos
     list.forEach(c => {
-      if (c.documentoPdf && c.documentoPdf.dataUrl && c.documentoPdf.dataUrl.length > 50000) {
+      if (c.documentoPdf && c.documentoPdf.dataUrl && c.documentoPdf.dataUrl.length > 1000) {
         import('../utils/attachmentStorage').then(({ salvarAnexoNoStorage }) => {
           salvarAnexoNoStorage({
             id: `com-doc-${c.id || c.numeroOficio}`,
@@ -5315,7 +5387,7 @@ export const saveStoredComunicadosInstitucionais = (list: ComunicadoInstituciona
       if (!c.documentoPdf) return c;
       const docStorageId = c.documentoPdf.id || `com-doc-${(c.id || c.numeroOficio).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
 
-      if (c.documentoPdf.dataUrl && c.documentoPdf.dataUrl.length > 50000) {
+      if (c.documentoPdf.dataUrl && c.documentoPdf.dataUrl.length > 1000) {
         import('../utils/attachmentStorage').then(({ salvarAnexoNoStorage }) => {
           salvarAnexoNoStorage({
             id: docStorageId,
@@ -5347,14 +5419,7 @@ export const saveStoredComunicadosInstitucionais = (list: ComunicadoInstituciona
       };
     });
 
-    try {
-      localStorage.setItem(LOCALSTORAGE_KEY_COMUNICADOS, JSON.stringify(safeList));
-    } catch (quotaErr) {
-      console.warn('Cota de LocalStorage excedida nos comunicados. Compactando lista...', quotaErr);
-      const compactList = safeList.slice(0, 50);
-      localStorage.setItem(LOCALSTORAGE_KEY_COMUNICADOS, JSON.stringify(compactList));
-    }
-
+    safeLocalStorageSet(LOCALSTORAGE_KEY_COMUNICADOS, safeList);
     window.dispatchEvent(new Event('cacuaco_comunicados_changed'));
   } catch (err) {
     console.error('Erro ao guardar comunicados:', err);
@@ -5632,11 +5697,10 @@ export const inicializarSincronizacaoEmTempoReal = () => {
         });
 
         if (remoteProts.length === 0) {
-          localStorage.setItem(LOCALSTORAGE_KEY_PROTOCOLS, JSON.stringify([]));
+          safeLocalStorageSet(LOCALSTORAGE_KEY_PROTOCOLS, []);
           window.dispatchEvent(new Event('municipal_protocols_changed'));
         } else {
-          localStorage.setItem(LOCALSTORAGE_KEY_PROTOCOLS, JSON.stringify(novosFormatados));
-          window.dispatchEvent(new Event('municipal_protocols_changed'));
+          saveStoredProtocols(novosFormatados);
         }
       }
     });
@@ -5644,8 +5708,47 @@ export const inicializarSincronizacaoEmTempoReal = () => {
     // 2. Comunicados & SMS entre Direções e Painel Admin (Em tempo real)
     fsSubscreverComunicados((remoteComs) => {
       if (Array.isArray(remoteComs)) {
-        localStorage.setItem(LOCALSTORAGE_KEY_COMUNICADOS, JSON.stringify(remoteComs));
-        window.dispatchEvent(new Event('cacuaco_comunicados_changed'));
+        const current = getStoredComunicadosInstitucionais();
+        const map = new Map(current.map(c => [c.id, c]));
+        const formatted: ComunicadoInstitucional[] = remoteComs.map((item, idx) => {
+          const cid = item.id || `com-fs-${idx}-${Date.now()}`;
+          const local = map.get(cid);
+          return {
+            id: cid,
+            numeroOficio: item.numeroOficio || item.protocolo || local?.numeroOficio || 'OF-2026/001',
+            protocolo: item.protocolo || item.numeroOficio || local?.protocolo || 'OF-2026/001',
+            dataEnvio: item.dataEnvio || local?.dataEnvio || new Date().toISOString().split('T')[0],
+            horaEnvio: item.horaEnvio || local?.horaEnvio || '10:00',
+            fluxo: (item.fluxo || local?.fluxo || 'direcao_para_admin') as any,
+            canal: (item.canal || local?.canal || 'sms') as any,
+            urgencia: (item.urgencia || local?.urgencia || 'Normal') as any,
+            instituicaoOrigemId: item.instituicaoOrigemId || local?.instituicaoOrigemId,
+            instituicaoOrigemNome: item.instituicaoOrigemNome || local?.instituicaoOrigemNome,
+            direcaoOrigemId: item.direcaoOrigemId || local?.direcaoOrigemId,
+            direcaoOrigemNome: item.direcaoOrigemNome || local?.direcaoOrigemNome,
+            destinatarioTipo: (item.destinatarioTipo || local?.destinatarioTipo || 'admin_geral') as any,
+            destinatarioNome: item.destinatarioNome || local?.destinatarioNome || 'Gabinete do Administrador Geral',
+            direcaoDestinoId: item.direcaoDestinoId || local?.direcaoDestinoId || 'admin_geral',
+            direcaoDestinoNome: item.direcaoDestinoNome || local?.direcaoDestinoNome || 'Administração Municipal',
+            remetenteNome: item.remetenteNome || local?.remetenteNome || 'Técnico',
+            remetenteCargo: item.remetenteCargo || local?.remetenteCargo || 'Técnico',
+            remetenteEmail: item.remetenteEmail || local?.remetenteEmail,
+            remetenteTelefone: item.remetenteTelefone || local?.remetenteTelefone,
+            tipoComunicado: (item.tipoComunicado || local?.tipoComunicado || 'Comunicação Oficial') as any,
+            assunto: item.assunto || local?.assunto || 'Assunto',
+            mensagem: item.mensagem || local?.mensagem || '',
+            documentoPdf: item.documentoPdf ? { nome: item.documentoPdf.nome, tamanho: item.documentoPdf.tamanho, dataUrl: item.documentoPdf.dataUrl || '' } : local?.documentoPdf,
+            smsEntregue: item.smsEntregue ?? local?.smsEntregue ?? true,
+            smsOperadora: (item.smsOperadora || local?.smsOperadora) as any,
+            smsNumeroDestino: item.smsNumeroDestino || local?.smsNumeroDestino,
+            smsDataEntrega: item.smsDataEntrega || local?.smsDataEntrega,
+            status: (item.status || local?.status || 'Recebido') as any,
+            despachoOficial: item.despachoOficial || local?.despachoOficial,
+            lido: item.lido ?? local?.lido ?? false
+          };
+        });
+
+        saveStoredComunicadosInstitucionais(formatted);
       }
     });
 
@@ -5660,14 +5763,14 @@ export const inicializarSincronizacaoEmTempoReal = () => {
           return;
         }
 
-        localStorage.setItem(LOCALSTORAGE_KEY_INSTITUICOES, JSON.stringify(remoteInsts));
+        safeLocalStorageSet(LOCALSTORAGE_KEY_INSTITUICOES, remoteInsts);
         window.dispatchEvent(new Event('municipal_instituicoes_changed'));
 
         // Atualizar catálogo de escolas com mapeamento fiel de tipos
         const escolasRaw = remoteInsts.filter((i: any) => i.categoria === 'escola' || (i.area_setorial && i.area_setorial.toLowerCase().includes('educa')));
         if (escolasRaw.length > 0) {
           const escolasMapped: Escola[] = escolasRaw.map(normalizeEscola);
-          localStorage.setItem(LOCALSTORAGE_KEY_SCHOOLS, JSON.stringify(escolasMapped));
+          safeLocalStorageSet(LOCALSTORAGE_KEY_SCHOOLS, escolasMapped);
           window.dispatchEvent(new Event('municipal_schools_changed'));
         }
 
@@ -5675,7 +5778,7 @@ export const inicializarSincronizacaoEmTempoReal = () => {
         const healthInsts = remoteInsts.filter((i: any) => i.categoria === 'hospital' || i.categoria === 'centro_saude' || i.categoria === 'posto_saude' || (i.area_setorial && i.area_setorial.toLowerCase().includes('saúd')));
         if (healthInsts.length > 0) {
           const healthMapped: HealthFacility[] = healthInsts.map(normalizeHealthFacility);
-          localStorage.setItem(LOCALSTORAGE_KEY_HEALTH_FACILITIES, JSON.stringify(healthMapped));
+          safeLocalStorageSet(LOCALSTORAGE_KEY_HEALTH_FACILITIES, healthMapped);
           window.dispatchEvent(new Event('municipal_health_changed'));
         }
       }
@@ -5699,7 +5802,7 @@ export const inicializarSincronizacaoEmTempoReal = () => {
           views: n.views || 0,
           publishedAt: n.publishedAt || n.date || new Date().toISOString()
         }));
-        localStorage.setItem(LOCALSTORAGE_KEY_NEWS, JSON.stringify(formatted));
+        safeLocalStorageSet(LOCALSTORAGE_KEY_NEWS, formatted);
         window.dispatchEvent(new Event('municipal_news_changed'));
       }
     });
@@ -5754,7 +5857,7 @@ export const inicializarSincronizacaoEmTempoReal = () => {
           formatted.push(INITIAL_USERS[1]);
         }
 
-        localStorage.setItem(LOCALSTORAGE_KEY_USERS, JSON.stringify(formatted));
+        safeLocalStorageSet(LOCALSTORAGE_KEY_USERS, formatted);
         window.dispatchEvent(new Event('municipal_users_changed'));
       }
     });
@@ -5762,7 +5865,7 @@ export const inicializarSincronizacaoEmTempoReal = () => {
     // 6. Cadastramentos Comerciais
     fsSubscreverCadastramentos((remoteCads) => {
       if (Array.isArray(remoteCads)) {
-        localStorage.setItem(LOCALSTORAGE_KEY_CADASTRAMENTOS, JSON.stringify(remoteCads));
+        safeLocalStorageSet(LOCALSTORAGE_KEY_CADASTRAMENTOS, remoteCads);
         window.dispatchEvent(new Event('municipal_cadastramentos_changed'));
       }
     });
@@ -5774,7 +5877,7 @@ export const inicializarSincronizacaoEmTempoReal = () => {
           ...s,
           image: sanitizarUrlImagem(s.image, '/IMG-20260703-WA0032.jpg')
         })).sort((a, b) => (a.ordem || 0) - (b.ordem || 0));
-        localStorage.setItem(LOCALSTORAGE_KEY_HERO_SLIDES, JSON.stringify(formatted));
+        safeLocalStorageSet(LOCALSTORAGE_KEY_HERO_SLIDES, formatted);
         window.dispatchEvent(new Event('cacuaco_hero_slides_changed'));
       }
     });
@@ -5790,12 +5893,6 @@ if (typeof window !== 'undefined') {
   }, 200);
 }
 
-
-
-
-
-
-
 // LIMPEZA GERAL DE PROTOCOLOS E SMS SOLICITADA PELO UTILIZADOR
 if (typeof window !== 'undefined') {
   try {
@@ -5805,9 +5902,9 @@ if (typeof window !== 'undefined') {
       localStorage.removeItem('cacuaco_protocols_data_v2');
       localStorage.removeItem('cacuaco_comunicados_instituicao_direcao_v6');
       localStorage.removeItem('cacuaco_content_approval_sms');
-      localStorage.setItem('cacuaco_protocols_prod_v1', JSON.stringify([]));
-      localStorage.setItem('cacuaco_comunicados_instituicao_direcao_v6', JSON.stringify([]));
-      localStorage.setItem(WIPE_FLAG, 'true');
+      safeLocalStorageSet('cacuaco_protocols_prod_v1', []);
+      safeLocalStorageSet('cacuaco_comunicados_instituicao_direcao_v6', []);
+      safeLocalStorageSet(WIPE_FLAG, 'true');
       window.dispatchEvent(new Event('municipal_protocolos_changed'));
       window.dispatchEvent(new Event('municipal_protocols_changed'));
       window.dispatchEvent(new Event('cacuaco_comunicados_changed'));

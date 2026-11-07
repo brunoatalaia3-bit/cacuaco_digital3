@@ -1483,19 +1483,25 @@ export function saveStoredDirecoesData(data: DirecaoCompletaData[]): void {
 }
 
 const defaultEscolaFotos = [
-  'https://images.unsplash.com/photo-1580582932707-520aed937b7b?auto=format&fit=crop&w=800&q=80',
-  'https://images.unsplash.com/photo-1509062522246-3755977927d7?auto=format&fit=crop&w=800&q=80'
+  '/escola_moderna_1783077275597.jpg',
+  '/escola_ndala_muleba_1783077246437.jpg'
 ];
 
 const defaultSaudeFotos = [
-  'https://images.unsplash.com/photo-1587351021759-3e566b6af7cc?auto=format&fit=crop&w=800&q=80',
-  'https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&w=800&q=80'
+  '/hospital_geral_cacuaco_1783077288761.jpg',
+  '/hospital_geral_cacuaco_1783077288761.jpg'
 ];
 
 export function getStoredEscolasDetalhadas(): EscolaDetalhada[] {
   const sanitize = (list: EscolaDetalhada[]): EscolaDetalhada[] => {
     return list.map(item => {
       let fotos = item.fotos && item.fotos.length > 0 ? [...item.fotos] : [];
+      fotos = fotos.map(f => {
+        if (!f || f.includes('unsplash.com') || f.startsWith('blob:') || f.includes('/src/assets/images/')) {
+          return '/escola_moderna_1783077275597.jpg';
+        }
+        return f;
+      });
       if (fotos.length === 0) {
         fotos = [...defaultEscolaFotos];
       } else if (fotos.length === 1) {
@@ -1528,6 +1534,12 @@ export function getStoredSaudeDetalhadas(): UnidadeSaudeDetalhada[] {
   const sanitize = (list: UnidadeSaudeDetalhada[]): UnidadeSaudeDetalhada[] => {
     return list.map(item => {
       let fotos = item.fotos && item.fotos.length > 0 ? [...item.fotos] : [];
+      fotos = fotos.map(f => {
+        if (!f || f.includes('unsplash.com') || f.startsWith('blob:') || f.includes('/src/assets/images/')) {
+          return '/hospital_geral_cacuaco_1783077288761.jpg';
+        }
+        return f;
+      });
       if (fotos.length === 0) {
         fotos = [...defaultSaudeFotos];
       } else if (fotos.length === 1) {

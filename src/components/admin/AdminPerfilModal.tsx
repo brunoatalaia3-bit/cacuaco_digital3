@@ -264,16 +264,11 @@ export const AdminPerfilModal: React.FC<AdminPerfilModalProps> = ({
               </div>
             </div>
 
-            {/* E-mail Institucional (Editável) */}
+            {/* E-mail Institucional */}
             <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
-                  E-mail Institucional
-                </label>
-                <span className="text-[10px] text-blue-700 font-bold bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
-                  Editável
-                </span>
-              </div>
+              <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                E-mail Institucional
+              </label>
               <div className="relative">
                 <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
                 <input 
@@ -287,16 +282,11 @@ export const AdminPerfilModal: React.FC<AdminPerfilModalProps> = ({
               </div>
             </div>
 
-            {/* Palavra-passe / Senha (Editável) */}
+            {/* Palavra-passe / Senha */}
             <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
-                  Palavra-passe / Senha
-                </label>
-                <span className="text-[10px] text-blue-700 font-bold bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
-                  Editável
-                </span>
-              </div>
+              <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                Palavra-passe / Senha
+              </label>
               <div className="relative">
                 <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
                 <input 

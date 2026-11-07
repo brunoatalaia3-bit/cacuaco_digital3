@@ -220,7 +220,7 @@ export const Contactos: React.FC = () => {
       canalOrigemEnvio = 'contacto_geral';
       mensagemEnvio = [
         `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
-        `📝 CONTACTO GERAL DO MUNÍCIPE (BALCÃO DIGITAL)`,
+        `CONTACTO GERAL DO MUNÍCIPE (BALCÃO DIGITAL)`,
         `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
         `• CANAL DE ORIGEM: Falar Connosco / Contacto Geral`,
         `• TIPO DE PEDIDO: ${formTipo}`,

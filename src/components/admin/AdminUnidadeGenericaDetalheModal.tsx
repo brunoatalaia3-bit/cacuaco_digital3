@@ -80,19 +80,6 @@ export const AdminUnidadeGenericaDetalheModal: React.FC<AdminUnidadeGenericaDeta
           </button>
         </div>
 
-        {/* READ-ONLY BANNER FOR ADMINS */}
-        <div className="bg-blue-50 border-b border-blue-200 px-4 py-2.5 flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <ShieldCheck className="w-4 h-4 text-[#1054A3] shrink-0" />
-            <span className="text-xs text-blue-950 font-semibold truncate">
-              <strong>Visão Global & Somente Leitura:</strong> Consulta integral da ficha da instituição conforme concedida à Direção.
-            </span>
-          </div>
-          <span className="text-[10px] font-extrabold text-[#1054A3] uppercase bg-white px-2 py-0.5 rounded border border-blue-200 shrink-0">
-            {userRole.replace('_', ' ')}
-          </span>
-        </div>
-
         {/* MODAL BODY */}
         <div className="p-4 sm:p-6 overflow-y-auto space-y-6 flex-1 text-slate-700 text-xs">
           
@@ -199,7 +186,7 @@ export const AdminUnidadeGenericaDetalheModal: React.FC<AdminUnidadeGenericaDeta
               ? unidade.fotos
               : (unidade.fotos && unidade.fotos.length === 1)
                 ? [unidade.fotos[0], defaultPhotos[1] || defaultPhotos[0]]
-                : [defaultPhotos[0] || 'https://images.unsplash.com/photo-1497366216548-37526070297c?w=800&auto=format&fit=crop&q=80', defaultPhotos[1] || 'https://images.unsplash.com/photo-1497366811353-6870744d04b2?w=800&auto=format&fit=crop&q=80'];
+                : [defaultPhotos[0] || '/IMG-20260703-WA0032.jpg', defaultPhotos[1] || '/cacuaco_sede_banner_1790785538665.jpg'];
 
             return (
               <div className="space-y-3">

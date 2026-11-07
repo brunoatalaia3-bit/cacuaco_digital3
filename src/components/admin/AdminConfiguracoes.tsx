@@ -162,7 +162,7 @@ export const AdminConfiguracoes: React.FC<AdminConfiguracoesProps> = ({
   const [contactosState, setContactosState] = useState<ContactosData>(getContactosData());
   const [logoUrl, setLogoUrl] = useState('/logo-cacuaco.png');
   const [faviconUrl, setFaviconUrl] = useState('/favicon.ico');
-  const [heroImgUrl, setHeroImgUrl] = useState('https://images.unsplash.com/photo-1577495508048-b635879837f1?auto=format&fit=crop&w=1200&q=80');
+  const [heroImgUrl, setHeroImgUrl] = useState('/cacuaco_sede_banner_1790785538665.jpg');
 
   // --- SUBTAB 2: ÓRGÃO DE DIREÇÃO DA ADMINISTRAÇÃO ---
   const [adminOrg, setAdminOrg] = useState<AdministrationData>(getAdministrationData());
@@ -248,7 +248,7 @@ export const AdminConfiguracoes: React.FC<AdminConfiguracoesProps> = ({
     setAdjuntoName('');
     setAdjuntoRole('Administrador Municipal-Adjunto');
     setAdjuntoBio('');
-    setAdjuntoPhoto('https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?auto=format&fit=crop&q=80&w=400');
+    setAdjuntoPhoto('/almeida_inacio.jpg');
     setShowAdjuntoModal(true);
   };
 

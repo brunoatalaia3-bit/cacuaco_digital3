@@ -39,10 +39,10 @@ import {
 import { LISTA_DIRECOES_MUNICIPAIS, matchesProtocolToDirecao } from '../../utils/rbac';
 import { descarregarPdfSeguro, converterProtocoloParaPdfOptions } from '../../utils/pdfDocumentGenerator';
 import { ComunicadoInstitucional } from '../../types';
-import { apiData } from '../../services/apiData';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { db } from '../../firebase/config';
-import { apiEditarProtocolo } from '../../services/apiConfig';
+import { apiEditarProtocolo, apiReencaminharProtocoloTransacional } from '../../services/apiConfig';
+import { deduplicateProtocols, sortByArrivalOrder } from '../../utils/protocolDeduplication';
 
 interface AdminAtendenteBalcaoProps {
   userRole?: string;
@@ -212,13 +212,7 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
           });
 
           const localList = getStoredProtocols();
-          const map = new Map<string, CitizenProtocol>();
-          remoteList.forEach(p => map.set(p.protocolo || p.id, p));
-          localList.forEach(p => {
-            const key = p.protocolo || p.id;
-            if (!map.has(key)) map.set(key, p);
-          });
-          const merged = Array.from(map.values());
+          const merged = deduplicateProtocols([...remoteList, ...localList]);
           saveStoredProtocols(merged);
           setProtocolos(filterProtocolsForAttendant(merged));
         } else {
@@ -425,7 +419,7 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
     }
   };
 
-  // Handler para submeter Encaminhamento de Protocolo (Novo ou Reencaminhamento)
+  // Handler para submeter Encaminhamento de Protocolo com Transação Atómica no Firestore
   const handleValidarEncaminhar = (protocol: CitizenProtocol) => {
     const destinoId = selectedDestinoMap[protocol.id] || getDefaultDestino(protocol);
     const destinoNome = getDestinoLabel(destinoId);
@@ -448,8 +442,9 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
         }
       ];
 
+      // Atualizar lista local de protocolos
       const updatedList = protocolos.map(p => {
-        if (p.id === protocol.id) {
+        if (p.id === protocol.id || p.protocolo === protocol.protocolo) {
           return {
             ...p,
             direcaoDestinoId: destinoId,
@@ -465,27 +460,59 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
       saveStoredProtocols(updatedList);
       setProtocolos(updatedList);
 
-      // Sincronização direta no Cloud Firestore
+      // 1. Execução da Lógica Transacional Atómica no Firestore (ACID)
+      // Garante atomicidade, impede duplicação e fixa o documento estritamente no destino correto
+      let dispatchId = `despacho_${(protocol.protocolo || protocol.id).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
       try {
-        await apiEditarProtocolo({
-          id: protocol.id,
-          protocolo: protocol.protocolo,
-          status: 'Encaminhado',
-          setorResponsavel: destinoNome,
-          direcaoDestinoId: destinoId,
-          encaminhadoPorAtendente: true,
-          historicoTramitacao: novoHistorico
+        const txResult = await apiReencaminharProtocoloTransacional({
+          protocoloId: protocol.id,
+          protocoloCodigo: protocol.protocolo,
+          destinoId,
+          destinoNome,
+          operadorNome: userNome || 'Atendente Balcão',
+          operadorCargo: userCargo || 'Atendente Balcão Único',
+          observacao: obs,
+          prioridade: protocol.prioridade,
+          tipoPedido: protocol.tipoPedido,
+          assunto: `[${(protocol.tipoPedido || 'Requerimento').toUpperCase()}] ${protocol.assunto}`,
+          mensagem: `Encaminhamento de requerimento do munícipe ${protocol.cidadaoNome} (${protocol.cidadaoTelefone}) do Bairro ${protocol.bairro || 'Cacuaco'}. Obs: ${obs || 'Sem observações adicionais.'}`,
+          cidadaoNome: protocol.cidadaoNome,
+          cidadaoTelefone: protocol.cidadaoTelefone,
+          cidadaoBairro: protocol.bairro || 'Cacuaco',
+          documentoPdf: protocol.dadosCriacaoEntidade?.documentoPdf || protocol.documentoPdf
         });
+
+        if (txResult.dispatchId) {
+          dispatchId = txResult.dispatchId;
+        }
       } catch (err) {
-        console.warn('Erro ao atualizar protocolo no Firestore:', err);
+        console.warn('Erro ao executar transação de reencaminhamento no Firestore:', err);
       }
 
-      // Sincronizar aviso/comunicado oficial institucional para a Direção ou Administração
+      // 2. Atualizar o armazenamento local de comunicados de forma determinística e sem duplicados
       try {
         const destTipo = destinoId === 'admin_geral' ? 'admin_geral' : 'direcao';
-        addComunicadoInstitucional({
+        const comsAtuais = getStoredComunicadosInstitucionais();
+        const cleanProt = protocol.protocolo.trim();
+
+        // Remove quaisquer comunicados legados duplicados deste protocolo
+        const comsSemDuplicados = comsAtuais.filter(c => 
+          c.id !== dispatchId && 
+          c.protocoloOriginal !== cleanProt && 
+          c.protocolo !== cleanProt
+        );
+
+        const agora = new Date();
+        const dataEnvio = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}-${String(agora.getDate()).padStart(2, '0')}`;
+        const horaEnvio = `${String(agora.getHours()).padStart(2, '0')}:${String(agora.getMinutes()).padStart(2, '0')}`;
+
+        const novoDespachoComunicado: ComunicadoInstitucional = {
+          id: dispatchId,
+          numeroOficio: `OF-${destinoId.toUpperCase().slice(0, 3)}-${agora.getFullYear()}/${cleanProt.slice(-4) || '001'}`,
           protocolo: protocol.protocolo,
-          horaEnvio: new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }),
+          protocoloOriginal: protocol.protocolo,
+          dataEnvio,
+          horaEnvio,
           fluxo: 'atendente_para_admin',
           canal: 'sms',
           urgencia: protocol.prioridade === 'Urgente' ? 'Urgente (Alerta SMS Imediato)' : 'Prioritária',
@@ -495,7 +522,7 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
           destinatarioTipo: destTipo,
           destinatarioNome: destinoNome,
           destinatarioTelefone: '+244 923 112 233',
-          direcaoDestinoId: destinoId,
+          direcaoDestinoId: destinoId, // Fixado estritamente na nova entidade
           direcaoDestinoNome: destinoNome,
           tipoComunicado: isReencaminhamento ? 'Reencaminhamento de Protocolo' : 'SMS Munícipe Redirecionada',
           assunto: `[${(protocol.tipoPedido || 'Requerimento').toUpperCase()}] ${protocol.assunto}`,
@@ -503,7 +530,6 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
           cidadaoNome: protocol.cidadaoNome,
           cidadaoTelefone: protocol.cidadaoTelefone,
           cidadaoBairro: protocol.bairro || 'Cacuaco',
-          protocoloOriginal: protocol.protocolo,
           atendenteOrigemNome: userNome,
           documentoPdf: protocol.dadosCriacaoEntidade?.documentoPdf || protocol.documentoPdf,
           smsEntregue: true,
@@ -512,9 +538,11 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
           smsDataEntrega: nowStr,
           status: 'Recebido',
           lido: false
-        });
+        };
+
+        saveStoredComunicadosInstitucionais([novoDespachoComunicado, ...comsSemDuplicados]);
       } catch (e) {
-        console.error('Falha ao sincronizar comunicado institucional:', e);
+        console.error('Falha ao atualizar despacho nos comunicados locais:', e);
       }
 
       // Registar auditoria
@@ -603,7 +631,7 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
 
   // Filtragem dos Protocolos da aba ativa
   const filteredProtocols = useMemo(() => {
-    return currentTabBaseProtocols.filter(p => {
+    const filtered = currentTabBaseProtocols.filter(p => {
       // Busca Global e Multi-Campo
       if (searchTerm.trim()) {
         const qRaw = searchTerm.toLowerCase().trim();
@@ -656,11 +684,15 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
 
       return true;
     });
+
+    // Deduplicação estrita final e ordenação cronológica decrescente (ordem de chegada - mais recentes primeiro)
+    const unique = deduplicateProtocols(filtered);
+    return sortByArrivalOrder(unique, p => p.dataSubmissao, undefined, true);
   }, [currentTabBaseProtocols, searchTerm, filterStatus]);
 
-  // Filtragem dos Documentos & SMS Diretos (Aba 2)
+  // Filtragem dos Documentos & SMS Diretos (Aba 2) com ordenação por ordem de chegada
   const filteredDocumentosSms = useMemo(() => {
-    return documentosSms.filter(d => {
+    const filtered = documentosSms.filter(d => {
       if (!searchTermDocs.trim()) return true;
       const q = searchTermDocs.toLowerCase().trim();
       return (
@@ -670,6 +702,8 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
         d.numeroOficio?.toLowerCase().includes(q)
       );
     });
+
+    return sortByArrivalOrder(filtered, d => d.dataEnvio, d => d.horaEnvio, true);
   }, [documentosSms, searchTermDocs]);
 
   // Cores de tipo de protocolo (neutras com borda sutil)

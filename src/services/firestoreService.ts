@@ -12,6 +12,7 @@ import {
   orderBy, 
   serverTimestamp,
   onSnapshot,
+  runTransaction,
   Unsubscribe 
 } from 'firebase/firestore';
 import { db, auth } from '../firebase/config';
@@ -145,6 +146,9 @@ export interface FirestoreProtocolo {
   dataSubmissao?: string;
   historicoTramitacao?: any[];
   anexos?: any[];
+  direcaoDestinoId?: string;
+  encaminhadoPorAtendente?: boolean;
+  documentoPdf?: any;
   dadosCriacaoEntidade?: any;
   createdAt?: any;
   updatedAt?: any;
@@ -462,6 +466,160 @@ export async function fsEliminarProtocolo(id: string): Promise<void> {
     console.warn('Aviso ao eliminar protocolo:', e);
   }
 }
+
+export interface ReencaminhamentoTransacionalInput {
+  protocoloId: string;
+  protocoloCodigo: string;
+  destinoId: string;
+  destinoNome: string;
+  operadorNome: string;
+  operadorCargo?: string;
+  observacao?: string;
+  prioridade?: string;
+  tipoPedido?: string;
+  assunto?: string;
+  mensagem?: string;
+  cidadaoNome?: string;
+  cidadaoTelefone?: string;
+  cidadaoBairro?: string;
+  documentoPdf?: any;
+}
+
+/**
+ * Transação atómica no Firestore para reencaminhamento de protocolos/documentos.
+ * Garante que a atualização do protocolo e a criação/atualização determinística
+ * do despacho ocorram numa única transação atómica (ACID), impedindo registos
+ * duplicados e assegurando que o status seja refletido estritamente na entidade de destino.
+ */
+export async function fsReencaminharProtocoloTransacional(
+  input: ReencaminhamentoTransacionalInput
+): Promise<{ success: boolean; dispatchId: string; error?: string }> {
+  const cleanCode = (input.protocoloCodigo || input.protocoloId || '').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const dispatchDocId = `despacho_${cleanCode}`;
+  
+  // Referências determinísticas
+  const protDocKey = input.protocoloCodigo || input.protocoloId;
+  const protRef = doc(db, 'protocolos', protDocKey);
+  const dispatchRef = doc(db, 'comunicados_institucionais', dispatchDocId);
+
+  try {
+    await runTransaction(db, async (transaction) => {
+      // 1. Leitura atómica do protocolo
+      let protSnap = await transaction.get(protRef);
+      let targetProtRef = protRef;
+
+      // Fallback de chave se o documento foi gravado com protocoloId diferente
+      if (!protSnap.exists() && input.protocoloId && input.protocoloId !== protDocKey) {
+        const altRef = doc(db, 'protocolos', input.protocoloId);
+        const altSnap = await transaction.get(altRef);
+        if (altSnap.exists()) {
+          protSnap = altSnap;
+          targetProtRef = altRef;
+        }
+      }
+
+      const existingProt = protSnap.exists() ? (protSnap.data() as Partial<FirestoreProtocolo>) : null;
+
+      // 2. Leitura atómica do despacho determinístico
+      const dispatchSnap = await transaction.get(dispatchRef);
+      const existingDispatch = dispatchSnap.exists() ? dispatchSnap.data() : null;
+
+      const now = new Date();
+      const nowStr = now.toLocaleDateString('pt-PT') + ' às ' + now.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
+      const dataEnvio = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const horaEnvio = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+      const isReencaminhamento = existingProt?.status === 'Encaminhado' || existingProt?.encaminhadoPorAtendente || existingDispatch !== null;
+
+      const novoHistorico = [
+        ...((existingProt?.historicoTramitacao as any[]) || []),
+        {
+          data: nowStr,
+          acao: isReencaminhamento ? 'Reencaminhado pelo Atendente' : 'Validado & Encaminhado pelo Atendente',
+          responsavel: input.operadorNome,
+          setor: input.destinoNome,
+          observacao: input.observacao || (isReencaminhamento 
+            ? `Protocolo reencaminhado pelo atendente para ${input.destinoNome}.` 
+            : `Protocolo triado e encaminhado formalmente para ${input.destinoNome}.`)
+        }
+      ];
+
+      // 3. Atualização Atómica do Protocolo
+      transaction.set(targetProtRef, sanitizeForFirestore({
+        ...(existingProt || {}),
+        id: targetProtRef.id,
+        protocolo: input.protocoloCodigo || existingProt?.protocolo || targetProtRef.id,
+        status: 'Encaminhado',
+        direcaoDestinoId: input.destinoId, // Atualizado para a nova entidade de destino correta
+        setorResponsavel: input.destinoNome,
+        encaminhadoPorAtendente: true,
+        historicoTramitacao: novoHistorico,
+        updatedAt: serverTimestamp()
+      }), { merge: true });
+
+      // 4. Gravação Atómica Determinística em comunicados_institucionais
+      const destTipo = input.destinoId === 'admin_geral' ? 'admin_geral' : 'direcao';
+      const seq = cleanCode.slice(-4) || '001';
+      const numeroOficio = existingDispatch?.numeroOficio || `OF-${(input.destinoId || 'DIR').toUpperCase().slice(0, 3)}-${now.getFullYear()}/${seq}`;
+
+      transaction.set(dispatchRef, sanitizeForFirestore({
+        id: dispatchDocId,
+        protocolo: input.protocoloCodigo,
+        protocoloOriginal: input.protocoloCodigo,
+        numeroOficio,
+        dataEnvio,
+        horaEnvio,
+        fluxo: 'atendente_para_admin',
+        canal: 'sms',
+        urgencia: input.prioridade === 'Urgente' ? 'Urgente (Alerta SMS Imediato)' : 'Prioritária',
+        remetenteNome: input.operadorNome,
+        remetenteCargo: input.operadorCargo || 'Atendente Balcão Único',
+        remetenteTelefone: '+244 923 000 771',
+        destinatarioTipo: destTipo,
+        destinatarioNome: input.destinoNome,
+        destinatarioTelefone: '+244 923 112 233',
+        direcaoDestinoId: input.destinoId, // Focado EXCLUSIVAMENTE na entidade de destino
+        direcaoDestinoNome: input.destinoNome,
+        tipoComunicado: isReencaminhamento ? 'Reencaminhamento de Protocolo' : 'Encaminhamento de Protocolo',
+        assunto: input.assunto || `[${(input.tipoPedido || 'Requerimento').toUpperCase()}] ${input.protocoloCodigo}`,
+        mensagem: input.mensagem || `Encaminhamento de requerimento do munícipe ${input.cidadaoNome || 'Munícipe'} (${input.cidadaoTelefone || 'Sem tel.'}) do Bairro ${input.cidadaoBairro || 'Cacuaco'}. Obs: ${input.observacao || 'Sem observações adicionais.'}`,
+        cidadaoNome: input.cidadaoNome || existingProt?.cidadaoNome || '',
+        cidadaoTelefone: input.cidadaoTelefone || existingProt?.cidadaoTelefone || '',
+        cidadaoBairro: input.cidadaoBairro || existingProt?.bairro || 'Cacuaco',
+        documentoPdf: input.documentoPdf || existingProt?.dadosCriacaoEntidade?.documentoPdf || existingProt?.documentoPdf,
+        status: 'Recebido',
+        lido: false,
+        encaminhadoPorAtendente: true,
+        smsEntregue: true,
+        smsOperadora: 'Unitel',
+        smsNumeroDestino: '+244 923 112 233',
+        smsDataEntrega: `${dataEnvio} às ${horaEnvio}`,
+        updatedAt: serverTimestamp(),
+        createdAt: existingDispatch?.createdAt || serverTimestamp()
+      }), { merge: true });
+    });
+
+    // 5. Limpeza de eventuais duplicados legados gerados anteriormente para este protocolo
+    try {
+      const qDup = query(
+        collection(db, 'comunicados_institucionais'), 
+        where('protocoloOriginal', '==', input.protocoloCodigo)
+      );
+      const snapDup = await getDocs(qDup);
+      for (const d of snapDup.docs) {
+        if (d.id !== dispatchDocId) {
+          await deleteDoc(d.ref).catch(() => {});
+        }
+      }
+    } catch {}
+
+    return { success: true, dispatchId: dispatchDocId };
+  } catch (err: any) {
+    console.error('Falha na transação de reencaminhamento do Firestore:', err);
+    return { success: false, dispatchId: dispatchDocId, error: err?.message || String(err) };
+  }
+}
+
 
 // ==========================================
 // 2. NOTÍCIAS

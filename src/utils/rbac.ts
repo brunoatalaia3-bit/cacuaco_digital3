@@ -115,7 +115,7 @@ export const getFuncaoInstitucionalLabel = (
   }
 
   if (raw === 'admin_auxiliar') {
-    return 'Administrador-Adjunto';
+    return 'Admin Técnico';
   }
 
   if (raw === 'gestor_direcao' || raw === 'gestor_institucional') {
@@ -164,40 +164,40 @@ export const INFO_NIVEIS_ACESSO: Record<string, NivelInfo> = {
     nivel: 'admin_geral',
     numero: 1,
     nome: 'Administrador',
-    alcunha: 'Supervisor Geral',
+    alcunha: 'Administrador',
     badge: 'Administrador',
-    funcao: 'Visão executiva global do sistema: Painel Principal, Documentos & Protocolos, Órgãos de Direção e Gestão de Utilizadores e Permissões.',
+    funcao: 'Visão executiva global do município: acompanhamento de todas as direções, diretores municipais, relatórios consolidados e estado geral.',
     pode: [
-      'Painel Principal e visão executiva do município',
-      'Aceder a Documentos, Protocolos e Despachos',
-      'Supervisionar Órgãos de Direção e Instituições Municipais',
-      'Criar contas de utilizadores e gerir permissões no sistema',
-      'Consultar logs de auditoria e segurança municipal'
+      'Visão executiva global de todo o município',
+      'Quadro de acompanhamento de todas as Direções e Diretores Municipais',
+      'Consulta a relatórios consolidados e indicadores de todos os setores',
+      'Acompanhamento de processos, requerimentos e protocolos'
     ],
     naoPode: [
-      'Não pode alterar configurações do site (reservado exclusivamente ao Gestor de Conteúdo)',
-      'Não gere imprensa ou publicação de notícias no portal',
-      'Não pode editar ou validar diretamente dados cadastrais internos das Direcções ou Instituições'
+      'Não altera configurações de sistema',
+      'Não edita ou elimina contas de utilizadores',
+      'Não altera cadastros internos de direções ou instituições'
     ],
-    restricao: 'Acesso focado em Documentos & Protocolos, Órgãos de Direção, Utilizadores e Painel Principal.'
+    restricao: 'Visão executiva global e acompanhamento do município.'
   },
   admin_auxiliar: {
     nivel: 'admin_auxiliar',
     numero: 2,
-    nome: 'Administrador-Adjunto',
-    alcunha: 'Administrador-Adjunto',
-    badge: 'Administrador-Adjunto',
-    funcao: 'Apoio à gestão executiva e supervisão geral do sistema municipal.',
+    nome: 'Admin Técnico',
+    alcunha: 'Admin Técnico',
+    badge: 'Admin Técnico',
+    funcao: 'Nível principal de gestão técnica de contas de utilizadores, credenciais, permissões e retificações operacionais em todos os níveis.',
     pode: [
-      'Visão global de acompanhamento (Direcção → Instituições → Instituição)',
-      'Consultar relatórios, estatísticas, processos e informações administrativas',
-      'Consultar todas as informações disponíveis aos respectivos gestores'
+      'Criar novas contas de utilizadores no sistema',
+      'Retificar credenciais, palavras-passe e permissões em todos os níveis',
+      'Ativar, desativar, bloquear e eliminar contas de utilizadores',
+      'Receber e processar solicitações técnicas de outros níveis',
+      'Supervisão técnica operacional'
     ],
     naoPode: [
-      'Não pode editar ou validar dados das Direcções ou Instituições',
-      'Não pode criar, editar ou gerir contas/permissões de utilizadores'
+      'Não publica notícias no portal público'
     ],
-    restricao: 'Modo de consulta e apoio. Gestão de utilizadores é reservada ao Administrador Geral.'
+    restricao: 'Gestão técnica principal de contas e retificações operacionais do sistema.'
   },
   gestor_institucional: {
     nivel: 'gestor_institucional',
@@ -363,13 +363,11 @@ export const getAmbitoLabel = (
  */
 export const getAllowedCreationLevels = (userNivel: NivelAcesso | string): NivelAcesso[] => {
   const raw = String(userNivel || '').toLowerCase();
+  // Admin Técnico é o gestor técnico de contas
   if (
-    raw === 'admin_geral' || 
-    raw === 'admin' || 
-    raw === 'administrador' || 
-    raw === 'superadmin' || 
     raw === 'admin_auxiliar' || 
-    raw === 'admin_adjunto'
+    raw === 'admin_adjunto' ||
+    raw === 'admin_tecnico'
   ) {
     return [
       'admin_geral',
@@ -377,8 +375,7 @@ export const getAllowedCreationLevels = (userNivel: NivelAcesso | string): Nivel
       'gestor_institucional',
       'coordenador_instituicao',
       'atendimento_municipe',
-      'gestor_conteudo',
-      'visualizador'
+      'gestor_conteudo'
     ];
   }
   return [];
@@ -386,37 +383,31 @@ export const getAllowedCreationLevels = (userNivel: NivelAcesso | string): Nivel
 
 /**
  * REGRAS DE SEGURANÇA PARA CRIAÇÃO E GESTÃO DE CONTAS:
- * - Administrador Geral (admin_geral) e Administrador-Adjunto (admin_auxiliar): Podem criar e gerir contas no sistema.
+ * - Admin Técnico (admin_auxiliar): Nível principal responsável por criar, retificar, ativar e gerir contas no sistema.
+ * - Administrador (admin_geral): Acompanhamento e visão executiva de todo o município (modo de consulta, sem botões de alteração).
  */
 export const canCreateAccounts = (userNivel: NivelAcesso | string): boolean => {
   const raw = String(userNivel || '').toLowerCase();
   return (
-    raw === 'admin_geral' || 
-    raw === 'admin' || 
-    raw === 'administrador' || 
-    raw === 'superadmin' || 
     raw === 'admin_auxiliar' || 
-    raw === 'admin_adjunto'
+    raw === 'admin_adjunto' ||
+    raw === 'admin_tecnico'
   );
 };
 
 export const canManageAccounts = (userNivel: NivelAcesso | string): boolean => {
   const raw = String(userNivel || '').toLowerCase();
   return (
-    raw === 'admin_geral' || 
-    raw === 'admin' || 
-    raw === 'administrador' || 
-    raw === 'superadmin' || 
     raw === 'admin_auxiliar' || 
-    raw === 'admin_adjunto'
+    raw === 'admin_adjunto' ||
+    raw === 'admin_tecnico'
   );
 };
 
 /**
- * REGRAS DE SEGURANÇA PARA EDIÇÃO DE UTILIZADORES:
- * - Administrador-Adjunto (admin_auxiliar): Pode editar contas (exceto a conta do Admin Geral).
- * - Administrador Geral (admin_geral): Pode editar apenas o seu próprio perfil/conta.
- * - Demais perfis: Não podem editar contas.
+ * REGRAS DE SEGURANÇA PARA EDIÇÃO E RETIFICAÇÃO DE UTILIZADORES:
+ * - Admin Técnico (admin_auxiliar): Faz toda a retificação quando necessário em todos os níveis.
+ * - Administrador (admin_geral): Visão executiva global, apenas visualização de dados.
  */
 export const canEditUser = (
   currentUser: { nivel: NivelAcesso | string; id?: number | string; email?: string } | NivelAcesso | string | null | undefined,
@@ -426,33 +417,19 @@ export const canEditUser = (
   const currentNivel = typeof currentUser === 'object' ? currentUser.nivel : currentUser;
   const targetNivel = typeof targetUser === 'object' ? targetUser.nivel : targetUser;
 
-  const currentId = typeof currentUser === 'object' && currentUser.id ? String(currentUser.id) : null;
-  const targetId = typeof targetUser === 'object' && targetUser.id ? String(targetUser.id) : null;
-  const currentEmail = typeof currentUser === 'object' && currentUser.email ? currentUser.email.toLowerCase() : null;
-  const targetEmail = typeof targetUser === 'object' && targetUser.email ? targetUser.email.toLowerCase() : null;
-
-  const isSelf = (currentId && targetId && currentId === targetId) || (currentEmail && targetEmail && currentEmail === targetEmail);
-
-  // Administrador-Adjunto pode editar utilizadores, exceto a conta do Admin Geral
-  if (currentNivel === 'admin_auxiliar') {
-    if (targetNivel === 'admin_geral') return false;
+  // Admin Técnico faz toda a retificação necessária nas contas
+  if (currentNivel === 'admin_auxiliar' || currentNivel === 'admin_adjunto' || currentNivel === 'admin_tecnico') {
     return true;
   }
 
-  // Administrador Geral pode editar a sua própria conta e as dos restantes utilizadores
-  if (currentNivel === 'admin_geral') {
-    return true;
-  }
-
+  // Administrador tem papel executivo de consulta de todo o município
   return false;
 };
 
 /**
  * REGRAS DE SEGURANÇA PARA ELIMINAÇÃO DE CONTAS:
- * - Ninguém pode auto-eliminar a sua própria conta (isSelf é sempre bloqueado).
- * - Administrador Geral (admin_geral): Tem o poder de eliminar a conta do Administrador-Adjunto e restantes contas subordinadas.
- * - Administrador-Adjunto (admin_auxiliar): Pode apagar outras contas subordinadas, EXCETO a conta do Administrador Geral e a sua própria.
- * - Demais perfis: NÃO podem eliminar nenhuma conta.
+ * - Admin Técnico (admin_auxiliar): Responsável por eliminar contas quando solicitado (exceto auto-eliminação).
+ * - Demais perfis: Não podem eliminar contas.
  */
 export const canDeleteUser = (
   currentUser: { nivel: NivelAcesso | string; id?: number | string; email?: string } | NivelAcesso | string | null | undefined,
@@ -468,25 +445,16 @@ export const canDeleteUser = (
   const targetEmail = typeof targetUser === 'object' && targetUser.email ? targetUser.email.toLowerCase() : null;
 
   const isSelf = (currentId && targetId && currentId === targetId) || 
-                 (currentEmail && targetEmail && currentEmail === targetEmail) ||
-                 (currentNivel === 'admin_geral' && targetNivel === 'admin_geral') ||
-                 (currentNivel === 'admin_auxiliar' && targetNivel === 'admin_auxiliar' && currentId === targetId);
+                 (currentEmail && targetEmail && currentEmail === targetEmail);
 
-  // Regra fundamental: Ninguém pode auto-eliminar a sua própria conta
+  // Ninguém pode auto-eliminar a sua própria conta
   if (isSelf) return false;
 
-  // 1. Administrador-Adjunto: pode apagar contas subordinadas, mas NUNCA a conta do Administrador Geral
-  if (currentNivel === 'admin_auxiliar') {
-    if (targetNivel === 'admin_geral') return false;
+  // Admin Técnico pode eliminar contas de utilizadores
+  if (currentNivel === 'admin_auxiliar' || currentNivel === 'admin_adjunto' || currentNivel === 'admin_tecnico') {
     return true;
   }
 
-  // 2. Administrador Geral: tem o poder de apagar o Administrador-Adjunto e restantes contas subordinadas
-  if (currentNivel === 'admin_geral') {
-    return true;
-  }
-
-  // 3. Outros perfis não podem eliminar contas
   return false;
 };
 
@@ -541,15 +509,15 @@ export const canPerformAction = (
     }
   }
 
-  // Administrador Geral tem liberdade na criação de utilizadores e gestão global
+  // Administrador tem visão executiva de todo o município (apenas visualização)
   if (user.nivel === 'admin_geral') {
-    return true;
+    return action === 'visualizar';
   }
 
-  // Administrador-Adjunto não cria/edita contas nem valida dados de direcções/instituições
-  if (user.nivel === 'admin_auxiliar') {
-    if (contexto === 'utilizadores' && (action === 'criar' || action === 'editar' || action === 'eliminar')) {
-      return false;
+  // Admin Técnico é o gestor técnico de utilizadores e contas (criar, editar, eliminar, administrar)
+  if (user.nivel === 'admin_auxiliar' || (user.nivel as string) === 'admin_adjunto' || (user.nivel as string) === 'admin_tecnico') {
+    if (contexto === 'utilizadores') {
+      return true;
     }
     return action === 'visualizar';
   }
@@ -1020,8 +988,8 @@ export const getDirecaoGovernanteDaInstituicao = (
 export interface DestinatarioPermitidoOption {
   id: string;
   nome: string;
-  grupo: 'Governo & Direção Tutelar' | 'Administração Municipal' | 'Portal Municipal' | 'Atendimento ao Munícipe' | 'Direções Municipais' | 'Instituições Subordinadas';
-  destinatarioTipo: 'admin_geral' | 'direcao' | 'gestor_conteudo' | 'atendente' | 'escola';
+  grupo: 'Governo & Direção Tutelar' | 'Administração Municipal' | 'Portal Municipal' | 'Atendimento ao Munícipe' | 'Direções Municipais' | 'Instituições Subordinadas' | 'Administração & Suporte Técnico';
+  destinatarioTipo: 'admin_geral' | 'admin_adjunto' | 'direcao' | 'gestor_conteudo' | 'atendente' | 'escola';
 }
 
 /**
@@ -1064,6 +1032,12 @@ export const getDestinatariosPermitidosEnvio = (user: {
         destinatarioTipo: 'direcao'
       },
       {
+        id: 'admin_auxiliar',
+        nome: 'Admin Técnico (Criação, Eliminação & Retificação de Contas)',
+        grupo: 'Administração & Suporte Técnico',
+        destinatarioTipo: 'admin_adjunto'
+      },
+      {
         id: `atendente_setorial_${governante.id}`,
         nome: `Atendente Setorial (${governante.nome})`,
         grupo: 'Atendimento ao Munícipe',
@@ -1087,12 +1061,13 @@ export const getDestinatariosPermitidosEnvio = (user: {
       options,
       defaultDestinoId: governante.id,
       locked: false,
-      lockedReason: `Regra Municipal: Comunicações da instituição autorizadas com a sua Direção Tutelar (${governante.sigla}), Atendente Setorial/Geral e Gestor de Conteúdo.`
+      lockedReason: `Regra Municipal: Comunicações da instituição autorizadas com a sua Direção Tutelar (${governante.sigla}), Admin Técnico, Atendente e Portal.`
     };
   }
 
   // 2. REGRA: Direções Municipais podem enviar para:
   //    - Admin Geral (Administração Municipal)
+  //    - Admin Técnico (Criação, Eliminação e Retificação de Contas)
   //    - Gestor de Conteúdo (Redação do Portal)
   //    - Atendente Geral (Balcão Único Central)
   //    - Atendente da sua respetiva Direção
@@ -1114,6 +1089,12 @@ export const getDestinatariosPermitidosEnvio = (user: {
         nome: 'Administração Geral (Gabinete do Administrador Geral)',
         grupo: 'Administração Municipal',
         destinatarioTipo: 'admin_geral'
+      },
+      {
+        id: 'admin_auxiliar',
+        nome: 'Admin Técnico (Criação, Eliminação & Retificação de Contas)',
+        grupo: 'Administração & Suporte Técnico',
+        destinatarioTipo: 'admin_adjunto'
       },
       {
         id: 'gestor_conteudo',
@@ -1173,6 +1154,12 @@ export const getDestinatariosPermitidosEnvio = (user: {
             nome: 'Administração Geral (Gabinete do Administrador Geral)',
             grupo: 'Administração Municipal',
             destinatarioTipo: 'admin_geral'
+          },
+          {
+            id: 'admin_auxiliar',
+            nome: 'Admin Técnico (Criação, Eliminação & Retificação de Contas)',
+            grupo: 'Administração & Suporte Técnico',
+            destinatarioTipo: 'admin_adjunto'
           }
         ],
         defaultDestinoId: user.direcaoId,
@@ -1184,6 +1171,7 @@ export const getDestinatariosPermitidosEnvio = (user: {
   // 4. ADMIN GERAL / ADMIN AUXILIAR: Envia para todas as Direções, Atendentes, Gestor de Conteúdo e Escolas
   const allOptions: DestinatarioPermitidoOption[] = [
     { id: 'admin_geral', nome: 'Gabinete do Administrador Geral', grupo: 'Administração Municipal', destinatarioTipo: 'admin_geral' },
+    { id: 'admin_auxiliar', nome: 'Admin Técnico (Criação, Eliminação & Retificação de Contas)', grupo: 'Administração & Suporte Técnico', destinatarioTipo: 'admin_adjunto' },
     { id: 'gestor_conteudo', nome: 'Gestor de Conteúdo (Redação do Portal)', grupo: 'Portal Municipal', destinatarioTipo: 'gestor_conteudo' },
     { id: 'atendente_geral', nome: 'Atendente Geral (Balcão Central)', grupo: 'Atendimento ao Munícipe', destinatarioTipo: 'atendente' }
   ];
@@ -1227,9 +1215,23 @@ export const filterProtocolsByScope = <T extends { setorResponsavel?: string; ca
 ): T[] => {
   if (!user) return [];
 
-  // 1. Administrador Geral ou Auxiliar:
-  if (user.nivel === 'admin_geral' || user.nivel === 'admin_auxiliar') {
-    return protocols.filter(p => p.encaminhadoPorAtendente === true || p.status === 'Encaminhado' || p.status === 'Respondido' || p.status === 'Concluído');
+  // 1. Administrador (Geral ou Auxiliar):
+  // Regra expressa: Administração só recebe e visualiza aquilo que lhe for expressamente encaminhado
+  if (user.nivel === 'admin_geral' || user.nivel === 'admin_auxiliar' || (user.nivel as string) === 'administrador') {
+    return protocols.filter(p => {
+      const isEncaminhado = p.encaminhadoPorAtendente === true || p.status === 'Encaminhado' || p.status === 'Respondido' || p.status === 'Concluído';
+      if (!isEncaminhado) return false;
+      const target = ((p as any).direcaoDestinoId || '').toLowerCase().trim();
+      const setor = (p.setorResponsavel || '').toLowerCase().trim();
+      return (
+        target === 'admin_geral' || 
+        target === 'gabinete_administrador' || 
+        target === 'administracao' || 
+        setor.includes('gabinete do admin') ||
+        setor.includes('administração (gabinete') ||
+        setor.includes('administrador geral')
+      );
+    });
   }
 
   // 2. Atendente Setorial de Direção Específica:
@@ -1240,10 +1242,15 @@ export const filterProtocolsByScope = <T extends { setorResponsavel?: string; ca
     Boolean(user.direcaoId && user.direcaoId !== 'geral' && user.direcaoId !== 'todos');
 
   if (isSectoralAttendant) {
+    const myDir = user.direcaoId!.toLowerCase().trim();
     return protocols.filter(p => {
       const isEncaminhado = p.status === 'Encaminhado' || p.encaminhadoPorAtendente === true;
       if (!isEncaminhado) return false;
-      return (p as any).direcaoDestinoId === user.direcaoId || matchesProtocolToDirecao(p, user.direcaoId!);
+      const targetDir = ((p as any).direcaoDestinoId || '').toLowerCase().trim();
+      if (targetDir) {
+        return targetDir === myDir || targetDir.includes(myDir);
+      }
+      return matchesProtocolToDirecao(p, user.direcaoId!);
     });
   }
 
@@ -1254,12 +1261,17 @@ export const filterProtocolsByScope = <T extends { setorResponsavel?: string; ca
   }
 
   // 4. Gestor de Direção:
-  // Recebe processos e protocolos encaminhados à sua Direção
+  // Recebe processos e protocolos fixados estritamente na sua Direção (respeitando reencaminhamentos atómicos)
   if (user.ambitoTipo === 'direcao' && user.direcaoId) {
+    const myDir = user.direcaoId.toLowerCase().trim();
     return protocols.filter(p => {
       const isEncaminhado = p.status === 'Encaminhado' || p.encaminhadoPorAtendente === true;
       if (!isEncaminhado) return false;
-      return (p as any).direcaoDestinoId === user.direcaoId || matchesProtocolToDirecao(p, user.direcaoId!);
+      const targetDir = ((p as any).direcaoDestinoId || '').toLowerCase().trim();
+      if (targetDir) {
+        return targetDir === myDir || targetDir.includes(myDir);
+      }
+      return matchesProtocolToDirecao(p, user.direcaoId!);
     });
   }
 

@@ -4,7 +4,7 @@ Este repositório contém a versão completa em **PHP Nativo + MySQL**, pronta p
 
 ---
 
-## 📁 Estrutura de Ficheiros Pronta para Hospedagem (htdocs)
+## Estrutura de Ficheiros Pronta para Hospedagem (htdocs)
 
 ```text
 / (Carregar para a pasta htdocs do InfinityFree)
@@ -42,7 +42,7 @@ Este repositório contém a versão completa em **PHP Nativo + MySQL**, pronta p
 
 ---
 
-## 🚀 Passo a Passo para Hospedar no InfinityFree
+## Passo a Passo para Hospedar no InfinityFree
 
 ### 1. Criar a Base de Dados no InfinityFree
 1. Aceda ao painel de controlo do **InfinityFree** (Control Panel / VistaPanel).
@@ -83,7 +83,7 @@ define('DB_PASS', 'SuaSenhaAqui');           // A sua palavra-passe
 
 ---
 
-## 🔐 Credenciais Padrão da Área Restrita / Painel Admin
+## Credenciais Padrão da Área Restrita / Painel Admin
 
 - **URL de Acesso:** `http://seu-dominio.infinityfreeapp.com/admin/login.php`
 - **E-mail:** `admin@cacuaco.gov.ao`
@@ -92,7 +92,7 @@ define('DB_PASS', 'SuaSenhaAqui');           // A sua palavra-passe
 
 ---
 
-## 🔑 Níveis de Acesso e Permissões (RBAC)
+## Níveis de Acesso e Permissões (RBAC)
 
 1. **admin_geral**: Acesso irrestrito a todas as áreas, incluindo a gestão de contas de utilizadores e atribuição de permissões.
 2. **gestor_direcao**: Pode gerir Notícias, Agendamentos e Cadastramentos Comerciais.
@@ -101,7 +101,7 @@ define('DB_PASS', 'SuaSenhaAqui');           // A sua palavra-passe
 
 ---
 
-## 🛡️ Permissões de Ficheiros no Servidor (CHMOD)
+## Permissões de Ficheiros no Servidor (CHMOD)
 No InfinityFree / Apache:
 - **Pastas/Diretórios:** `755`
 - **Ficheiros PHP:** `644`

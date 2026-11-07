@@ -266,21 +266,6 @@ export const AdminEscolaDetalheModal: React.FC<AdminEscolaDetalheModalProps> = (
           </div>
         </div>
 
-        {/* MODO SOMENTE LEITURA BANNER */}
-        {isEffectiveReadOnly && (
-          <div className="bg-blue-50 border-b border-blue-200 px-4 py-2 flex items-center justify-between text-xs text-[#1054A3]">
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-[#1054A3] shrink-0" />
-              <span className="font-semibold">
-                <strong>Visão Global & Somente Leitura:</strong> Consulta integral das informações concedidas à escola. Alterações e validações são reservadas aos gestores institucionais.
-              </span>
-            </div>
-            <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-white border border-blue-200 shrink-0">
-              {userRole.replace('_', ' ')}
-            </span>
-          </div>
-        )}
-
         {/* SUB-TABS NAVIGATION */}
         <div className="bg-slate-100 px-4 pt-2 border-b border-slate-200 flex items-center gap-1 overflow-x-auto no-scrollbar">
           {[

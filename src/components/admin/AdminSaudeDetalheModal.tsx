@@ -290,21 +290,6 @@ export const AdminSaudeDetalheModal: React.FC<AdminSaudeDetalheModalProps> = ({
           </div>
         </div>
 
-        {/* MODO SOMENTE LEITURA BANNER */}
-        {isEffectiveReadOnly && (
-          <div className="bg-blue-50 border-b border-blue-200 px-4 py-2 flex items-center justify-between text-xs text-[#1054A3]">
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-[#1054A3] shrink-0" />
-              <span className="font-semibold">
-                <strong>Visão Global & Somente Leitura:</strong> Consulta integral das informações concedidas à unidade de saúde. Alterações e validações são reservadas aos gestores institucionais.
-              </span>
-            </div>
-            <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-white border border-blue-200 shrink-0">
-              {userRole.replace('_', ' ')}
-            </span>
-          </div>
-        )}
-
         {/* SUB-TABS NAVIGATION */}
         <div className="bg-slate-100 px-4 pt-2 border-b border-slate-200 flex items-center gap-1 overflow-x-auto no-scrollbar">
           {[
@@ -765,7 +750,7 @@ export const AdminSaudeDetalheModal: React.FC<AdminSaudeDetalheModalProps> = ({
                       ? currentUnidade.fotos
                       : (currentUnidade.fotos && currentUnidade.fotos.length === 1)
                         ? [currentUnidade.fotos[0], defaultPhotos[1] || defaultPhotos[0]]
-                        : [defaultPhotos[0] || 'https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?w=800&auto=format&fit=crop&q=80', defaultPhotos[1] || 'https://images.unsplash.com/photo-1586773860418-d37222d8fce3?w=800&auto=format&fit=crop&q=80'];
+                        : [defaultPhotos[0] || '/hospital_geral_cacuaco_1783077288761.jpg', defaultPhotos[1] || '/hospital_geral_cacuaco_1783077288761.jpg'];
 
                     return (
                       <div className="space-y-2 pt-2 border-t border-slate-200">

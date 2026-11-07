@@ -13,7 +13,7 @@ import { ModalEnviarComunicado } from './ModalEnviarComunicado';
 import { comprimirArquivoParaDataUrl } from '../../utils/imageOptimizer';
 import { getDefaultDirectorPhoto } from '../../data/direcoesEntidadesData';
 import { FotoUploadField } from '../common/FotoUploadField';
-import { CursoSelectorField } from '../CursoSelectorField';
+import { CursoSelectorField, isNivelComCursos } from '../CursoSelectorField';
 import { usePagination } from '../../hooks/usePagination';
 import { PaginationControls } from '../common/PaginationControls';
 import { collection, onSnapshot } from 'firebase/firestore';
@@ -239,7 +239,7 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
     if (dir === 'educacao' || dir === 'dmed' || dir === 'dme') {
       defaultCat = 'escola';
       defaultArea = 'Educação';
-      defaultEspecialidade = 'Ensino Geral / Técnico';
+      defaultEspecialidade = 'Ensino Primário';
     } else if (dir === 'saude' || dir === 'dms') {
       defaultCat = 'hospital';
       defaultArea = 'Saúde';
@@ -1022,6 +1022,33 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
                 <option value="Proteção Civil">Proteção Civil & Segurança</option>
               </select>
             </div>
+
+            {categoria === 'escola' && (
+              <div className="sm:col-span-3 bg-blue-50/70 p-3 rounded-xl border border-blue-200">
+                <label className="block text-[10px] font-extrabold text-[#1054A3] uppercase mb-1">
+                  Nível de Ensino da Escola / Instituição *
+                </label>
+                <select
+                  value={especialidade || 'Ensino Primário'}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setEspecialidade(val);
+                    if (!isNivelComCursos(val)) {
+                      setServicosStr('');
+                    }
+                  }}
+                  className="w-full text-xs p-2 bg-white border border-blue-300 rounded-lg font-bold text-slate-800"
+                >
+                  <option value="Ensino Primário">Ensino Primário (1ª à 6ª Classe)</option>
+                  <option value="Ensino Secundário - I Ciclo">Ensino Secundário - I Ciclo (7ª à 9ª Classe)</option>
+                  <option value="Ensino Médio / Técnico">Ensino Médio / Técnico-Profissional (10ª à 13ª Classe)</option>
+                  <option value="Ensino Superior">Ensino Superior / Licenciatura (Graduação)</option>
+                </select>
+                <p className="text-[10px] text-slate-400 mt-1">
+                  Cursos habilitados apenas para Ensino Médio ou Superior.
+                </p>
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1862,7 +1889,7 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
                     <button
                       onClick={() => handleOpenEdit(inst)}
                       className="px-2 py-1 bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-800 rounded-lg text-[10px] font-bold cursor-pointer inline-flex items-center gap-1 transition-colors"
-                      title="Consultar Ficha da Instituição (Modo Somente Leitura)"
+                      title="Consultar Ficha da Instituição"
                     >
                       <Eye className="w-3 h-3 text-blue-600" />
                       <span>Consultar Ficha</span>

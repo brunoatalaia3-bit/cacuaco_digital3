@@ -29,6 +29,7 @@ import { usePagination } from '../../hooks/usePagination';
 import { PaginationControls } from '../common/PaginationControls';
 import { descarregarPdfSeguro, converterProtocoloParaPdfOptions } from '../../utils/pdfDocumentGenerator';
 import { apiEditarProtocolo } from '../../services/apiConfig';
+import { deduplicateProtocols, sortByArrivalOrder, parseArrivalTimestamp, normalizeProtocolCode } from '../../utils/protocolDeduplication';
 
 interface AdminComunicacoesSMSProps {
   direcaoFiltroId?: string;
@@ -454,6 +455,9 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
       } else if (formDestinatario === 'admin_geral') {
         destNome = 'Administração Municipal (Gabinete do Administrador Geral)';
         destTipo = 'admin_geral';
+      } else if (formDestinatario === 'admin_auxiliar') {
+        destNome = 'Admin Técnico (Gestão de Contas & Retificações)';
+        destTipo = 'admin_adjunto';
       } else if (formDestinatario === 'gestor_conteudo') {
         destNome = 'Gestor de Conteúdo (Redação do Portal)';
         destTipo = 'gestor_conteudo';
@@ -769,12 +773,19 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
     }
   };
 
-  // Mapear dados unificados
+  // Mapear dados unificados com deduplicação e ordenação por ordem de chegada
   const unifiedItems: DocumentoProtocoloItem[] = useMemo(() => {
     const list: DocumentoProtocoloItem[] = [];
+    const seenProtocolKeys = new Set<string>();
 
-    // 1. Protocolos de Munícipes (CitizenProtocols do balcão/portal)
-    citizenProtocols.forEach(p => {
+    // 1. Deduplicar protocolos
+    const uniqueProtocols = deduplicateProtocols(citizenProtocols);
+
+    // 2. Protocolos de Munícipes (CitizenProtocols do balcão/portal)
+    uniqueProtocols.forEach(p => {
+      const pKey = normalizeProtocolCode(p.protocolo || p.id);
+      if (pKey) seenProtocolKeys.add(pKey);
+
       const atendenteTramit = p.historicoTramitacao?.find(h => 
         h.acao.toLowerCase().includes('triagem') || 
         h.responsavel.toLowerCase().includes('atendente') ||
@@ -842,9 +853,37 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
       });
     });
 
-    // 2. Comunicados e Documentos Internos / Protocolos de Atendente
+    // 3. Comunicados e Documentos Internos / Protocolos de Atendente
     comunicados.forEach(c => {
-      const isUtente = c.cidadaoNome || c.fluxo === 'atendente_para_admin' || c.tipoComunicado === 'SMS Munícipe Redirecionada';
+      const isUtente = Boolean(c.cidadaoNome || c.fluxo === 'atendente_para_admin' || c.tipoComunicado === 'SMS Munícipe Redirecionada');
+      const protNum = c.protocoloOriginal || c.protocolo?.replace(/^SMS-ATEND-/, '') || c.numeroOficio;
+      const protKey = normalizeProtocolCode(protNum);
+
+      // Prevenir duplicação se o protocolo já constar na lista
+      if (isUtente && protKey && seenProtocolKeys.has(protKey)) {
+        const existing = list.find(item => 
+          normalizeProtocolCode(item.protocoloNum) === protKey || 
+          normalizeProtocolCode(item.rawProtocol?.protocolo) === protKey
+        );
+        if (existing) {
+          if (c.direcaoDestinoNome && (!existing.destinatarioNome || existing.destinatarioNome === 'Direção Competente')) {
+            existing.destinatarioNome = c.direcaoDestinoNome;
+          }
+          if (c.despachoOficial && !existing.despachoOficial) {
+            existing.despachoOficial = {
+              texto: c.despachoOficial.despachoTexto || c.despachoOficial.texto,
+              responsavel: c.despachoOficial.despachadoPor || c.despachoOficial.responsavel,
+              data: c.despachoOficial.dataDespacho || c.despachoOficial.data
+            };
+          }
+          if (!existing.rawComunicado) {
+            existing.rawComunicado = c;
+          }
+        }
+        return;
+      }
+
+      if (protKey) seenProtocolKeys.add(protKey);
 
       if (isUtente) {
         const isDespachado = c.status === 'Despachado';
@@ -855,7 +894,7 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
         list.push({
           id: `com-${c.id}`,
           tipoFluxo: 'protocolo_utente',
-          protocoloNum: c.protocoloOriginal || c.protocolo?.replace(/^SMS-ATEND-/, '') || c.numeroOficio,
+          protocoloNum: protNum,
           titulo: c.assunto.replace(/^SMS URGENTE REDIRECIONADA:\s*/i, '').replace(/^SMS REDIRECIONADA:\s*/i, ''),
           cidadaoNome: c.cidadaoNome || 'Munícipe de Cacuaco',
           dataHora: `${c.dataEnvio}${c.horaEnvio ? `, ${c.horaEnvio}` : ''}`,
@@ -917,11 +956,13 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
       }
     });
 
-    return list;
+    // Ordenação estrita por ordem de chegada (mais recentes primeiro)
+    return sortByArrivalOrder(list, item => item.dataHora, undefined, true);
   }, [comunicados, citizenProtocols]);
 
   const isAdminGeral = userRole === 'admin_geral' || userRole === 'administrador' || userRole === 'superadmin';
-  const [filtroEntidadeGeral, setFiltroEntidadeGeral] = useState<string>('todos');
+  // Por padrão oficial: Administrador só visualiza o que lhe é encaminhado
+  const [filtroEntidadeGeral, setFiltroEntidadeGeral] = useState<string>('admin_geral');
 
   // Filtragem e isolamento estrito por entidade/direção
   const itemsAutorizados = useMemo(() => {
@@ -1015,7 +1056,6 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
           const destNome = (item.destinatarioNome || '').toLowerCase().trim();
           const remNome = (item.remetenteNome || '').toLowerCase().trim();
 
-          // Uma direção só recebe/vê mensagens endereçadas a ela, enviadas por ela, ou avisos broadcast gerais para todas as direções
           const isDestino = isMatchingDir(fId, dDestino) || isMatchingDir(fId, destNome) || (dNome && destNome.includes(dNome));
           const isOrigem = isMatchingDir(fId, dOrigem) || isMatchingDir(fId, remNome) || (dNome && remNome.includes(dNome));
           const isBroadcast = c?.destinatarioTipo === 'todas_direcoes';
@@ -1025,8 +1065,10 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
 
         if (item.tipoFluxo === 'protocolo_utente') {
           const p = item.rawProtocol;
+          const c = item.rawComunicado;
+          const targetDir = (p?.direcaoDestinoId || c?.direcaoDestinoId || '').toLowerCase().trim();
           const setor = (p?.setorResponsavel || item.destinatarioNome || '').toLowerCase().trim();
-          return isMatchingDir(fId, setor) || (dNome && setor.includes(dNome));
+          return isMatchingDir(fId, targetDir) || isMatchingDir(fId, setor) || (dNome && setor.includes(dNome)) || (p ? matchesProtocolToDirecao(p, fId) : false);
         }
 
         return false;
@@ -1079,22 +1121,81 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
         return true;
       }
 
-      // 5. Administrador Geral com filtro de entidade selecionado no dropdown
-      if (isAdminGeral && filtroEntidadeGeral !== 'todos') {
-        const t = filtroEntidadeGeral.toLowerCase().trim();
+      // 5. Administrador Geral:
+      // REGRA OFICIAL EXPRESSA: "a administração ou mesmo admin só recebe o que lhe for encaminhado por uma direção"
+      if (isAdminGeral) {
+        // Se o Administrador selecionou supervisionar uma Direção específica no filtro
+        if (filtroEntidadeGeral !== 'admin_geral' && filtroEntidadeGeral !== 'todos' && filtroEntidadeGeral !== 'todos_supervisao') {
+          const t = filtroEntidadeGeral.toLowerCase().trim();
+          if (item.tipoFluxo === 'interno') {
+            const c = item.rawComunicado;
+            const dDestino = (c?.direcaoDestinoId || '').toLowerCase().trim();
+            const dOrigem = (c?.direcaoOrigemId || '').toLowerCase().trim();
+            const destNome = (item.destinatarioNome || '').toLowerCase().trim();
+            const remNome = (item.remetenteNome || '').toLowerCase().trim();
+            return dDestino === t || dOrigem === t || destNome.includes(t) || remNome.includes(t);
+          }
+          if (item.tipoFluxo === 'protocolo_utente') {
+            const p = item.rawProtocol;
+            const c = item.rawComunicado;
+            const targetDir = (p?.direcaoDestinoId || c?.direcaoDestinoId || '').toLowerCase().trim();
+            const setor = (p?.setorResponsavel || item.destinatarioNome || '').toLowerCase().trim();
+            return targetDir === t || targetDir.includes(t) || setor.includes(t);
+          }
+          return false;
+        }
+
+        // Modo Supervisão Global explícito (quando o admin clica "Supervisão Geral de Todas as Entidades")
+        if (filtroEntidadeGeral === 'todos_supervisao') {
+          return true;
+        }
+
+        // POR PADRÃO: Gabinete do Administrador Geral SÓ recebe o que lhe foi endereçado ou encaminhado por uma Direção / Atendente!
         if (item.tipoFluxo === 'interno') {
           const c = item.rawComunicado;
           const dDestino = (c?.direcaoDestinoId || '').toLowerCase().trim();
           const dOrigem = (c?.direcaoOrigemId || '').toLowerCase().trim();
+          const destTipo = (c?.destinatarioTipo || '').toLowerCase().trim();
           const destNome = (item.destinatarioNome || '').toLowerCase().trim();
           const remNome = (item.remetenteNome || '').toLowerCase().trim();
-          return dDestino === t || dOrigem === t || destNome.includes(t) || remNome.includes(t);
+
+          const isDestinoAdmin = 
+            dDestino === 'admin_geral' || 
+            dDestino === 'gabinete_administrador' || 
+            dDestino === 'administracao' ||
+            destTipo === 'admin_geral' ||
+            destTipo === 'administrador' ||
+            destNome.includes('gabinete do admin') ||
+            destNome.includes('administração municipal') ||
+            destNome.includes('administrador geral');
+
+          const isOrigemAdmin = 
+            dOrigem === 'admin_geral' || 
+            dOrigem === 'gabinete_administrador' ||
+            remNome.includes('gabinete do admin') ||
+            remNome.includes('administração municipal');
+
+          return isDestinoAdmin || isOrigemAdmin;
         }
+
         if (item.tipoFluxo === 'protocolo_utente') {
           const p = item.rawProtocol;
+          const c = item.rawComunicado;
+          const targetDir = (p?.direcaoDestinoId || c?.direcaoDestinoId || '').toLowerCase().trim();
           const setor = (p?.setorResponsavel || item.destinatarioNome || '').toLowerCase().trim();
-          return setor.includes(t);
+
+          const isForwardedToAdmin = 
+            targetDir === 'admin_geral' ||
+            targetDir === 'gabinete_administrador' ||
+            targetDir === 'administracao' ||
+            setor.includes('gabinete do admin') ||
+            setor.includes('administração (gabinete') ||
+            setor.includes('administrador geral');
+
+          return isForwardedToAdmin;
         }
+
+        return false;
       }
 
       return true;
@@ -1283,16 +1384,14 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
                   onChange={(e) => setFiltroEntidadeGeral(e.target.value)}
                   className="bg-white border border-slate-300 rounded-md px-2 py-1 text-slate-700 text-xs font-medium focus:outline-none focus:border-[#1054A3]"
                 >
-                  <option value="todos">Todas as Entidades (Visão Global)</option>
-                  <optgroup label="Administração">
-                    <option value="admin_geral">Administração Geral (Gabinete Central)</option>
-                  </optgroup>
-                  <optgroup label="Direções Municipais">
+                  <option value="admin_geral">Gabinete do Administrador Geral (Apenas o que me é encaminhado)</option>
+                  <option value="todos_supervisao">Supervisão Global (Todas as Entidades)</option>
+                  <optgroup label="Supervisionar Direções Municipais">
                     {LISTA_DIRECOES_MUNICIPAIS.map(d => (
                       <option key={d.id} value={d.id}>{d.nome}</option>
                     ))}
                   </optgroup>
-                  <optgroup label="Instituições e Escolas">
+                  <optgroup label="Supervisionar Instituições">
                     <option value="escola">Escolas / Ensino</option>
                     <option value="saude">Unidades de Saúde</option>
                   </optgroup>
@@ -1300,7 +1399,7 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
               </div>
             </div>
             <p className="text-[11px] text-slate-600 leading-relaxed mt-0.5">
-              Canal centralizado de receção e despacho das <strong>SMS e protocolos</strong>. {filtroEntidadeGeral !== 'todos' ? `A exibir apenas mensagens da entidade selecionada (${filtroEntidadeGeral}).` : 'Cada direção e escola possui canal isolado e recebe apenas as comunicações destinadas a si.'}
+              Canal oficial do Gabinete do Administrador Geral. {filtroEntidadeGeral === 'admin_geral' ? 'A exibir estritamente as comunicações e protocolos encaminhados pelas Direções à Administração.' : `Modo de supervisão: a exibir comunicações da entidade selecionada (${filtroEntidadeGeral}).`}
             </p>
           </div>
         </div>
@@ -1433,6 +1532,17 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
             </button>
           )}
         </div>
+      </div>
+
+      {/* Indicador de Ordem de Chegada */}
+      <div className="flex items-center justify-between text-[11px] text-slate-500 px-1 py-0.5">
+        <div className="flex items-center gap-1.5 font-medium">
+          <Clock className="w-3.5 h-3.5 text-[#1054A3]" />
+          <span>Organizado por <strong>ordem de chegada</strong> (mais recentes primeiro).</span>
+        </div>
+        <span className="font-semibold text-slate-600 hidden sm:inline">
+          {displayedItems.length} {displayedItems.length === 1 ? 'registo' : 'registos'}
+        </span>
       </div>
 
       {/* LISTAGEM COM AS NOVAS CAIXAS ENXUTAS */}
@@ -1900,16 +2010,31 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
                 {/* 2. Assunto / Título do Documento * */}
                 <div>
                   <label className="block text-slate-700 font-bold mb-1">
-                    2. Assunto / Título do Documento *
+                    2. Assunto / Tipo de Pedido *
                   </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder={formWorkflowTipo === 'protocolo_utente' ? "Ex: Requerimento de Licença de Obra" : "Ex: Relatório Trimestral da Saúde"}
-                    value={formAssunto}
-                    onChange={(e) => setFormAssunto(e.target.value)}
-                    className="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-[#1054A3] focus:bg-white"
-                  />
+                  {formDestinatario === 'admin_auxiliar' ? (
+                    <select
+                      required
+                      value={formAssunto}
+                      onChange={(e) => setFormAssunto(e.target.value)}
+                      className="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 font-bold focus:outline-none focus:border-[#1054A3] focus:bg-white text-xs"
+                    >
+                      <option value="">Selecione o tipo de ação técnica em contas...</option>
+                      <option value="Criar Conta de Utilizador">Criar Conta de Utilizador</option>
+                      <option value="Retificar Conta de Utilizador">Retificar Conta de Utilizador</option>
+                      <option value="Retificar Permissões / Credenciais">Retificar Permissões / Credenciais</option>
+                      <option value="Eliminar Conta de Utilizador">Eliminar Conta de Utilizador</option>
+                    </select>
+                  ) : (
+                    <input
+                      type="text"
+                      required
+                      placeholder={formWorkflowTipo === 'protocolo_utente' ? "Ex: Requerimento de Licença de Obra" : "Ex: Relatório Trimestral da Saúde"}
+                      value={formAssunto}
+                      onChange={(e) => setFormAssunto(e.target.value)}
+                      className="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-[#1054A3] focus:bg-white"
+                    />
+                  )}
                 </div>
 
                 {/* 3. Anexos do Documento / Protocolo */}

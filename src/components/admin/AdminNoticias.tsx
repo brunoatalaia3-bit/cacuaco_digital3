@@ -85,52 +85,52 @@ const INSTITUTIONAL_PORTAL_PHOTOS = [
   },
   {
     id: 'site-photo-6',
-    titulo: 'Campanha de Vacinação Infantil e Cuidados Primários',
+    titulo: 'Hospital Geral de Cacuaco Heróis de Kibando — Cuidados e Triagem',
     categoria: 'Saúde',
-    url: 'https://images.unsplash.com/photo-1576091160550-2173dba999ef?auto=format&fit=crop&q=80&w=800',
+    url: '/hospital_geral_cacuaco_1783077288761.jpg',
     origem: 'Direção Municipal da Saúde'
   },
   {
     id: 'site-photo-7',
     titulo: 'Estudantes e Ensino no Município de Cacuaco',
     categoria: 'Educação',
-    url: 'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?auto=format&fit=crop&q=80&w=800',
+    url: '/escola_moderna_1783077275597.jpg',
     origem: 'Rede de Ensino'
   },
   {
     id: 'site-photo-8',
-    titulo: 'Campanha Municipal de Limpeza, Saneamento e Ambiente',
+    titulo: 'Edifício Administrativo Municipal de Cacuaco',
     categoria: 'Ambiente',
-    url: 'https://images.unsplash.com/photo-1532996122724-e3c354a0b15b?auto=format&fit=crop&q=80&w=800',
-    origem: 'Saneamento e Salubridade'
+    url: '/IMG-20260703-WA0032.jpg',
+    origem: 'Sede Municipal'
   },
   {
     id: 'site-photo-9',
-    titulo: 'Atendimento do Balcão Único de Empreendedorismo (BUE) & Feira Comercial',
+    titulo: 'Comércio, Feiras e Atendimento ao Munícipe',
     categoria: 'Comércio',
-    url: 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&q=80&w=800',
+    url: '/cacuaco_sede_banner_1790785538665.jpg',
     origem: 'Comércio & Licenciamento'
   },
   {
     id: 'site-photo-10',
-    titulo: 'Obras de Reabilitação de Vias Urbanas e Asfalto',
+    titulo: 'Infraestruturas e Serviços Comunitários de Cacuaco',
     categoria: 'Infraestruturas',
-    url: 'https://images.unsplash.com/photo-1541888946425-d0fbb186a5b7?auto=format&fit=crop&q=80&w=800',
+    url: '/IMG-20260703-WA0032.jpg',
     origem: 'Direção de Infraestruturas'
   },
   {
     id: 'site-photo-11',
-    titulo: 'Reunião de Concertação Social e Comunidade',
+    titulo: 'Liderança e Sessão de Trabalho da Administração de Cacuaco',
     categoria: 'Geral',
-    url: 'https://images.unsplash.com/photo-1517048676732-d65bc937f952?auto=format&fit=crop&q=80&w=800',
+    url: '/adm_cacuaco_wide_hero_1790785522710.jpg',
     origem: 'Administração Municipal'
   },
   {
     id: 'site-photo-12',
-    titulo: 'Expansão Urbana e Infraestruturas em Mulenvos',
+    titulo: 'Sede e Distrito Central de Cacuaco',
     categoria: 'Infraestruturas',
-    url: 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&q=80&w=800',
-    origem: 'Distrito dos Mulenvos'
+    url: '/cacuaco_sede_banner_1790785538665.jpg',
+    origem: 'Distrito Sede'
   }
 ];
 
@@ -378,7 +378,7 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
       content: newsContent || newsSummary || 'Conteúdo integral detalhado com todas as informações institucionais.',
       category: newsCategory,
       date: new Date().toLocaleDateString('pt-PT', { day: '2-digit', month: 'long', year: 'numeric' }),
-      image: newsImage || 'https://images.unsplash.com/photo-1576091160550-2173dba999ef?auto=format&fit=crop&q=80&w=600',
+      image: newsImage ? sanitizarUrlImagem(newsImage.trim(), '') : '',
       status: 'Publicado',
       origemDirecaoNome: newsOrigemDirecaoNome,
       displayDurationLabel: durationLabel
@@ -441,7 +441,7 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
       // Edição de item existente
       const existing = newsList.find(n => n.id === editingNewsId);
 
-      const safeNewsImage = sanitizarUrlImagem(newsImage.trim(), 'https://images.unsplash.com/photo-1576091160550-2173dba999ef?auto=format&fit=crop&q=80&w=600');
+      const safeNewsImage = newsImage.trim() ? sanitizarUrlImagem(newsImage.trim(), '') : '';
 
       if (targetStatus === 'Publicado') {
         feedbackMsg = 'Notícia aprovada e publicada oficialmente no Portal Público pelo Gestor de Conteúdo!';
@@ -474,7 +474,7 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
         return n;
       });
     } else {
-      const safeNewsImage = sanitizarUrlImagem(newsImage.trim(), 'https://images.unsplash.com/photo-1576091160550-2173dba999ef?auto=format&fit=crop&q=80&w=600');
+      const safeNewsImage = newsImage.trim() ? sanitizarUrlImagem(newsImage.trim(), '') : '';
 
       // Nova Proposta ou Nova Notícia
       if (targetStatus === 'Publicado') {
@@ -1215,11 +1215,21 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
                 >
                 <div className="space-y-2.5">
                   <div className="relative h-44 rounded-xl overflow-hidden bg-slate-100 border border-slate-200">
-                    <img 
-                      src={item.image || 'https://images.unsplash.com/photo-1576091160550-2173dba999ef?auto=format&fit=crop&q=80&w=600'} 
-                      alt={item.title} 
-                      className="w-full h-full object-cover" 
-                    />
+                    {item.image ? (
+                      <img 
+                        src={item.image} 
+                        alt={item.title} 
+                        className="w-full h-full object-cover" 
+                        onError={(e) => {
+                          e.currentTarget.style.display = 'none';
+                        }}
+                      />
+                    ) : (
+                      <div className="w-full h-full flex flex-col items-center justify-center bg-slate-100 text-slate-400 gap-1 p-3">
+                        <FileText className="w-8 h-8 text-slate-300" />
+                        <span className="text-[10px] font-semibold text-slate-400">Sem fotografia</span>
+                      </div>
+                    )}
                     <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 flex-wrap">
                       <span className="px-2 py-0.5 bg-slate-950/80 text-white text-[10px] font-bold rounded-md backdrop-blur-xs">
                         {item.category}
@@ -1544,10 +1554,10 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
 
               {showManualUrlInput && (
                 <input
-                  type="url"
+                  type="text"
                   value={newsImage}
                   onChange={(e) => setNewsImage(e.target.value)}
-                  placeholder="https://exemplo.gov.ao/imagem.webp"
+                  placeholder="Ex: /uploads/noticia.webp ou /IMG-20260703-WA0032.jpg"
                   className="w-full text-xs p-2 bg-white border border-slate-300 rounded-lg"
                 />
               )}
@@ -1922,11 +1932,21 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
             {/* ARTIGO ESTILIZADO */}
             <div className="p-4 sm:p-6 overflow-y-auto flex-1 space-y-4">
               <div className="relative h-48 sm:h-64 rounded-xl sm:rounded-2xl overflow-hidden bg-slate-100 border border-slate-200">
-                <img 
-                  src={previewItem.image || 'https://images.unsplash.com/photo-1576091160550-2173dba999ef?auto=format&fit=crop&q=80&w=600'} 
-                  alt={previewItem.title} 
-                  className="w-full h-full object-cover" 
-                />
+                {previewItem.image ? (
+                  <img 
+                    src={previewItem.image} 
+                    alt={previewItem.title} 
+                    className="w-full h-full object-cover" 
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none';
+                    }}
+                  />
+                ) : (
+                  <div className="w-full h-full flex flex-col items-center justify-center bg-slate-100 text-slate-400 gap-1.5 p-4 text-center">
+                    <FileText className="w-10 h-10 text-slate-300" />
+                    <span className="text-xs font-semibold text-slate-400">Sem fotografia associada</span>
+                  </div>
+                )}
                 <div className="absolute top-3 left-3 flex flex-wrap items-center gap-2">
                   <span className="px-2.5 py-1 bg-slate-950/80 text-white text-[10px] sm:text-xs font-bold rounded-lg backdrop-blur-xs">
                     {previewItem.category}
