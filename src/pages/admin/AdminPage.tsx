@@ -597,29 +597,16 @@ export const AdminPage: React.FC = () => {
         subtitulo: 'Indicadores setoriais, processos e instituições sob alçada da Direção.',
       };
     }
-    if (userSession.nivel === 'atendimento_municipe' || userSession.nivel === 'atendente') {
+    if (userSession.nivel === 'secretaria_geral' || userSession.nivel === 'atendimento_municipe' || userSession.nivel === 'atendente') {
       return {
-        titulo: 'Balcão Único de Atendimento ao Munícipe',
-        subtitulo: 'Fluxo operacional de pedidos de cidadãos, requerimentos, reclamações e agendamentos.',
+        titulo: 'Secretaria Geral — Gestão de Documentos & Expedientes',
+        subtitulo: 'Recepção, tramitação oficial, triagem e despacho de requerimentos, protocolos e documentos municipais.',
       };
     }
-    if (userSession.nivel === 'gestor_conteudo') {
+    if (userSession.nivel === 'admin_plataforma' || userSession.nivel === 'gestor_conteudo') {
       return {
-        titulo: 'Redação & Gestão de Conteúdo Municipal',
-        subtitulo: 'Publicação de notícias, eventos, galeria e esclarecimento de dúvidas frequentes.',
-      };
-    }
-    if (userSession.nivel === 'visualizador') {
-      const isSetorial = userSession.ambitoTipo === 'direcao';
-      const dir = LISTA_DIRECOES_MUNICIPAIS.find(d => d.id === userSession.direcaoId);
-      const dirNome = dir ? dir.nome : (userSession.areaSetorial || 'Direção');
-      return {
-        titulo: isSetorial 
-          ? `Auditoria & Consulta Setorial — Direção da ${dirNome}` 
-          : 'Auditoria & Fiscalização Geral Municipal',
-        subtitulo: isSetorial 
-          ? `Acesso estritamente de consulta aos dados, instituições e relatórios da Direção da ${dirNome} (Modo Leitura).` 
-          : 'Acesso estritamente de consulta, fiscalização e acompanhamento global de todas as Direções.',
+        titulo: 'Administrador da Plataforma Digital',
+        subtitulo: 'Redação editorial, carrossel da página inicial, galeria oficial, eventos e notícias do portal.',
       };
     }
     return {
@@ -969,120 +956,7 @@ export const AdminPage: React.FC = () => {
       ];
     }
 
-    // 5. Visualizador
-    if (userSession.nivel === 'visualizador') {
-      if (userSession.ambitoTipo === 'instituicao') {
-        const countInst = userSession.instituicoesIds?.length || 1;
-        return [
-          {
-            id: 'vis_inst_cad',
-            label: 'Instituição (Consulta)',
-            valor: `${countInst} Unidade${countInst > 1 ? 's' : ''}`,
-            subtexto: userSession.ambito || 'Instituição designada',
-          },
-          {
-            id: 'vis_inst_utentes',
-            label: 'Utentes / Capacidade',
-            valor: '1.420',
-            subtexto: 'Capacidade cadastrada',
-          },
-          {
-            id: 'vis_inst_servicos',
-            label: 'Serviços Públicos',
-            valor: 4,
-            subtexto: 'Procedimentos autorizados',
-          },
-          {
-            id: 'vis_inst_status',
-            label: 'Estado da Ficha',
-            valor: 'Ativo',
-            subtexto: 'Modo de leitura apenas',
-          },
-        ];
-      }
-
-      if (userSession.ambitoTipo === 'direcao') {
-        const dir = LISTA_DIRECOES_MUNICIPAIS.find(d => d.id === userSession.direcaoId);
-        const dirNome = dir ? dir.nome : (userSession.areaSetorial || 'Direção');
-        const dirId = userSession.direcaoId;
-        const targetSub = dirId === 'saude' ? 'hospitais' : dirId === 'educacao' ? 'escolas' : dirId === 'transportes' ? 'transportes' : dirId === 'promocao' ? 'promocao' : 'direcoes';
-        const labelUnidades = dirId === 'saude' ? 'Hospitais & Centros' : dirId === 'educacao' ? 'Escolas & Institutos' : dirId === 'transportes' ? 'Operadores de Transportes' : dirId === 'promocao' ? 'Mercados & Comércio' : 'Unidades do Setor';
-        const countUnidades = dirId === 'saude' ? 8 : dirId === 'educacao' ? 14 : dirId === 'transportes' ? 12 : dirId === 'promocao' ? 6 : 4;
-
-        return [
-          {
-            id: 'vis_dir_nome',
-            label: 'Direção Consultada',
-            valor: dirNome,
-            subtexto: 'Âmbito setorial restrito',
-            moduloAlvo: 'estrutura',
-            subTabAlvo: 'direcoes',
-          },
-          {
-            id: 'vis_dir_unidades',
-            label: labelUnidades,
-            valor: countUnidades,
-            subtexto: 'Sob alçada do setor',
-            moduloAlvo: 'estrutura',
-            subTabAlvo: targetSub,
-          },
-          {
-            id: 'vis_dir_noticias',
-            label: 'Publicações & Notícias',
-            valor: 6,
-            subtexto: 'Informação pública',
-            moduloAlvo: 'comunicacao',
-            subTabAlvo: 'noticias',
-          },
-          {
-            id: 'vis_dir_servicos',
-            label: 'Protocolos do Setor',
-            valor: getStoredProtocols().filter(p => matchesProtocolToDirecao(p, userSession.direcaoId || '', userSession.areaSetorial || '')).length,
-            subtexto: 'Modo de leitura',
-            moduloAlvo: 'servicos',
-            subTabAlvo: 'mensagens',
-          },
-        ];
-      }
-
-      // Visualizador Geral
-      return [
-        {
-          id: 'orgaos_vis_geral',
-          label: 'Direções Municipais',
-          valor: 11,
-          subtexto: 'Todas as Direções (Consulta)',
-          moduloAlvo: 'estrutura',
-          subTabAlvo: 'direcoes',
-        },
-        {
-          id: 'instituicoes_vis_geral',
-          label: 'Instituições Registadas',
-          valor: 24,
-          subtexto: 'Rede escolar e hospitalar',
-          moduloAlvo: 'estrutura',
-          subTabAlvo: 'escolas',
-        },
-        {
-          id: 'servicos_vis_geral',
-          label: 'Serviços no Catálogo',
-          valor: 8,
-          subtexto: 'Guias e procedimentos',
-          moduloAlvo: 'servicos',
-          subTabAlvo: 'servicos_guias',
-        },
-        {
-          id: 'noticias_vis_geral',
-          label: 'Notícias Publicadas',
-          valor: noticiasCount,
-          subtexto: 'Portal da Administração',
-          moduloAlvo: 'comunicacao',
-          subTabAlvo: 'noticias',
-        },
-      ];
-    }
-
-    // 6. Administrador Geral e Auxiliar (Resumo Municipal Executivo)
+    // 5. Administrador Geral (Resumo Municipal Executivo)
     return [
       {
         id: 'dir_municipais_kpi',
@@ -1426,7 +1300,11 @@ export const AdminPage: React.FC = () => {
             <div className="flex items-center gap-2 min-w-0">
               <FileText className={`w-3.5 h-3.5 shrink-0 ${activeMainTab === 'servicos' ? 'text-white' : 'text-[#1054A3]'}`} />
               <span className="truncate">
-                {userSession.nivel === 'gestor_conteudo' ? 'Envio Direto' : 'Documentos & Protocolos'}
+                {(userSession.nivel === 'atendimento_municipe' || userSession.nivel === 'atendente')
+                  ? 'Documentos'
+                  : userSession.nivel === 'gestor_conteudo'
+                  ? 'Envio Direto'
+                  : 'Documentos & Protocolos'}
               </span>
             </div>
             {comunicadosCount > 0 && (
@@ -1680,23 +1558,15 @@ export const AdminPage: React.FC = () => {
               )}
             </button>
 
-            <Link to="/" title="Ir para o Portal Público" className="p-1 sm:p-1.5 bg-white/20 hover:bg-white/30 rounded-xl text-white transition-all shadow-xs shrink-0 flex items-center justify-center">
-              <img 
-                src="/assets/aistudio/image_768eb6df.png" 
-                alt="Insígnia da República de Angola" 
-                className="w-7 h-7 sm:w-8 sm:h-8 object-contain drop-shadow-xs" 
-              />
+            <Link to="/" title="Ir para o Portal Público Cacuaco Digital" className="p-0.5 rounded-full hover:opacity-90 transition-all shrink-0 flex items-center justify-center">
+              <CacuacoLogo className="w-8 h-8 sm:w-9 sm:h-9" showText={false} />
             </Link>
 
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 sm:gap-2">
-                <Shield className="w-4 h-4 text-amber-400 shrink-0 hidden xs:block" />
                 <span className="font-extrabold text-xs sm:text-sm lg:text-base tracking-tight text-white uppercase truncate">
                   <span className="sm:hidden">Painel ADM</span>
                   <span className="hidden sm:inline">Painel Administrativo</span>
-                </span>
-                <span className="text-[9px] font-black uppercase bg-amber-400 text-slate-950 px-1.5 py-0.5 rounded shadow-xs shrink-0 hidden min-[420px]:inline-block">
-                  OFICIAL
                 </span>
               </div>
               <p className="text-[10px] text-sky-100 hidden sm:block truncate">Administração Municipal de Cacuaco — Província de Luanda</p>
@@ -1802,14 +1672,12 @@ export const AdminPage: React.FC = () => {
             <div className="relative flex flex-col w-80 max-w-[85vw] bg-white h-full shadow-2xl z-50 animate-in slide-in-from-left duration-200 border-r border-slate-200">
               <div className="bg-[#1054A3] text-white p-4 flex items-center justify-between shrink-0">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <img 
-                    src="/assets/aistudio/image_768eb6df.png" 
-                    alt="Insígnia da República de Angola" 
-                    className="h-7 w-7 object-contain drop-shadow-xs" 
-                  />
+                  <div className="shrink-0 flex items-center justify-center">
+                    <CacuacoLogo className="w-8 h-8" showText={false} />
+                  </div>
                   <div className="min-w-0">
                     <span className="font-bold text-xs text-white uppercase tracking-wider block truncate">Painel de Gestão</span>
-                    <p className="text-[10px] text-blue-100 truncate">Cacuaco</p>
+                    <p className="text-[10px] text-blue-100 truncate">Cacuaco Digital</p>
                   </div>
                 </div>
                 <button

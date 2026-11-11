@@ -2558,7 +2558,7 @@ export interface CitizenProtocol {
   consentimentoDados?: boolean;
   dataSubmissao: string;
   setorResponsavel: string;
-  status: 'Recebido' | 'Em análise' | 'Encaminhado' | 'Em atendimento' | 'Respondido' | 'Concluído' | 'Arquivado' | 'Convocado para Assinatura' | 'Aprovado / Aguarda Assinatura';
+  status: 'Recebido' | 'Em análise' | 'Encaminhado' | 'Em atendimento' | 'Respondido' | 'Concluído' | 'Arquivado' | 'Convocado para Assinatura' | 'Aprovado / Aguarda Assinatura' | 'Validado pela Direção' | 'Encaminhado para Secretaria Geral';
   respostaOficial?: string;
   respondidoPor?: string;
   dataResposta?: string;
@@ -4354,11 +4354,11 @@ export const INITIAL_USERS: UserAccountItem[] = [
     nome: 'Helena Carvalho',
     email: 'gestor.conteudo@cacuaco.gov.ao',
     senha: 'admin',
-    cargo: 'Gestora Editorial & Comunicação Social',
-    nivel: 'gestor_conteudo',
+    cargo: 'Administradora da Plataforma Digital',
+    nivel: 'admin_plataforma',
     ambitoTipo: 'municipio',
     permissoes: ['visualizar', 'criar', 'editar', 'eliminar', 'aprovar', 'administrar'],
-    modulosAutorizados: ['comunicacao', 'noticias', 'configuracoes'],
+    modulosAutorizados: ['comunicacao', 'noticias', 'carrossel', 'galeria', 'configuracoes'],
     status: 'Ativa',
     ultimoAcesso: 'Ativo agora'
   },
@@ -4400,14 +4400,16 @@ export const INITIAL_USERS: UserAccountItem[] = [
   },
   {
     id: 17,
-    nome: 'Maria João (Atendente)',
-    email: 'atendente@cacuaco.gov.ao',
+    nome: 'Secretaria Geral',
+    email: 'secretariageral@cacuaco.gov.ao',
     senha: 'admin',
-    cargo: 'Atendente do Balcão Único Central',
-    nivel: 'atendimento_municipe',
+    cargo: 'Técnica da Secretaria Geral',
+    nivel: 'secretaria_geral',
     ambitoTipo: 'municipio',
-    permissoes: ['visualizar', 'editar'],
-    modulosAutorizados: ['atendimento', 'protocolos', 'servicos'],
+    areaSetorial: 'Secretaria Geral',
+    direcaoNome: 'Secretaria Geral',
+    permissoes: ['visualizar', 'editar', 'criar'],
+    modulosAutorizados: ['atendimento', 'protocolos', 'servicos', 'mensagens'],
     status: 'Ativa',
     ultimoAcesso: 'Ativo agora'
   }
@@ -4493,10 +4495,18 @@ export const getStoredUsers = (): UserAccountItem[] => {
   try {
     const stored = localStorage.getItem(LOCALSTORAGE_KEY_USERS);
     if (stored) {
-      const parsed: UserAccountItem[] = JSON.parse(stored);
+      let parsed: UserAccountItem[] = JSON.parse(stored);
       if (Array.isArray(parsed) && parsed.length > 0) {
         let updated = false;
 
+        // Eliminar definitivamente utilizadores com nível 'visualizador'
+        const initialCount = parsed.length;
+        parsed = parsed.filter(u => (u.nivel as string) !== 'visualizador');
+        if (parsed.length !== initialCount) {
+          updated = true;
+        }
+
+        // 1. Administrador Geral
         const adminGeral = parsed.find(u => u.nivel === 'admin_geral' || u.email.includes('admin.geral'));
         if (adminGeral) {
           if (adminGeral.nome !== 'Francisco João' || adminGeral.nivel !== 'admin_geral' || adminGeral.cargo !== 'Administrador Geral Municipal') {
@@ -4511,18 +4521,44 @@ export const getStoredUsers = (): UserAccountItem[] => {
           updated = true;
         }
 
-        const adminAdjunto = parsed.find(u => u.nivel === 'admin_auxiliar' || u.email.includes('admin.adjunto'));
-        if (adminAdjunto) {
-          if (adminAdjunto.nome !== 'Bruno João' || adminAdjunto.nivel !== 'admin_auxiliar' || adminAdjunto.cargo !== 'Administrador-Adjunto Municipal') {
-            adminAdjunto.nome = 'Bruno João';
-            adminAdjunto.cargo = 'Administrador-Adjunto Municipal';
-            adminAdjunto.nivel = 'admin_auxiliar';
-            adminAdjunto.email = 'admin.adjunto@cacuaco.gov.ao';
+        // 2. Secretaria Geral (antigo Atendente / Balcão Único)
+        const secGeral = parsed.find(u => 
+          u.nivel === 'secretaria_geral' || 
+          (u.nivel as string) === 'atendimento_municipe' || 
+          (u.nivel as string) === 'atendente' ||
+          u.email.includes('atendente') || 
+          u.email.includes('secretariageral')
+        );
+        if (secGeral) {
+          if (secGeral.nivel !== 'secretaria_geral' || secGeral.nome !== 'Secretaria Geral' || secGeral.cargo !== 'Técnica da Secretaria Geral') {
+            secGeral.nivel = 'secretaria_geral';
+            secGeral.nome = 'Secretaria Geral';
+            secGeral.cargo = 'Técnica da Secretaria Geral';
+            secGeral.email = 'secretariageral@cacuaco.gov.ao';
+            secGeral.areaSetorial = 'Secretaria Geral';
+            secGeral.direcaoNome = 'Secretaria Geral';
+            secGeral.modulosAutorizados = ['atendimento', 'protocolos', 'servicos', 'mensagens'];
             updated = true;
           }
         } else {
-          parsed.push(INITIAL_USERS[1]);
+          const secGeralUser = INITIAL_USERS.find(u => u.id === 17);
+          if (secGeralUser) parsed.push(secGeralUser);
           updated = true;
+        }
+
+        // 3. Administrador da Plataforma Digital (antigo Gestor de Conteúdos)
+        const adminPlat = parsed.find(u => 
+          u.nivel === 'admin_plataforma' || 
+          (u.nivel as string) === 'gestor_conteudo' || 
+          u.email.includes('gestor.conteudo')
+        );
+        if (adminPlat) {
+          if (adminPlat.nivel !== 'admin_plataforma' || adminPlat.cargo !== 'Administradora da Plataforma Digital') {
+            adminPlat.nivel = 'admin_plataforma';
+            adminPlat.cargo = 'Administradora da Plataforma Digital';
+            adminPlat.modulosAutorizados = ['comunicacao', 'noticias', 'carrossel', 'galeria', 'configuracoes'];
+            updated = true;
+          }
         }
 
         if (updated) {

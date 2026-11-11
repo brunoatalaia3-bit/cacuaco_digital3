@@ -424,15 +424,12 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
     } else if ((novoNivel as string) === 'operador_institucional' || (novoNivel as string) === 'operador') {
       newAmbito = 'instituicao';
       newPerms = ['visualizar', 'editar'];
-    } else if (novoNivel === 'atendimento_municipe' || novoNivel === 'atendente') {
+    } else if (novoNivel === 'secretaria_geral' || (novoNivel as string) === 'atendimento_municipe' || (novoNivel as string) === 'atendente') {
       newAmbito = formData.ambitoTipo === 'direcao' ? 'direcao' : 'municipio';
       newPerms = ['visualizar', 'criar', 'editar'];
-    } else if (novoNivel === 'gestor_conteudo') {
+    } else if (novoNivel === 'admin_plataforma' || (novoNivel as string) === 'gestor_conteudo') {
       newAmbito = 'municipio';
       newPerms = ['visualizar', 'criar', 'editar', 'eliminar', 'aprovar'];
-    } else if (novoNivel === 'visualizador') {
-      newAmbito = formData.ambitoTipo === 'direcao' ? 'direcao' : 'municipio';
-      newPerms = ['visualizar'];
     }
 
     setFormData(prev => ({
@@ -846,29 +843,7 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
     endIndex
   } = usePagination(filteredUtilizadores, { initialPageSize: 10 });
 
-  // Modal para Parametrização de Acesso do Visualizador pelo Gestor de Direção
-  const [visualizadorConfigModal, setVisualizadorConfigModal] = useState<UserAccountItem | null>(null);
-  const [tempModulosAutorizados, setTempModulosAutorizados] = useState<string[]>([]);
 
-  const handleOpenVisualizadorConfig = (u: UserAccountItem) => {
-    setVisualizadorConfigModal(u);
-    setTempModulosAutorizados(u.modulosAutorizados || ['escolas', 'noticias', 'servicos_guias']);
-  };
-
-  const toggleModuloAutorizado = (moduloKey: string) => {
-    setTempModulosAutorizados(prev => 
-      prev.includes(moduloKey) ? prev.filter(m => m !== moduloKey) : [...prev, moduloKey]
-    );
-  };
-
-  const handleSalvarModulosVisualizador = () => {
-    if (!visualizadorConfigModal) return;
-    updateStoredUser(visualizadorConfigModal.id, {
-      modulosAutorizados: tempModulosAutorizados
-    });
-    onShowFeedback(`Permissões de consulta do Visualizador "${visualizadorConfigModal.nome}" atualizadas com sucesso!`);
-    setVisualizadorConfigModal(null);
-  };
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
@@ -1002,12 +977,10 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
           >
             <option value="todos">Todas as Funções ({utilizadores.length})</option>
             <option value="admin_geral">Administrador Geral</option>
-            <option value="admin_auxiliar">Administrador-Adjunto</option>
-            <option value="gestor_institucional">Direção Municipal</option>
-            <option value="coordenador_instituicao">Coordenação de Instituição / Escola</option>
-            <option value="atendimento_municipe">Atendente Geral (Balcão Único)</option>
-            <option value="gestor_conteudo">Gestor de Conteúdo</option>
-            <option value="visualizador">Visualizador</option>
+            <option value="secretaria_geral">Secretaria Geral</option>
+            <option value="admin_plataforma">Administrador da Plataforma Digital</option>
+            <option value="gestor_institucional">Direções Municipais</option>
+            <option value="coordenador_instituicao">Unidades Orgânicas</option>
           </select>
         </div>
 
@@ -1134,16 +1107,12 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
                     className="w-full text-xs p-2.5 bg-white border border-slate-300 rounded-xl font-bold text-slate-800 focus:border-blue-600 focus:outline-none cursor-pointer"
                   >
                     {currentUserRole === 'admin_geral' && (
-                      <option value="admin_geral">Administrador Geral</option>
+                      <option value="admin_geral">1. Administrador Geral (Administração)</option>
                     )}
-                    {currentUserRole === 'admin_geral' && (
-                      <option value="admin_auxiliar">Administrador-Adjunto</option>
-                    )}
-                    <option value="gestor_institucional">Direção Municipal (Diretor Setorial)</option>
-                    <option value="coordenador_instituicao">Coordenação de Instituição / Escola</option>
-                    <option value="atendimento_municipe">Atendente Geral (Balcão Único)</option>
-                    <option value="gestor_conteudo">Gestor de Conteúdo</option>
-                    <option value="visualizador">Visualizador (Auditor / Consulta)</option>
+                    <option value="secretaria_geral">2. Secretaria Geral (Administração)</option>
+                    <option value="admin_plataforma">3. Administrador da Plataforma Digital (Administração)</option>
+                    <option value="gestor_institucional">Direção Municipal (Gestor de Direção Setorial)</option>
+                    <option value="coordenador_instituicao">Unidade Orgânica (Coordenador / Diretor de Instituição)</option>
                   </select>
 
                   {/* Resumo Sucinto da Atribuição */}
@@ -1171,14 +1140,14 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
                   </div>
 
                   {/* CASO A: ATENDENTE (NÍVEL 6) e VISUALIZADOR (NÍVEL 8) - Seleção Clara: Geral vs. Por Direção */}
-                  {(formData.nivel === 'atendimento_municipe' || formData.nivel === 'atendente' || formData.nivel === 'visualizador') && (
+                  {(formData.nivel === 'secretaria_geral' || formData.nivel === 'atendimento_municipe' || formData.nivel === 'atendente') && (
                     <div className="p-3 bg-blue-50/60 border border-blue-100 rounded-xl space-y-2">
                       <div className="flex items-center justify-between">
                         <label className="block text-[10px] font-bold uppercase tracking-wider text-blue-900">
-                          {formData.nivel === 'visualizador' ? 'Tipo de Visualização' : 'Modalidade de Atendimento no Balcão'}
+                          Modalidade da Secretaria
                         </label>
                         <span className="text-[10px] font-bold text-blue-700 bg-white px-2 py-0.5 rounded-md border border-blue-200">
-                          {formData.ambitoTipo === 'municipio' ? 'Âmbito Geral' : 'Por Direção Setorial'}
+                          {formData.ambitoTipo === 'municipio' ? 'Secretaria Geral' : 'Secretaria Setorial'}
                         </span>
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -1194,10 +1163,10 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
                           <Landmark className="w-4 h-4 shrink-0" />
                           <div className="truncate">
                             <p className="font-bold leading-tight truncate">
-                              {formData.nivel === 'visualizador' ? 'Visualizador Geral' : 'Atendente Geral'}
+                              Secretaria Geral
                             </p>
                             <span className="text-[10px] opacity-85 block truncate">
-                              {formData.nivel === 'visualizador' ? 'Município Inteiro (Geral)' : 'Balcão Único Central (todos os setores)'}
+                              Central do Município (todos os setores)
                             </span>
                           </div>
                         </button>
@@ -1214,10 +1183,10 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
                           <Building2 className="w-4 h-4 shrink-0" />
                           <div className="truncate">
                             <p className="font-bold leading-tight truncate">
-                              {formData.nivel === 'visualizador' ? 'Visualizador Setorial' : 'Atendente por Direção'}
+                              Secretaria Setorial
                             </p>
                             <span className="text-[10px] opacity-85 block truncate">
-                              {formData.nivel === 'visualizador' ? 'Direção Municipal específica' : 'Balcão exclusivo de uma Direção'}
+                              Direção específica (ex: Educação, Saúde)
                             </span>
                           </div>
                         </button>
@@ -1225,7 +1194,7 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
                     </div>
                   )}
 
-                  {/* CASO B: SELEÇÃO DE DIREÇÃO MUNICIPAL (Para Gestor de Direção, Gestor Institucional, Operador, Atendente por Direção ou Visualizador Setorial) */}
+                  {/* CASO B: SELEÇÃO DE DIREÇÃO MUNICIPAL (Para Gestor de Direção ou Secretaria Setorial) */}
                   {(
                     formData.nivel === 'gestor_institucional' || 
                     (formData.nivel as string) === 'gestor_direcao' ||
@@ -1240,8 +1209,8 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
                         <label className="block text-[11px] font-bold text-slate-900 uppercase">
                           {formData.nivel === 'gestor_institucional' || formData.nivel === 'gestor_direcao'
                             ? 'Direção Municipal de Responsabilidade (1 Titular Exclusivo) *'
-                            : formData.nivel === 'atendimento_municipe' || formData.nivel === 'atendente'
-                            ? 'Direção Municipal do Balcão Setorial *'
+                            : formData.nivel === 'secretaria_geral' || formData.nivel === 'atendimento_municipe' || formData.nivel === 'atendente'
+                            ? 'Direção Municipal da Secretaria Setorial (ex: Secretaria da Educação) *'
                             : 'Direção Municipal de Tutela *'}
                         </label>
                         <span className="text-[10px] text-blue-700 font-bold bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200">
@@ -1434,21 +1403,19 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
                   )}
 
                   {/* Resumo do Âmbito para Níveis Gerais (Admin Geral, Admin Auxiliar, Gestor Conteúdo, ou Atendente/Visualizador Geral) */}
-                  {(formData.nivel === 'admin_geral' || formData.nivel === 'admin_auxiliar' || formData.nivel === 'gestor_conteudo' || ((formData.nivel === 'atendimento_municipe' || formData.nivel === 'atendente' || formData.nivel === 'visualizador') && formData.ambitoTipo === 'municipio')) && (
+                  {((formData.nivel as string) === 'admin_geral' || (formData.nivel as string) === 'admin_auxiliar' || (formData.nivel as string) === 'admin_plataforma' || (formData.nivel as string) === 'gestor_conteudo' || (((formData.nivel as string) === 'secretaria_geral' || (formData.nivel as string) === 'atendimento_municipe' || (formData.nivel as string) === 'atendente') && formData.ambitoTipo === 'municipio')) && (
                     <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center gap-3 text-xs text-slate-700">
                       <Landmark className="w-5 h-5 text-purple-700 shrink-0" />
                       <div>
                         <p className="font-bold text-slate-900">Âmbito: Município Inteiro (Geral)</p>
                         <p className="text-[11px] text-slate-500">
-                          {formData.nivel === 'admin_geral' 
+                          {(formData.nivel as string) === 'admin_geral' 
                             ? 'Administrador Geral com autoridade plena e supervisão de todas as Direções e Instituições de Cacuaco.' 
-                            : formData.nivel === 'admin_auxiliar'
-                            ? 'Administrador Auxiliar com supervisão de rotina operacional sobre todos os setores municipais.'
-                            : formData.nivel === 'gestor_conteudo'
-                            ? 'Gestão de comunicação, notícias e conteúdos para todo o portal municipal.'
-                            : formData.nivel === 'atendimento_municipe' || formData.nivel === 'atendente'
-                            ? 'Atendente do Balcão Único Central: atende e encaminha munícipes para qualquer Direção Municipal.'
-                            : 'Visualizador com credencial de consulta ampla a todos os relatórios municipais.'}
+                            : (formData.nivel as string) === 'secretaria_geral' || (formData.nivel as string) === 'atendimento_municipe' || (formData.nivel as string) === 'atendente'
+                            ? 'Secretaria Geral: atendimento oficial e tramitação de requerimentos e processos municipais.'
+                            : (formData.nivel as string) === 'admin_plataforma' || (formData.nivel as string) === 'gestor_conteudo'
+                            ? 'Administrador da Plataforma Digital: gestão de comunicação, notícias e portal público.'
+                            : 'Gestão executiva municipal.'}
                         </p>
                       </div>
                     </div>
@@ -1463,18 +1430,13 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
                     <span className="text-[11px] font-bold uppercase text-slate-900">
                       3. Permissões de Ação Autorizadas
                     </span>
-                    {formData.nivel === 'visualizador' && (
-                      <p className="text-[11px] text-amber-700 font-semibold mt-0.5">
-                        O Visualizador tem acesso exclusivo de consulta ("Pode consultar, mas não pode alterar").
-                      </p>
-                    )}
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
                   {LISTA_PERMISSOES_BASICAS.map(p => {
                     const isChecked = formData.permissoes.includes(p.id);
-                    const isDisabled = formData.nivel === 'visualizador' || (p.id === 'visualizar');
+                    const isDisabled = p.id === 'visualizar';
 
                     return (
                       <button
@@ -1785,105 +1747,7 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
         </div>
       )}
 
-      {/* MODAL DE PARAMETRIZAÇÃO DE CONSULTA DO VISUALIZADOR (N8) PELO GESTOR DE DIREÇÃO (N3) */}
-      {visualizadorConfigModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 overflow-hidden">
-            {/* Cabeçalho Fixo */}
-            <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100 bg-white shrink-0">
-              <div>
-                <span className="text-[10px] font-bold text-amber-800 uppercase tracking-wider bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
-                  Parametrização de Acesso do Visualizador
-                </span>
-                <h4 className="text-sm font-bold text-slate-900 mt-1">
-                  Definir Informações de Consulta: {visualizadorConfigModal.nome}
-                </h4>
-                <p className="text-[11px] text-slate-500">
-                  {visualizadorConfigModal.cargo} • Direção da {visualizadorConfigModal.areaSetorial || 'Educação'}
-                </p>
-              </div>
-              <button 
-                onClick={() => setVisualizadorConfigModal(null)}
-                className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
-                aria-label="Fechar"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
 
-            {/* Corpo com Scroll */}
-            <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3.5">
-              <div className="bg-amber-50/70 p-3 rounded-xl border border-amber-200 text-xs text-amber-900 space-y-1">
-                <p className="font-bold flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4 text-amber-700" /> Perfil de Visualizador Institucional:
-                </p>
-                <p className="text-[11px] text-amber-800 leading-relaxed">
-                  O Administrador criou a conta e definiu a Direção. Como Gestor de Direção, selecione exatamente quais informações da sua Direção este Visualizador poderá consultar (estritamente em modo leitura).
-                </p>
-              </div>
-
-              <div className="space-y-2">
-                <label className="block text-xs font-bold text-slate-700 uppercase">
-                  Módulos & Informações Autorizadas para Consulta:
-                </label>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {[
-                    { id: 'escolas', nome: 'Escolas & Instituições de Ensino', desc: 'Fichas, turmas, infraestruturas e dados públicos/internos da rede' },
-                    { id: 'hospitais', nome: 'Hospitais & Centros de Saúde', desc: 'Capacidade hospitalar, camas, especialidades e atendimentos' },
-                    { id: 'transportes', nome: 'Transportes & Mobilidade', desc: 'Rotas, paragens, frota e estatísticas de trânsito' },
-                    { id: 'promocao', nome: 'Promoção Económica & Mercados', desc: 'Bancadas, feirantes, cooperativas e fomento' },
-                    { id: 'noticias', nome: 'Notícias & Comunicados Oficiais', desc: 'Publicações informativas e avisos à população' },
-                    { id: 'servicos_guias', nome: 'Serviços & Procedimentos', desc: 'Requisitos e documentação de processos municipais' },
-                    { id: 'mensagens', nome: 'Mensagens & Protocolos', desc: 'Acompanhamento do fluxo de atendimento a cidadãos' },
-                    { id: 'auditoria', nome: 'Relatórios de Auditoria & Indicadores', desc: 'Métricas de desempenho e painéis analíticos' }
-                  ].map(mod => {
-                    const isChecked = tempModulosAutorizados.includes(mod.id);
-                    return (
-                      <button
-                        key={mod.id}
-                        type="button"
-                        onClick={() => toggleModuloAutorizado(mod.id)}
-                        className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-start gap-2.5 ${
-                          isChecked 
-                            ? 'bg-amber-50/80 border-amber-300 text-amber-950 font-bold' 
-                            : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
-                        }`}
-                      >
-                        <div className={`mt-0.5 shrink-0 ${isChecked ? 'text-amber-700' : 'text-slate-400'}`}>
-                          {isChecked ? <CheckCircle2 className="w-4 h-4 text-amber-600" /> : <div className="w-4 h-4 rounded border border-slate-300" />}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold leading-tight">{mod.nome}</p>
-                          <p className="text-[10px] text-slate-500 font-normal leading-tight mt-0.5">{mod.desc}</p>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-
-            {/* Rodapé Fixo */}
-            <div className="flex justify-end gap-2 px-5 py-3.5 border-t border-slate-100 bg-slate-50/90 shrink-0">
-              <button
-                type="button"
-                onClick={() => setVisualizadorConfigModal(null)}
-                className="px-4 py-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold rounded-xl cursor-pointer transition-colors"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={handleSalvarModulosVisualizador}
-                className="px-5 py-2 bg-amber-700 hover:bg-amber-800 text-white text-xs font-bold rounded-xl cursor-pointer shadow-xs flex items-center gap-1.5 transition-colors"
-              >
-                <Save className="w-3.5 h-3.5" /> Guardar Autorizações de Consulta
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* MODAL DE CONFIRMAÇÃO DE ELIMINAÇÃO DE CONTA (SEGURO PARA IFRAME) */}
       {userToDelete && (

@@ -63,6 +63,11 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
   const [showSuccessModal, setShowSuccessModal] = useState<boolean>(false);
   const [lastCreatedEntityId, setLastCreatedEntityId] = useState<string>('');
 
+  // Autonomia da Direção: Encaminhar para Secretaria Geral ou Apagar
+  const [protocoloParaEncaminhar, setProtocoloParaEncaminhar] = useState<CitizenProtocol | null>(null);
+  const [notaEncaminhamento, setNotaEncaminhamento] = useState<string>('');
+  const [protocoloParaApagar, setProtocoloParaApagar] = useState<CitizenProtocol | null>(null);
+
   // Convocatória para Assinatura & Notificação por SMS e E-mail State
   const [convData, setConvData] = useState<string>('');
   const [convHorario, setConvHorario] = useState<string>('09:30');
@@ -499,6 +504,131 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
     onShowFeedback(`Despacho oficial registado com sucesso para o protocolo ${prot.protocolo}.`);
   };
 
+  // 1. AÇÃO DA DIREÇÃO: Validar / Deferir Documento
+  const handleValidarProtocolo = (prot: CitizenProtocol) => {
+    const all = getStoredProtocols();
+    const idx = all.findIndex(p => p.id === prot.id || p.protocolo === prot.protocolo);
+    if (idx === -1) return;
+
+    const nowStr = new Date().toLocaleDateString('pt-PT') + ' ' + new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
+    const p = { ...all[idx] };
+    p.status = 'Validado pela Direção';
+    p.respostaOficial = `Processo analisado e deferido favoravelmente pela ${currentDirecaoObj.nome}.`;
+    p.respondidoPor = `${userName} (${userCargo})`;
+    p.dataResposta = nowStr;
+
+    p.historicoTramitacao = [
+      ...(p.historicoTramitacao || []),
+      {
+        data: nowStr,
+        acao: `Validação Oficial pela ${currentDirecaoObj.nome}`,
+        responsavel: `${userName} (${userCargo})`,
+        setor: currentDirecaoObj.nome,
+        observacao: `Documento validado e homologado com parecer favorável pela Direção competente.`
+      }
+    ];
+
+    all[idx] = p;
+    saveStoredProtocols(all);
+
+    apiEditarProtocolo({
+      protocolo: p.protocolo,
+      status: p.status,
+      respostaOficial: p.respostaOficial,
+      respondidoPor: p.respondidoPor,
+      historicoTramitacao: p.historicoTramitacao
+    }).catch(err => console.warn('Aviso ao sincronizar validação no Firestore:', err));
+
+    logAuditEvent({
+      utilizadorNome: userName,
+      utilizadorEmail: userEmail,
+      cargo: userCargo,
+      acao: 'Validação de Protocolo pela Direção',
+      modulo: 'Gestão de Protocolos & Entidades',
+      detalhes: `Protocolo ${p.protocolo} validado pela ${currentDirecaoObj.nome}`
+    });
+
+    loadData();
+    onShowFeedback(`Documento ${p.protocolo} validado com sucesso pela Direção!`);
+  };
+
+  // 2. AÇÃO DA DIREÇÃO: Encaminhar para Secretaria Geral
+  const handleConfirmEncaminharSecretariaGeral = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!protocoloParaEncaminhar) return;
+
+    const all = getStoredProtocols();
+    const idx = all.findIndex(p => p.id === protocoloParaEncaminhar.id || p.protocolo === protocoloParaEncaminhar.protocolo);
+    if (idx === -1) return;
+
+    const nowStr = new Date().toLocaleDateString('pt-PT') + ' ' + new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
+    const p = { ...all[idx] };
+    p.status = 'Encaminhado para Secretaria Geral';
+    p.setorResponsavel = 'Secretaria Geral';
+    (p as any).direcaoDestinoId = 'secretaria_geral';
+    p.encaminhadoPorAtendente = true;
+
+    const despachoNota = notaEncaminhamento.trim() || `Encaminhado à Secretaria Geral por despacho da ${currentDirecaoObj.nome} para tramitação oficial.`;
+
+    p.historicoTramitacao = [
+      ...(p.historicoTramitacao || []),
+      {
+        data: nowStr,
+        acao: `Encaminhamento para Secretaria Geral`,
+        responsavel: `${userName} (${userCargo})`,
+        setor: 'Secretaria Geral',
+        observacao: despachoNota
+      }
+    ];
+
+    all[idx] = p;
+    saveStoredProtocols(all);
+
+    apiEditarProtocolo({
+      protocolo: p.protocolo,
+      status: p.status,
+      setorResponsavel: p.setorResponsavel,
+      direcaoDestinoId: 'secretaria_geral',
+      historicoTramitacao: p.historicoTramitacao
+    }).catch(err => console.warn('Aviso ao sincronizar reencaminhamento no Firestore:', err));
+
+    logAuditEvent({
+      utilizadorNome: userName,
+      utilizadorEmail: userEmail,
+      cargo: userCargo,
+      acao: 'Encaminhamento de Protocolo à Secretaria Geral',
+      modulo: 'Gestão de Protocolos & Entidades',
+      detalhes: `Protocolo ${p.protocolo} encaminhado à Secretaria Geral por ${userName}`
+    });
+
+    setProtocoloParaEncaminhar(null);
+    setNotaEncaminhamento('');
+    loadData();
+    onShowFeedback(`Documento ${p.protocolo} encaminhado com sucesso para a Secretaria Geral.`);
+  };
+
+  // 3. AÇÃO DA DIREÇÃO: Apagar da Direção
+  const handleConfirmApagarProtocolo = () => {
+    if (!protocoloParaApagar) return;
+
+    const all = getStoredProtocols();
+    const filtrados = all.filter(p => p.id !== protocoloParaApagar.id && p.protocolo !== protocoloParaApagar.protocolo);
+    saveStoredProtocols(filtrados);
+
+    logAuditEvent({
+      utilizadorNome: userName,
+      utilizadorEmail: userEmail,
+      cargo: userCargo,
+      acao: 'Eliminação de Protocolo da Direção',
+      modulo: 'Gestão de Protocolos & Entidades',
+      detalhes: `Protocolo ${protocoloParaApagar.protocolo} eliminado da pasta da ${currentDirecaoObj.nome}`
+    });
+
+    onShowFeedback(`Documento ${protocoloParaApagar.protocolo} eliminado com sucesso da Direção.`);
+    setProtocoloParaApagar(null);
+    loadData();
+  };
+
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
       {/* 1. CABEÇALHO DA JURISDIÇÃO DA DIREÇÃO MUNICIPAL */}
@@ -880,15 +1010,48 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
                     )}
                   </div>
 
-                  {/* Ações do Gestor de Direção */}
-                  <div className="flex lg:flex-col items-center justify-end gap-2 shrink-0 border-t lg:border-t-0 lg:border-l border-slate-200 pt-3 lg:pt-0 lg:pl-4">
-                    {/* Botão Principal: Convocar para Assinatura (SMS) */}
+                  {/* Ações com Autonomia Total do Gestor de Direção */}
+                  <div className="flex lg:flex-col items-center justify-end gap-1.5 shrink-0 border-t lg:border-t-0 lg:border-l border-slate-200 pt-3 lg:pt-0 lg:pl-4 min-w-[210px]">
+                    {/* Ação 1: Validar */}
+                    <button
+                      onClick={() => handleValidarProtocolo(prot)}
+                      className="w-full px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors shadow-xs"
+                      title="Validar e homologar formalmente este documento na Direção"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      Validar Documento
+                    </button>
+
+                    {/* Ação 2: Encaminhar para Secretaria Geral */}
+                    <button
+                      onClick={() => {
+                        setProtocoloParaEncaminhar(prot);
+                        setNotaEncaminhamento('');
+                      }}
+                      className="w-full px-3 py-1.5 bg-[#1054A3] hover:bg-blue-800 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors shadow-xs"
+                      title="Encaminhar este documento para a Secretaria Geral"
+                    >
+                      <Share2 className="w-3.5 h-3.5" />
+                      Encaminhar p/ Secretaria Geral
+                    </button>
+
+                    {/* Ação 3: Apagar */}
+                    <button
+                      onClick={() => setProtocoloParaApagar(prot)}
+                      className="w-full px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                      title="Eliminar este documento da alçada da Direção"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      Apagar da Direção
+                    </button>
+
+                    {/* Botão Convocar para Assinatura (SMS) */}
                     <button
                       onClick={() => handleOpenConvocarModal(prot)}
-                      className="w-full px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors shadow-xs"
+                      className="w-full px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                       title="Convocar cidadão por SMS para assinatura presencial com documentos"
                     >
-                      <Smartphone className="w-3.5 h-3.5 text-white" />
+                      <Smartphone className="w-3.5 h-3.5 text-slate-700" />
                       Convocar p/ Assinatura (SMS)
                     </button>
 
@@ -899,7 +1062,7 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
                         setNovoStatusDespacho(prot.status as any);
                         setShowDispatchModal(true);
                       }}
-                      className="w-full px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                      className="w-full px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                     >
                       <MessageSquare className="w-3.5 h-3.5 text-slate-600" />
                       Emitir Parecer
@@ -1779,6 +1942,111 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
               >
                 Voltar à Lista de Protocolos
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* MODAL: ENCAMINHAR PARA SECRETARIA GERAL */}
+      {protocoloParaEncaminhar && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-blue-50/50">
+              <div className="flex items-center gap-2">
+                <Share2 className="w-5 h-5 text-[#1054A3]" />
+                <h4 className="font-bold text-sm text-slate-900">Encaminhar para Secretaria Geral</h4>
+              </div>
+              <button 
+                type="button"
+                onClick={() => setProtocoloParaEncaminhar(null)}
+                className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmEncaminharSecretariaGeral} className="p-5 space-y-4">
+              <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs space-y-1">
+                <div className="text-slate-500 text-[10px] uppercase font-bold">Processo / Protocolo:</div>
+                <div className="font-bold text-slate-900">{protocoloParaEncaminhar.protocolo}</div>
+                <div className="text-slate-600 text-[11px] truncate">{protocoloParaEncaminhar.assunto}</div>
+                <div className="text-slate-500 text-[10px]">Requerente: {protocoloParaEncaminhar.cidadaoNome}</div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Nota de Despacho / Encaminhamento (Opcional):
+                </label>
+                <textarea
+                  rows={3}
+                  value={notaEncaminhamento}
+                  onChange={(e) => setNotaEncaminhamento(e.target.value)}
+                  placeholder="Ex: Processo analisado na Direção. Encaminhado à Secretaria Geral para tramitação administrativa e arquivamento formal."
+                  className="w-full text-xs p-2.5 bg-slate-50 border border-slate-300 rounded-xl focus:border-[#1054A3] focus:bg-white focus:outline-none text-slate-800"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setProtocoloParaEncaminhar(null)}
+                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs cursor-pointer transition-colors"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-[#1054A3] hover:bg-blue-800 text-white font-bold rounded-xl text-xs cursor-pointer transition-colors shadow-xs"
+                >
+                  Confirmar Encaminhamento
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: CONFIRMAR APAGAR DA DIREÇÃO */}
+      {protocoloParaApagar && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-rose-50/50">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-5 h-5 text-rose-600" />
+                <h4 className="font-bold text-sm text-slate-900">Eliminar da Direção</h4>
+              </div>
+              <button 
+                type="button"
+                onClick={() => setProtocoloParaApagar(null)}
+                className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <p className="text-xs text-slate-700 leading-relaxed">
+                Tem a certeza que deseja eliminar o documento <strong>{protocoloParaApagar.protocolo}</strong> ({protocoloParaApagar.assunto}) da pasta da {currentDirecaoObj.nome}?
+              </p>
+              <div className="p-3 bg-rose-50 rounded-xl border border-rose-200 text-[11px] text-rose-800">
+                Esta ação remove o documento da alçada desta Direção Municipal.
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setProtocoloParaApagar(null)}
+                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs cursor-pointer transition-colors"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmApagarProtocolo}
+                  className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl text-xs cursor-pointer transition-colors shadow-xs"
+                >
+                  Eliminar da Direção
+                </button>
+              </div>
             </div>
           </div>
         </div>

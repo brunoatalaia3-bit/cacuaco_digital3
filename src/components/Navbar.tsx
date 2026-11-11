@@ -79,11 +79,6 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenSearch }) => {
         <div className="bg-[#1054A3] text-white py-1.5 px-4 text-xs font-sans font-medium flex justify-between items-center">
           <div className="flex items-center gap-2 sm:gap-4">
             <div className="flex items-center gap-1.5">
-              <img 
-                src="/assets/aistudio/image_768eb6df.png" 
-                alt="Insígnia da República de Angola" 
-                className="w-4 h-4 object-contain brightness-110 drop-shadow-xs" 
-              />
               <span className="opacity-95 font-semibold">Governo da República de Angola</span>
             </div>
             <span className="hidden sm:inline opacity-50">|</span>
@@ -206,11 +201,6 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenSearch }) => {
           <div className="relative flex flex-col w-full max-w-xs bg-white h-full shadow-2xl z-50 animate-in slide-in-from-left duration-200 border-r border-[#DEE2E6]">
             {/* Top bar replica for pixel-perfect vertical alignment */}
             <div className="bg-[#1054A3] py-1.5 px-4 h-[28px] shrink-0 flex items-center gap-1.5 select-none">
-              <img 
-                src="/assets/aistudio/image_768eb6df.png" 
-                alt="Insígnia da República de Angola" 
-                className="w-3.5 h-3.5 object-contain" 
-              />
               <span className="text-[10px] text-white/90 font-medium">Governo da República de Angola</span>
             </div>
 

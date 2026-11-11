@@ -35,15 +35,15 @@ export const LISTA_PERMISSOES_BASICAS: { id: PermissaoAcao; nome: string; descri
 export const getNivelNumero = (nivel: NivelAcesso | string): number => {
   switch (nivel) {
     case 'admin_geral': return 1;
-    case 'admin_auxiliar': return 2;
-    case 'gestor_institucional':
-    case 'gestor_direcao': return 3;
-    case 'coordenador_instituicao': return 4;
+    case 'secretaria_geral':
     case 'atendimento_municipe':
-    case 'atendente': return 6;
-    case 'gestor_conteudo': return 7;
-    case 'visualizador': return 8;
-    default: return 8;
+    case 'atendente': return 2;
+    case 'admin_plataforma':
+    case 'gestor_conteudo': return 3;
+    case 'gestor_institucional':
+    case 'gestor_direcao': return 4;
+    case 'coordenador_instituicao': return 5;
+    default: return 4;
   }
 };
 
@@ -111,11 +111,19 @@ export const getFuncaoInstitucionalLabel = (
   const raw = String(nivel);
 
   if (raw === 'admin_geral') {
-    return 'Administrador';
+    return 'Administrador Geral';
   }
 
   if (raw === 'admin_auxiliar') {
-    return 'Admin Técnico';
+    return 'Administrador Auxiliar';
+  }
+
+  if (raw === 'secretaria_geral' || raw === 'atendimento_municipe' || raw === 'atendente') {
+    return 'Secretaria Geral';
+  }
+
+  if (raw === 'admin_plataforma' || raw === 'gestor_conteudo') {
+    return 'Administrador da Plataforma Digital';
   }
 
   if (raw === 'gestor_direcao' || raw === 'gestor_institucional') {
@@ -142,18 +150,6 @@ export const getFuncaoInstitucionalLabel = (
       return cargo;
     }
     return 'Coordenador de Instituição';
-  }
-
-  if (raw === 'atendimento_municipe' || raw === 'atendente') {
-    return 'Atendente Geral';
-  }
-
-  if (raw === 'gestor_conteudo') {
-    return 'Gestor de Conteúdo';
-  }
-
-  if (raw === 'visualizador') {
-    return 'Visualizador';
   }
 
   return 'Utilizador Municipal';
@@ -242,60 +238,76 @@ export const INFO_NIVEIS_ACESSO: Record<string, NivelInfo> = {
     ],
     restricao: 'Responsável exclusivo pela sua instituição atribuída.'
   },
-  atendimento_municipe: {
-    nivel: 'atendimento_municipe',
-    numero: 6,
-    nome: 'Atendente Geral',
-    alcunha: 'Balcão Único',
-    badge: 'Atendente Geral',
-    funcao: 'Atendimento direto, triagem e encaminhamento de requerimentos e pedidos dos cidadãos.',
+  secretaria_geral: {
+    nivel: 'secretaria_geral',
+    numero: 2,
+    nome: 'Secretaria Geral',
+    alcunha: 'Secretaria Geral',
+    badge: 'Secretaria Geral',
+    funcao: 'Recepção, atendimento oficial, tramitação e despacho de requerimentos, protocolos e documentos municipais.',
     pode: [
-      'Receber, triar e encaminhar protocolos para as Direções municipais',
-      'Gerir e despachar notificações e SMS para munícipes',
-      'Confirmar e gerir agendamentos de munícipes'
+      'Receber, tramitar e despachar requerimentos e protocolos municipais',
+      'Encaminhar processos e notificações para as Direções Municipais competentes',
+      'Gerir despachos, comunicações e convocatórias oficiais de munícipes e entidades'
+    ],
+    naoPode: [
+      'Publicar notícias ou matérias de imprensa no portal municipal',
+      'Gerir utilizadores ou permissões globais do sistema',
+      'Alterar dados cadastrais estruturais de instituições'
+    ],
+    restricao: 'Atendimento oficial e tramitação documental do município.'
+  },
+  atendimento_municipe: {
+    nivel: 'secretaria_geral',
+    numero: 2,
+    nome: 'Secretaria Geral',
+    alcunha: 'Secretaria Geral',
+    badge: 'Secretaria Geral',
+    funcao: 'Recepção, atendimento oficial, tramitação e despacho de requerimentos, protocolos e documentos municipais.',
+    pode: [
+      'Receber, tramitar e despachar requerimentos e protocolos municipais',
+      'Encaminhar processos e notificações para as Direções Municipais competentes'
     ],
     naoPode: [
       'Publicar notícias no portal',
-      'Gerir utilizadores ou permissões globais',
-      'Alterar dados cadastrais de instituições'
+      'Gerir utilizadores globais'
     ],
-    restricao: 'Atendimento e encaminhamento ao munícipe.'
+    restricao: 'Atendimento oficial e tramitação documental.'
   },
-  gestor_conteudo: {
-    nivel: 'gestor_conteudo',
-    numero: 7,
-    nome: 'Gestor de Conteúdo',
-    alcunha: 'Comunicação e Conteúdos',
-    badge: 'Gestor de Conteúdo',
-    funcao: 'Comunicação oficial, imprensa, fotos, órgão de direção municipal e conteúdos institucionais públicos.',
+  admin_plataforma: {
+    nivel: 'admin_plataforma',
+    numero: 3,
+    nome: 'Administrador da Plataforma Digital',
+    alcunha: 'Administrador da Plataforma',
+    badge: 'Administrador da Plataforma Digital',
+    funcao: 'Gestão da comunicação oficial, redação editorial, carrossel, galeria de fotografias e conteúdos públicos do portal.',
     pode: [
       'Editar e atualizar o Órgão de Direção Municipal',
       'Gerir o Carrossel da Página Inicial e a Galeria Oficial de fotografias e vídeos',
-      'Publicar, editar e moderar notícias, reportagens, eventos e Perguntas Frequentes (FAQ)',
-      'Editar conteúdos institucionais e alertas do portal'
+      'Publicar, editar e moderar notícias, reportagens, avisos e eventos',
+      'Editar conteúdos institucionais e alertas informativos do portal'
     ],
     naoPode: [
-      'Alterar dados cadastrais internos das direções setoriais',
-      'Responder protocolos de cidadãos ou processos administrativos',
+      'Alterar processos administrativos e despachos internos das Direções',
       'Gerir contas ou perfis de outros utilizadores'
     ],
-    restricao: 'Acesso restrito à comunicação e conteúdos institucionais.'
+    restricao: 'Acesso restrito à comunicação e conteúdos do portal.'
   },
-  visualizador: {
-    nivel: 'visualizador',
-    numero: 8,
-    nome: 'Visualizador',
-    alcunha: 'Consulta',
-    badge: 'Visualizador',
-    funcao: 'Apenas consulta das informações autorizadas dentro da sua Direção Municipal.',
+  gestor_conteudo: {
+    nivel: 'admin_plataforma',
+    numero: 3,
+    nome: 'Administrador da Plataforma Digital',
+    alcunha: 'Administrador da Plataforma',
+    badge: 'Administrador da Plataforma Digital',
+    funcao: 'Gestão da comunicação oficial, redação editorial, carrossel, galeria de fotografias e conteúdos públicos do portal.',
     pode: [
-      'Consultar informações e módulos autorizados em modo de leitura',
-      'Consultar relatórios e indicadores autorizados'
+      'Gerir o Carrossel e Galeria do portal',
+      'Publicar notícias e reportagens municipais'
     ],
     naoPode: [
-      'Criar, editar, eliminar, publicar ou aprovar qualquer registo (modo estrito de leitura)'
+      'Gerir contas de utilizadores'
     ],
-    restricao: 'Somente consulta autorizada.'
+    restricao: 'Acesso restrito à comunicação e conteúdos do portal.'
   }
 };
 
@@ -303,8 +315,9 @@ export const getNivelInfo = (nivel: NivelAcesso): NivelInfo => {
   const raw = nivel as string;
   const normalized = (raw === 'gestor_direcao' ? 'gestor_institucional' :
                       raw === 'operador' ? 'operador_institucional' :
-                      raw === 'atendente' ? 'atendimento_municipe' : raw);
-  return INFO_NIVEIS_ACESSO[normalized] || INFO_NIVEIS_ACESSO['visualizador'];
+                      raw === 'atendente' || raw === 'atendimento_municipe' ? 'secretaria_geral' :
+                      raw === 'gestor_conteudo' ? 'admin_plataforma' : raw);
+  return INFO_NIVEIS_ACESSO[normalized] || INFO_NIVEIS_ACESSO['secretaria_geral'];
 };
 
 export const getNivelLabel = (
@@ -466,38 +479,33 @@ export const canDeleteUser = (
  */
 export const isReadOnlyForDirecoesAndInstituicoes = (nivel: NivelAcesso | string | undefined | null): boolean => {
   if (!nivel) return true;
-  return nivel === 'admin_geral' || nivel === 'admin_auxiliar' || nivel === 'visualizador';
+  return nivel === 'admin_geral' || nivel === 'admin_auxiliar';
 };
 
 /**
  * REGRA CENTRAL DE PERMISSÃO DE AÇÕES:
- * 1. Visualizador: NUNCA pode executar ações de alteração ('criar', 'editar', 'eliminar', 'aprovar', 'administrar').
- * 2. Administrador Geral e Administrador-Adjunto: Em Direcções/Instituições atuam em regime de consulta/leitura global.
- * 3. Publicação e Gestão de Imagens/Notícias: APENAS o Gestor de Conteúdo (Nível 7) tem autorização para postar/publicar diretamente.
+ * 1. Administrador da Plataforma Digital: Gestão de publicações, fotos, carrossel e notícias.
+ * 2. Administrador Geral: Gestão executiva e supervisão.
+ * 3. Secretaria Geral: Recepção, protocolo e tramitação.
  */
 export const canPublishContent = (
-  user: { nivel: NivelAcesso } | null | undefined
+  user: { nivel: NivelAcesso | string } | null | undefined
 ): boolean => {
   if (!user) return false;
-  return user.nivel === 'gestor_conteudo';
+  return user.nivel === 'admin_plataforma' || user.nivel === 'gestor_conteudo';
 };
 
 export const canPerformAction = (
-  user: { nivel: NivelAcesso; permissoes?: PermissaoAcao[] } | null | undefined, 
+  user: { nivel: NivelAcesso | string; permissoes?: PermissaoAcao[] } | null | undefined, 
   action: PermissaoAcao,
   contexto?: 'direcoes' | 'instituicoes' | 'utilizadores' | 'geral' | 'publicacao' | 'comunicacao'
 ): boolean => {
   if (!user) return false;
 
-  // Visualizador é estritamente de consulta ("Pode consultar, mas não pode alterar")
-  if (user.nivel === 'visualizador') {
-    return action === 'visualizar';
-  }
-
-  // REGRA ESTRITA: Apenas o Gestor de Conteúdo pode postar/publicar imagens, notícias, carrossel e eventos no Portal Público
+  // Apenas o Administrador da Plataforma Digital pode postar/publicar imagens, notícias, carrossel e eventos no Portal Público
   if (contexto === 'publicacao' || contexto === 'comunicacao') {
     if (action === 'criar' || action === 'editar' || action === 'eliminar' || action === 'aprovar') {
-      return user.nivel === 'gestor_conteudo';
+      return user.nivel === 'admin_plataforma' || user.nivel === 'gestor_conteudo';
     }
     return true; // visualizar
   }
@@ -604,17 +612,15 @@ export const isModuleAllowed = (
 
   const nivel: NivelAcesso = 
     (rawNivel.includes('adjunto') || rawNivel.includes('auxiliar')) ? 'admin_auxiliar' :
-    (rawNivel.includes('admin') || rawNivel.includes('geral') || rawNivel.includes('super')) ? 'admin_geral' :
+    (rawNivel.includes('secretaria') || rawNivel.includes('atend')) ? 'secretaria_geral' :
+    (rawNivel.includes('plataforma') || rawNivel.includes('conteudo') || rawNivel.includes('imprensa')) ? 'admin_plataforma' :
     (rawNivel.includes('diretor') || rawNivel.includes('direcao') || rawNivel.includes('institucional')) ? 'gestor_institucional' :
     (rawNivel.includes('coordenador') || rawNivel.includes('escola') || rawNivel.includes('focal') || rawNivel.includes('operador')) ? 'coordenador_instituicao' :
-    (rawNivel.includes('atend')) ? 'atendimento_municipe' :
-    (rawNivel.includes('conteudo') || rawNivel.includes('imprensa')) ? 'gestor_conteudo' :
-    (rawNivel.includes('visu') || rawNivel.includes('audit')) ? 'visualizador' :
     'admin_geral';
 
-  // REGRA ESTRITA: O módulo de Configurações do Site é gerido EXCLUSIVAMENTE pelo Gestor de Conteúdo (Nível 7).
+  // REGRA ESTRITA: O módulo de Configurações do Site é gerido pelo Administrador da Plataforma Digital.
   if (moduleKey === 'configuracoes') {
-    return nivel === 'gestor_conteudo';
+    return nivel === 'admin_plataforma';
   }
 
   // NÍVEL 1 – ADMINISTRADOR GERAL (O "SUPERVISOR MÁXIMO")
@@ -718,13 +724,14 @@ export const isModuleAllowed = (
             'utilizadores', 'utilizadores_contas'].includes(moduleKey);
   }
 
-  // NÍVEL 6 – ATENDIMENTO AO MUNÍCIPE (O "ATENDENTE")
-  // Atendente Geral ou Setorial
-  if (nivel === 'atendimento_municipe' || (nivel as string) === 'atendente') {
+  // NÍVEL 2 – SECRETARIA GERAL (Atendimento Oficial e Tramitação de Documentos)
+  if (nivel === 'secretaria_geral') {
     const allowed = [
       'dashboard', 
       'servicos', 
       'servicos_guias', 
+      'protocolos',
+      'protocolos_direcao',
       'mensagens', 
       'contactos',
       'estrutura'
@@ -738,8 +745,8 @@ export const isModuleAllowed = (
     return allowed.includes(moduleKey);
   }
 
-  // NÍVEL 7 – GESTOR DE CONTEÚDO (O "GESTOR EDITORIAL & CURADOR DE IMAGENS")
-  if (nivel === 'gestor_conteudo') {
+  // NÍVEL 3 – ADMINISTRADOR DA PLATAFORMA DIGITAL (Conteúdo, Redação, Notícias, Carrossel)
+  if (nivel === 'admin_plataforma') {
     const allowed = [
       'dashboard', 
       'comunicacao', 
@@ -758,43 +765,6 @@ export const isModuleAllowed = (
       'utilizadores',
       'utilizadores_contas'
     ];
-    return allowed.includes(moduleKey);
-  }
-
-  // NÍVEL 8 – VISUALIZADOR (O "AUDITOR / FISCAL")
-  // Apenas visualiza as instituições da sua Direção em tempo real.
-  if (nivel === 'visualizador') {
-    const allowed = [
-      'dashboard',
-      'estrutura',
-      'utilizadores',
-      'utilizadores_contas'
-    ];
-
-    // Se o Gestor de Direção configurou uma lista explícita de módulos autorizados:
-    if (user.modulosAutorizados && Array.isArray(user.modulosAutorizados) && user.modulosAutorizados.length > 0) {
-      if (moduleKey === 'dashboard') return true;
-      if (moduleKey === 'utilizadores' || moduleKey === 'utilizadores_contas') return true;
-      if (user.modulosAutorizados.includes(moduleKey)) return true;
-      
-      if (moduleKey === 'estrutura' && (
-        user.modulosAutorizados.includes('direcoes') || 
-        user.modulosAutorizados.includes('escolas') || 
-        user.modulosAutorizados.includes('hospitais') || 
-        user.modulosAutorizados.includes('transportes') || 
-        user.modulosAutorizados.includes('promocao')
-      )) return true;
-
-      return false;
-    }
-
-    if (user.ambitoTipo === 'municipio') {
-      allowed.push('direcoes', 'escolas', 'hospitais', 'transportes', 'promocao');
-    } else {
-      const dirSubmodules = getUserDirecaoSubmodules(user);
-      allowed.push(...dirSubmodules);
-    }
-
     return allowed.includes(moduleKey);
   }
 
@@ -1260,18 +1230,16 @@ export const filterProtocolsByScope = <T extends { setorResponsavel?: string; ca
     return protocols;
   }
 
-  // 4. Gestor de Direção:
-  // Recebe processos e protocolos fixados estritamente na sua Direção (respeitando reencaminhamentos atómicos)
-  if (user.ambitoTipo === 'direcao' && user.direcaoId) {
-    const myDir = user.direcaoId.toLowerCase().trim();
+  // 4. Gestor de Direção Municipal:
+  // REGRA OFICIAL EXPRESSA: "o que se envia em uma direção a respectiva direção recebe e somente ela"
+  if (user.nivel === 'gestor_direcao' || user.nivel === 'gestor_institucional' || (user.ambitoTipo === 'direcao' && user.direcaoId)) {
+    const myDir = (user.direcaoId || '').toLowerCase().trim();
     return protocols.filter(p => {
-      const isEncaminhado = p.status === 'Encaminhado' || p.encaminhadoPorAtendente === true;
-      if (!isEncaminhado) return false;
       const targetDir = ((p as any).direcaoDestinoId || '').toLowerCase().trim();
       if (targetDir) {
         return targetDir === myDir || targetDir.includes(myDir);
       }
-      return matchesProtocolToDirecao(p, user.direcaoId!);
+      return matchesProtocolToDirecao(p, myDir);
     });
   }
 

@@ -76,22 +76,28 @@ export interface AlertItem {
 */
 
 // 1. NÍVEIS DE ACESSO (Portal Municipal de Cacuaco Digital)
+// Administração: Apenas 3 Níveis (Administrador Geral, Secretaria Geral, Administrador da Plataforma Digital)
+// Estrutura Restante: Direções Municipais e Unidades Orgânicas
 export type NivelAcesso = 
-  | 'admin_geral'              // Nível 1: Administrador Geral (Supervisor Máximo)
-  | 'admin_auxiliar'           // Nível 2: Administrador Auxiliar (Sub-Chefe)
-  | 'gestor_institucional'     // Nível 3: Gestor de Direção (Diretor Municipal Setorial)
-  | 'coordenador_instituicao'  // Nível 4: Coordenador de Instituição (Coordenador, Gestor de Instituição e Operador - Tudo em Um)
-  | 'atendimento_municipe'     // Nível 6: Atendente (Balcão Único)
-  | 'gestor_conteudo'          // Nível 7: Gestor de Conteúdo
-  | 'visualizador'             // Nível 8: Visualizador (Modo Leitura)
-  // Aliases para compatibilidade retroativa
-  | 'gestor_direcao'
+  // Administração (3 Níveis Oficiais)
+  | 'admin_geral'              // Nível 1: Administrador Geral
+  | 'secretaria_geral'         // Nível 2: Secretaria Geral (atendimento oficial, recepção e tramitação de documentos)
+  | 'admin_plataforma'         // Nível 3: Administrador da Plataforma Digital (gestor de conteúdos, redação e portal)
+  // Estrutura Setorial e Unidades
+  | 'gestor_direcao'           // Direções Municipais (Gestor / Diretor Municipal)
+  | 'coordenador_instituicao'  // Unidades Orgânicas (Escolas, Hospitais, Mercados, etc.)
+  // Aliases e retrocompatibilidade do sistema
+  | 'gestor_institucional'
+  | 'gestor_conteudo'
+  | 'atendimento_municipe'
+  | 'atendente'
+  | 'admin_auxiliar'
   | 'gestor_instituicao'
   | 'operador_institucional'
   | 'operador'
   | 'ponto_focal_instituicao'
   | 'director'
-  | 'atendente';
+  | 'visualizador';
 
 // Compatibilidade retroativa de tipos onde RoleType for utilizado
 export type RoleType = NivelAcesso;

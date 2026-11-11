@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BookOpen, Plus, Check, X, Sparkles, ChevronDown, ChevronUp, Lock } from 'lucide-react';
+import { Plus, Check, X, ChevronDown, ChevronUp } from 'lucide-react';
 
 export const CURSOS_PRESETS_MEDIO_E_SUPERIOR = [
   // Ensino Médio Geral / PUNIV
@@ -153,19 +153,16 @@ export const CursoSelectorField: React.FC<CursoSelectorFieldProps> = ({
     }
   };
 
-  // Se NÃO for instituição do Ensino Médio ou Superior, a opção fica desabilitada de forma compacta
+  // Se NÃO for instituição do Ensino Médio ou Superior, a opção fica desabilitada com aviso direto
   if (!habilitado) {
     return (
-      <div className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 flex items-center justify-between gap-2 text-xs">
-        <div className="flex items-center gap-2 text-slate-600 font-medium min-w-0">
-          <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-          <span className="truncate">
-            <strong className="text-slate-700">Cursos:</strong> Habilitado apenas para Ensino Médio ou Superior.
-          </span>
-        </div>
-        <span className="text-[10px] text-slate-500 bg-slate-200/80 px-2 py-0.5 rounded font-bold shrink-0">
-          Currículo Geral
-        </span>
+      <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs text-slate-600">
+        <p className="font-semibold text-slate-800">
+          Cursos específicos: Habilitado apenas para Ensino Médio / Técnico ou Superior.
+        </p>
+        <p className="text-[11px] text-slate-500 mt-1">
+          Para o Ensino Primário e I Ciclo Secundário, o plano de estudos é geral e unificado pelo Ministério da Educação de Angola.
+        </p>
       </div>
     );
   }
@@ -177,15 +174,14 @@ export const CursoSelectorField: React.FC<CursoSelectorFieldProps> = ({
     <div className="space-y-3 bg-white p-4 rounded-xl border border-blue-200/80 shadow-2xs transition-all">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-2">
         <div>
-          <label className="block text-xs font-extrabold text-[#1054A3] uppercase flex items-center gap-1.5">
-            <BookOpen className="w-4 h-4 text-amber-500" />
+          <label className="block text-xs font-bold text-[#1054A3] uppercase">
             <span>{label || 'Cursos e Oferta Formativa (Ensino Médio / Técnico / Superior)'}</span>
             {requiredForMedio && (
-              <span className="text-red-500 text-xs font-bold" title="Recomendado para o Ensino Médio/Superior">*</span>
+              <span className="text-red-500 text-xs font-bold ml-1" title="Obrigatório para o Ensino Médio/Superior">*</span>
             )}
           </label>
           <p className="text-[11px] text-slate-500 font-medium mt-0.5">
-            {sublabel || 'Selecione os cursos autorizados ministrados nesta escola ou adicione novos cursos personalizados.'}
+            {sublabel || 'Selecione os cursos autorizados ministrados nesta escola ou adicione novos cursos.'}
           </p>
         </div>
 
@@ -194,7 +190,7 @@ export const CursoSelectorField: React.FC<CursoSelectorFieldProps> = ({
           onClick={() => setModoManual(!modoManual)}
           className="text-[10px] font-bold text-slate-500 hover:text-[#1054A3] underline self-start sm:self-auto cursor-pointer"
         >
-          {modoManual ? 'Ver Seleção Visual de Cursos' : 'Editar Texto Direto'}
+          {modoManual ? 'Ver Seleção de Cursos' : 'Editar Texto Direto'}
         </button>
       </div>
 
@@ -217,9 +213,8 @@ export const CursoSelectorField: React.FC<CursoSelectorFieldProps> = ({
               Cursos Adicionados ({listaCursosAtivos.length}):
             </span>
             {listaCursosAtivos.length === 0 ? (
-              <div className="p-3 bg-amber-50/80 border border-amber-200 rounded-lg text-xs text-amber-800 flex items-center gap-2 font-medium">
-                <Sparkles className="w-4 h-4 text-amber-600 shrink-0" />
-                <span>Nenhum curso adicionado ainda. Clique nos cursos pré-definidos abaixo ou digite o nome de um curso para adicionar.</span>
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-600 font-medium">
+                Nenhum curso selecionado. Escolha nas categorias abaixo ou digite o nome de outro curso.
               </div>
             ) : (
               <div className="flex flex-wrap gap-1.5">
@@ -250,7 +245,7 @@ export const CursoSelectorField: React.FC<CursoSelectorFieldProps> = ({
               value={novoCursoInput}
               onChange={(e) => setNovoCursoInput(e.target.value)}
               onKeyDown={handleKeyDownInput}
-              placeholder="Digitar outro curso (ex: Técnico de Frio, Engenharia Civil, Direito)..."
+              placeholder="Digitar outro curso (ex: Técnico de Frio, Construção Civil)..."
               className="flex-1 text-xs p-2 bg-slate-50 border border-slate-300 rounded-lg focus:border-blue-600 focus:bg-white focus:outline-none font-medium text-slate-800"
             />
             <button
@@ -267,9 +262,8 @@ export const CursoSelectorField: React.FC<CursoSelectorFieldProps> = ({
           {/* PRESETS DE CURSOS DO ENSINO MÉDIO E SUPERIOR */}
           <div className="pt-2 border-t border-slate-100 space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold text-slate-600 uppercase flex items-center gap-1">
-                <Sparkles className="w-3 h-3 text-amber-500" />
-                <span>Cursos Frequentes (Ensino Médio, Técnico & Superior):</span>
+              <span className="text-[10px] font-bold text-slate-600 uppercase">
+                Cursos Frequentes (Ensino Médio, Técnico e Superior):
               </span>
             </div>
 
