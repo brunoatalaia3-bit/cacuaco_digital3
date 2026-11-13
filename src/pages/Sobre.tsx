@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Landmark, Compass, MapPin, Users, History, Anchor, Store } from 'lucide-react';
+import { Landmark, MapPin, Users, History, Anchor } from 'lucide-react';
 import { Breadcrumb } from '../components/Breadcrumb';
 import { SectionTitle } from '../components/SectionTitle';
 import { StatisticCard } from '../components/StatisticCard';
@@ -84,7 +84,7 @@ export const Sobre: React.FC = () => {
             <h4 className="font-sans font-bold text-xs text-[#1054A3] uppercase tracking-wider">Informações Geográficas</h4>
             <div className="space-y-3">
               <div className="flex items-start gap-3">
-                <MapPin className="w-4 h-4 text-[#F5A623] shrink-0 mt-0.5" />
+                <MapPin className="w-4 h-4 text-[#1054A3] shrink-0 mt-0.5" />
                 <div>
                   <p className="text-[10px] font-bold text-[#5C677D] uppercase tracking-wider">Localização</p>
                   <p className="text-xs font-semibold text-[#212529]">{sobreData.localizacao}</p>
@@ -100,7 +100,7 @@ export const Sobre: React.FC = () => {
               </div>
 
               <div className="flex items-start gap-3">
-                <Users className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <Users className="w-4 h-4 text-[#1054A3] shrink-0 mt-0.5" />
                 <div>
                   <p className="text-[10px] font-bold text-[#5C677D] uppercase tracking-wider">Divisão Administrativa</p>
                   <p className="text-xs font-semibold text-[#212529]">{sobreData.divisao}</p>
@@ -126,8 +126,7 @@ export const Sobre: React.FC = () => {
       {/* Distritos Urbanos section */}
       <section className="space-y-6">
         <div className="border-b border-slate-200 pb-2">
-          <h3 className="font-sans font-bold text-sm text-[#1054A3] uppercase tracking-wider flex items-center gap-2">
-            <Compass className="w-5 h-5 text-[#F5A623]" />
+          <h3 className="font-sans font-bold text-sm text-[#1054A3] uppercase tracking-wider">
             Distritos Urbanos e Comunidades do Cacuaco
           </h3>
           <p className="text-xs text-[#5C677D] mt-1">Conheça as especificidades e vocações territoriais de cada área do município.</p>
@@ -173,8 +172,7 @@ export const Sobre: React.FC = () => {
       {/* Statistics Row (using statisticsList) */}
       <section className="space-y-6">
         <div className="border-b border-slate-200 pb-2">
-          <h3 className="font-sans font-bold text-sm text-[#1054A3] uppercase tracking-wider flex items-center gap-2">
-            <Store className="w-5 h-5 text-emerald-600" />
+          <h3 className="font-sans font-bold text-sm text-[#1054A3] uppercase tracking-wider">
             Infraestruturas e Serviços em Destaque
           </h3>
           <p className="text-xs text-[#5C677D] mt-1">Dados reais de atendimento e rede de apoio público municipal.</p>

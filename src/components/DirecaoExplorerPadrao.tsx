@@ -428,17 +428,12 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
     setShowAddModal(false);
   };
 
-  const IconComp = config.icon;
-
   return (
     <div className="space-y-6" id={`direcao-explorer-${config.dirId}`}>
       
       {/* 1. HEADER DA DIREÇÃO (Identidade, Descrição e Ação de Cadastro) */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 bg-slate-50 p-5 rounded-2xl border border-[#DEE2E6]">
         <div className="space-y-1">
-          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 ${config.badgeBgColor} ${config.badgeTextColor} border ${config.badgeBorderColor} rounded-full text-[10px] font-extrabold uppercase tracking-wider`}>
-            <IconComp className="w-3.5 h-3.5" /> {config.badgeHeader}
-          </span>
           <h2 className="text-lg font-black text-[#1054A3] tracking-tight">{config.tituloHeader}</h2>
           <p className="text-xs text-[#5C677D] font-medium leading-relaxed max-w-3xl">
             {config.subtituloHeader}
@@ -452,7 +447,6 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
               onClick={() => { resetForm(); setShowAddModal(true); }}
               className={`px-4 py-2.5 ${config.btnBgColor} ${config.btnHoverColor} text-white text-xs font-bold uppercase tracking-wider rounded-lg transition-all flex items-center gap-2 shadow-xs cursor-pointer shrink-0`}
             >
-              <Plus className="w-4 h-4 text-amber-300" /> 
               <span>{config.btnCadastrarLabel}</span>
             </button>
           </div>
@@ -462,44 +456,35 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
       {/* 2. DASHBOARD (MÉTRICAS / QUANTIDADES) */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4" id={`direcao-summary-${config.dirId}`}>
         {/* Card 1: Total */}
-        <div className="bg-white border border-[#DEE2E6] rounded-xl p-4 shadow-2xs space-y-1">
-          <span className="text-[10px] text-[#5C677D] font-bold uppercase tracking-wider block">{config.card1Label}</span>
+        <div className="bg-white border border-[#DEE2E6] rounded-xl p-4 space-y-1">
+          <span className="text-[10px] text-[#777777] font-bold uppercase tracking-wider block">{config.card1Label}</span>
           <div className="flex items-baseline justify-between">
-            <span className="text-2xl font-black text-[#1054A3]">{totalGeral}</span>
-            <span className="text-[10px] text-slate-500 font-semibold">Registados</span>
+            <span className="text-2xl font-black text-[#1a1a1a] tabular-nums">{totalGeral}</span>
+            <span className="text-[10px] text-[#777777] font-semibold">Registados</span>
           </div>
         </div>
 
         {/* Card 2: Categoria Principal 1 */}
-        <div className="bg-white border border-[#DEE2E6] rounded-xl p-4 shadow-2xs space-y-1">
-          <span className="text-[10px] text-amber-800 font-bold uppercase tracking-wider block">{config.card2Label}</span>
+        <div className="bg-white border border-[#DEE2E6] rounded-xl p-4 space-y-1">
+          <span className="text-[10px] text-[#777777] font-bold uppercase tracking-wider block">{config.card2Label}</span>
           <div className="flex items-baseline justify-between">
-            <span className="text-2xl font-black text-amber-700">{card2Count}</span>
-            <span className="text-[10px] text-amber-700 font-semibold">
-              {Math.round((card2Count / (totalGeral || 1)) * 100)}% do total
-            </span>
+            <span className="text-2xl font-black text-[#1a1a1a] tabular-nums">{card2Count}</span>
           </div>
         </div>
 
         {/* Card 3: Categoria Principal 2 */}
-        <div className="bg-white border border-[#DEE2E6] rounded-xl p-4 shadow-2xs space-y-1">
-          <span className="text-[10px] text-emerald-800 font-bold uppercase tracking-wider block">{config.card3Label}</span>
+        <div className="bg-white border border-[#DEE2E6] rounded-xl p-4 space-y-1">
+          <span className="text-[10px] text-[#777777] font-bold uppercase tracking-wider block">{config.card3Label}</span>
           <div className="flex items-baseline justify-between">
-            <span className="text-2xl font-black text-emerald-700">{card3Count}</span>
-            <span className="text-[10px] text-emerald-700 font-semibold">
-              {Math.round((card3Count / (totalGeral || 1)) * 100)}% do total
-            </span>
+            <span className="text-2xl font-black text-[#1a1a1a] tabular-nums">{card3Count}</span>
           </div>
         </div>
 
         {/* Card 4: Categoria Principal 3 */}
-        <div className="bg-white border border-[#DEE2E6] rounded-xl p-4 shadow-2xs space-y-1">
-          <span className="text-[10px] text-indigo-800 font-bold uppercase tracking-wider block">{config.card4Label}</span>
+        <div className="bg-white border border-[#DEE2E6] rounded-xl p-4 space-y-1">
+          <span className="text-[10px] text-[#777777] font-bold uppercase tracking-wider block">{config.card4Label}</span>
           <div className="flex items-baseline justify-between">
-            <span className="text-2xl font-black text-indigo-700">{card4Count}</span>
-            <span className="text-[10px] text-indigo-700 font-semibold">
-              {Math.round((card4Count / (totalGeral || 1)) * 100)}% do total
-            </span>
+            <span className="text-2xl font-black text-[#1a1a1a] tabular-nums">{card4Count}</span>
           </div>
         </div>
       </div>
@@ -700,7 +685,6 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
           })
         ) : (
           <div className="text-center py-12 bg-white rounded-xl border border-dashed border-[#DEE2E6] space-y-3">
-            <IconComp className="w-10 h-10 text-slate-300 mx-auto" />
             <h3 className="text-sm font-bold text-[#212529]">Nenhuma entidade encontrada</h3>
             <p className="text-xs text-[#5C677D] max-w-md mx-auto">
               Não foram encontrados registos correspondentes à pesquisa ou categoria selecionada.
@@ -710,7 +694,7 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
                 onClick={() => { resetForm(); setShowAddModal(true); }}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 ${config.btnBgColor} text-white text-xs font-bold rounded-lg shadow-xs cursor-pointer`}
               >
-                <Plus className="w-3.5 h-3.5" /> {config.btnCadastrarLabel}
+                {config.btnCadastrarLabel}
               </button>
             )}
           </div>

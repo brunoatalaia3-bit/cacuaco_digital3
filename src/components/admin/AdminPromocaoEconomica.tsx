@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { 
-  Store, Building2, Plus, Edit3, Trash2, CheckCircle2, 
+  Building2, Plus, Edit3, Trash2, CheckCircle2, 
   Search, Filter, MapPin, Phone, Mail, FileText, Check, 
-  X, Users, DollarSign, TrendingUp, AlertCircle, ShoppingBag,
+  X, AlertCircle, ShoppingBag,
   ShieldCheck
 } from 'lucide-react';
 
@@ -241,48 +241,44 @@ export const AdminPromocaoEconomica: React.FC<AdminPromocaoEconomicaProps> = ({
 
           {/* 4 Indicadores Essenciais do Mercado */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 pt-1">
-            <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Bancadas & Lojas</span>
-                <Store className="w-4 h-4 text-amber-600" />
+            <div className="bg-white border border-[#DEE2E6] rounded-xl p-4">
+              <div className="mb-1">
+                <span className="text-[10px] font-bold text-[#777777] uppercase tracking-wider">Bancadas & Lojas</span>
               </div>
-              <p className="text-2xl font-black text-slate-900 tracking-tight">
+              <p className="text-2xl font-black text-[#1a1a1a] tracking-tight tabular-nums">
                 420
               </p>
-              <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Bancadas ativas e armazéns</p>
+              <p className="text-[11px] text-[#777777] mt-0.5 font-medium">Bancadas ativas e armazéns</p>
             </div>
 
-            <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Vendedores Cadastrados</span>
-                <Users className="w-4 h-4 text-amber-600" />
+            <div className="bg-white border border-[#DEE2E6] rounded-xl p-4">
+              <div className="mb-1">
+                <span className="text-[10px] font-bold text-[#777777] uppercase tracking-wider">Vendedores Cadastrados</span>
               </div>
-              <p className="text-2xl font-black text-slate-900 tracking-tight">
+              <p className="text-2xl font-black text-[#1a1a1a] tracking-tight tabular-nums">
                 380
               </p>
-              <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Feirantes e comerciantes locais</p>
+              <p className="text-[11px] text-[#777777] mt-0.5 font-medium">Feirantes e comerciantes locais</p>
             </div>
 
-            <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Taxa Mensal Estimada</span>
-                <DollarSign className="w-4 h-4 text-emerald-600" />
+            <div className="bg-white border border-[#DEE2E6] rounded-xl p-4">
+              <div className="mb-1">
+                <span className="text-[10px] font-bold text-[#777777] uppercase tracking-wider">Taxa Mensal Estimada</span>
               </div>
-              <p className="text-2xl font-black text-slate-900 tracking-tight">
+              <p className="text-2xl font-black text-[#1a1a1a] tracking-tight tabular-nums">
                 {meuMercado.taxaMensalKz.toLocaleString()} Kz
               </p>
-              <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Arrecadação municipal mensal</p>
+              <p className="text-[11px] text-[#777777] mt-0.5 font-medium">Arrecadação municipal mensal</p>
             </div>
 
-            <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Segurança & Limpeza</span>
-                <TrendingUp className="w-4 h-4 text-blue-600" />
+            <div className="bg-white border border-[#DEE2E6] rounded-xl p-4">
+              <div className="mb-1">
+                <span className="text-[10px] font-bold text-[#777777] uppercase tracking-wider">Segurança & Limpeza</span>
               </div>
-              <p className="text-2xl font-black text-emerald-700 tracking-tight">
+              <p className="text-2xl font-black text-[#1a1a1a] tracking-tight tabular-nums">
                 100%
               </p>
-              <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Operações diárias em dia</p>
+              <p className="text-[11px] text-[#777777] mt-0.5 font-medium">Operações diárias em dia</p>
             </div>
           </div>
         </div>

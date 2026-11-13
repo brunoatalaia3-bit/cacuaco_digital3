@@ -561,8 +561,7 @@ export const SchoolsExplorer: React.FC = () => {
       {/* SECTION HEADER */}
       <div className="border-b border-[#DEE2E6] pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-extrabold text-[#1054A3] uppercase tracking-wide flex items-center gap-2">
-            <GraduationCap className="w-6 h-6 text-[#1054A3]" />
+          <h2 className="text-xl font-extrabold text-[#1054A3] uppercase tracking-wide">
             Catálogo e Base de Escolas de Cacuaco
           </h2>
           <p className="text-xs text-[#5C677D] font-medium mt-1">
@@ -580,42 +579,38 @@ export const SchoolsExplorer: React.FC = () => {
           }}
           className="bg-[#1054A3] hover:bg-blue-800 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-xs inline-flex items-center gap-2 transition-all transform active:scale-98 cursor-pointer shrink-0 self-start sm:self-auto"
         >
-          <Plus className="w-4 h-4" />
-          <span>+ Pedir Registo de Escola</span>
+          <span>Pedir Registo de Escola</span>
         </button>
       </div>
 
       {/* DASHBOARD SUMMARY COUNTERS */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="bg-white border border-[#DEE2E6] rounded-xl p-4 shadow-2xs space-y-1">
-          <span className="text-[10px] text-[#5C677D] font-bold uppercase tracking-wider block">Total de Escolas</span>
+        <div className="bg-white border border-[#DEE2E6] rounded-xl p-4 space-y-1">
+          <span className="text-[10px] text-[#777777] font-bold uppercase tracking-wider block">Total de Escolas</span>
           <div className="flex items-baseline justify-between">
-            <span className="text-2xl font-black text-[#1054A3]">{totalEscolas}</span>
-            <span className="text-[10px] text-slate-500 font-semibold">Catalogadas</span>
+            <span className="text-2xl font-black text-[#1a1a1a] tabular-nums">{totalEscolas}</span>
+            <span className="text-[10px] text-[#777777] font-semibold">Catalogadas</span>
           </div>
         </div>
 
-        <div className="bg-white border border-[#DEE2E6] rounded-xl p-4 shadow-2xs space-y-1">
-          <span className="text-[10px] text-emerald-700 font-bold uppercase tracking-wider block">Escolas Públicas</span>
+        <div className="bg-white border border-[#DEE2E6] rounded-xl p-4 space-y-1">
+          <span className="text-[10px] text-[#777777] font-bold uppercase tracking-wider block">Escolas Públicas</span>
           <div className="flex items-baseline justify-between">
-            <span className="text-2xl font-black text-emerald-700">{publicasQtd}</span>
-            <span className="text-[10px] text-emerald-600 font-semibold">{Math.round((publicasQtd / totalEscolas) * 100)}%</span>
+            <span className="text-2xl font-black text-[#1a1a1a] tabular-nums">{publicasQtd}</span>
           </div>
         </div>
 
-        <div className="bg-white border border-[#DEE2E6] rounded-xl p-4 shadow-2xs space-y-1">
-          <span className="text-[10px] text-indigo-700 font-bold uppercase tracking-wider block">Comparticipadas</span>
+        <div className="bg-white border border-[#DEE2E6] rounded-xl p-4 space-y-1">
+          <span className="text-[10px] text-[#777777] font-bold uppercase tracking-wider block">Comparticipadas</span>
           <div className="flex items-baseline justify-between">
-            <span className="text-2xl font-black text-indigo-700">{comparticipadasQtd}</span>
-            <span className="text-[10px] text-indigo-600 font-semibold">{Math.round((comparticipadasQtd / totalEscolas) * 100)}%</span>
+            <span className="text-2xl font-black text-[#1a1a1a] tabular-nums">{comparticipadasQtd}</span>
           </div>
         </div>
 
-        <div className="bg-white border border-[#DEE2E6] rounded-xl p-4 shadow-2xs space-y-1">
-          <span className="text-[10px] text-amber-700 font-bold uppercase tracking-wider block">Rede Privada</span>
+        <div className="bg-white border border-[#DEE2E6] rounded-xl p-4 space-y-1">
+          <span className="text-[10px] text-[#777777] font-bold uppercase tracking-wider block">Rede Privada</span>
           <div className="flex items-baseline justify-between">
-            <span className="text-2xl font-black text-amber-700">{privadasQtd}</span>
-            <span className="text-[10px] text-amber-600 font-semibold">{Math.round((privadasQtd / totalEscolas) * 100)}%</span>
+            <span className="text-2xl font-black text-[#1a1a1a] tabular-nums">{privadasQtd}</span>
           </div>
         </div>
       </div>

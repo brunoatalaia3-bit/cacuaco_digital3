@@ -498,48 +498,44 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
 
           {/* 4 Indicadores Essenciais da Escola */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 pt-1">
-            <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Alunos Matriculados</span>
-                <Users className="w-4 h-4 text-[#1054A3]" />
+            <div className="bg-white border border-[#DEE2E6] rounded-xl p-4">
+              <div className="mb-1">
+                <span className="text-[10px] font-bold text-[#777777] uppercase tracking-wider">Alunos Matriculados</span>
               </div>
-              <p className="text-2xl font-black text-slate-900 tracking-tight">
+              <p className="text-2xl font-black text-[#1a1a1a] tracking-tight tabular-nums">
                 {minhaEscola?.estatisticas?.alunos_qtd || 850}
               </p>
-              <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Capacidade ativa e utentes</p>
+              <p className="text-[11px] text-[#777777] mt-0.5 font-medium">Capacidade ativa e utentes</p>
             </div>
 
-            <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Corpo Docente & Técnico</span>
-                <GraduationCap className="w-4 h-4 text-[#1054A3]" />
+            <div className="bg-white border border-[#DEE2E6] rounded-xl p-4">
+              <div className="mb-1">
+                <span className="text-[10px] font-bold text-[#777777] uppercase tracking-wider">Corpo Docente & Técnico</span>
               </div>
-              <p className="text-2xl font-black text-slate-900 tracking-tight">
+              <p className="text-2xl font-black text-[#1a1a1a] tracking-tight tabular-nums">
                 {minhaEscola?.estatisticas?.funcionarios_qtd || 38}
               </p>
-              <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Professores e funcionários</p>
+              <p className="text-[11px] text-[#777777] mt-0.5 font-medium">Professores e funcionários</p>
             </div>
 
-            <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Salas de Aula & Labs</span>
-                <Building2 className="w-4 h-4 text-[#1054A3]" />
+            <div className="bg-white border border-[#DEE2E6] rounded-xl p-4">
+              <div className="mb-1">
+                <span className="text-[10px] font-bold text-[#777777] uppercase tracking-wider">Salas de Aula & Labs</span>
               </div>
-              <p className="text-2xl font-black text-slate-900 tracking-tight">
+              <p className="text-2xl font-black text-[#1a1a1a] tracking-tight tabular-nums">
                 {minhaEscola?.estatisticas?.salas_qtd || 16}
               </p>
-              <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Salas ativas e oficinas</p>
+              <p className="text-[11px] text-[#777777] mt-0.5 font-medium">Salas ativas e oficinas</p>
             </div>
 
-            <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Turnos Ativos</span>
-                <Clock className="w-4 h-4 text-[#1054A3]" />
+            <div className="bg-white border border-[#DEE2E6] rounded-xl p-4">
+              <div className="mb-1">
+                <span className="text-[10px] font-bold text-[#777777] uppercase tracking-wider">Turnos Ativos</span>
               </div>
-              <p className="text-xs font-bold text-slate-900 mt-1 truncate">
+              <p className="text-xs font-bold text-[#1a1a1a] mt-1 truncate">
                 {minhaEscola?.turnos?.join(' • ') || 'Manhã • Tarde • Noite'}
               </p>
-              <p className="text-[11px] text-slate-500 mt-0.5 font-medium truncate">{minhaEscola?.contactos?.horario_atendimento || '07:30 - 20:30'}</p>
+              <p className="text-[11px] text-[#777777] mt-0.5 font-medium truncate">{minhaEscola?.contactos?.horario_atendimento || '07:30 - 20:30'}</p>
             </div>
           </div>
         </div>

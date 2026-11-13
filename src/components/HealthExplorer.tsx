@@ -611,48 +611,44 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
 
           {/* 4 Indicadores Essenciais da Unidade */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 pt-1">
-            <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Camas Hospitalares</span>
-                <HeartPulse className="w-4 h-4 text-rose-600" />
+            <div className="bg-white border border-[#DEE2E6] rounded-xl p-4">
+              <div className="mb-1">
+                <span className="text-[10px] font-bold text-[#777777] uppercase tracking-wider">Camas Hospitalares</span>
               </div>
-              <p className="text-2xl font-black text-slate-900 tracking-tight">
+              <p className="text-2xl font-black text-[#1a1a1a] tracking-tight tabular-nums">
                 {minhaUnidade.statistics.bedsCount}
               </p>
-              <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Internamento e berçários</p>
+              <p className="text-[11px] text-[#777777] mt-0.5 font-medium">Internamento e berçários</p>
             </div>
 
-            <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Consultas / Dia</span>
-                <Activity className="w-4 h-4 text-rose-600" />
+            <div className="bg-white border border-[#DEE2E6] rounded-xl p-4">
+              <div className="mb-1">
+                <span className="text-[10px] font-bold text-[#777777] uppercase tracking-wider">Consultas / Dia</span>
               </div>
-              <p className="text-2xl font-black text-slate-900 tracking-tight">
+              <p className="text-2xl font-black text-[#1a1a1a] tracking-tight tabular-nums">
                 ~{minhaUnidade.statistics.dailyConsultations}
               </p>
-              <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Atendimentos médicos e triagem</p>
+              <p className="text-[11px] text-[#777777] mt-0.5 font-medium">Atendimentos médicos e triagem</p>
             </div>
 
-            <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Corpo Clínico (Médicos)</span>
-                <Stethoscope className="w-4 h-4 text-rose-600" />
+            <div className="bg-white border border-[#DEE2E6] rounded-xl p-4">
+              <div className="mb-1">
+                <span className="text-[10px] font-bold text-[#777777] uppercase tracking-wider">Corpo Clínico (Médicos)</span>
               </div>
-              <p className="text-2xl font-black text-slate-900 tracking-tight">
+              <p className="text-2xl font-black text-[#1a1a1a] tracking-tight tabular-nums">
                 {minhaUnidade.statistics.doctorsCount}
               </p>
-              <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Especialistas e residentes</p>
+              <p className="text-[11px] text-[#777777] mt-0.5 font-medium">Especialistas e residentes</p>
             </div>
 
-            <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Equipa de Enfermagem</span>
-                <Users className="w-4 h-4 text-rose-600" />
+            <div className="bg-white border border-[#DEE2E6] rounded-xl p-4">
+              <div className="mb-1">
+                <span className="text-[10px] font-bold text-[#777777] uppercase tracking-wider">Equipa de Enfermagem</span>
               </div>
-              <p className="text-2xl font-black text-slate-900 tracking-tight">
+              <p className="text-2xl font-black text-[#1a1a1a] tracking-tight tabular-nums">
                 {minhaUnidade.statistics.nursesCount}
               </p>
-              <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Enfermeiros e auxiliares</p>
+              <p className="text-[11px] text-[#777777] mt-0.5 font-medium">Enfermeiros e auxiliares</p>
             </div>
           </div>
         </div>
@@ -808,9 +804,6 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
       {/* SECTION HEADER */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 bg-slate-50 p-5 rounded-2xl border border-[#DEE2E6]">
         <div className="space-y-1">
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-rose-50 text-rose-700 border border-rose-100 rounded-full text-[10px] font-extrabold uppercase tracking-wider">
-            <HeartPulse className="w-3 h-3 text-rose-600" /> Rede de Saúde de Cacuaco
-          </span>
           <h2 className="text-lg font-black text-[#1054A3] tracking-tight">Catálogo Geográfico de Hospitais e Unidades Clínicas</h2>
           <p className="text-xs text-[#5C677D] font-medium leading-relaxed max-w-3xl">
             Explore a rede local de hospitais públicos e centros médicos privados, com detalhe de serviços clínicos, escala de atendimento e infraestruturas.
@@ -824,8 +817,7 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
               onClick={() => setShowAddModal(true)}
               className="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold uppercase tracking-wider rounded-lg transition-all flex items-center gap-2 shadow-xs cursor-pointer shrink-0"
             >
-              <Plus className="w-4 h-4 text-amber-300" /> 
-              <span>+ Pedir Registo de Hospital / Unidade de Saúde</span>
+              <span>Pedir Registo de Hospital / Unidade de Saúde</span>
             </button>
           </div>
         )}
@@ -833,35 +825,32 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
 
       {/* DASHBOARD SUMMARY COUNTERS */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4" id="health-summary-counters">
-        <div className="bg-white border border-[#DEE2E6] rounded-xl p-4 shadow-2xs space-y-1">
-          <span className="text-[10px] text-[#5C677D] font-bold uppercase tracking-wider block">Total de Unidades</span>
+        <div className="bg-white border border-[#DEE2E6] rounded-xl p-4 space-y-1">
+          <span className="text-[10px] text-[#777777] font-bold uppercase tracking-wider block">Total de Unidades</span>
           <div className="flex items-baseline justify-between">
-            <span className="text-2xl font-black text-[#1054A3]">{totalFacilities}</span>
-            <span className="text-[10px] text-slate-500 font-semibold">Catalogadas</span>
+            <span className="text-2xl font-black text-[#1a1a1a] tabular-nums">{totalFacilities}</span>
+            <span className="text-[10px] text-[#777777] font-semibold">Catalogadas</span>
           </div>
         </div>
 
-        <div className="bg-white border border-[#DEE2E6] rounded-xl p-4 shadow-2xs space-y-1">
-          <span className="text-[10px] text-rose-700 font-bold uppercase tracking-wider block">Número de Hospitais</span>
+        <div className="bg-white border border-[#DEE2E6] rounded-xl p-4 space-y-1">
+          <span className="text-[10px] text-[#777777] font-bold uppercase tracking-wider block">Número de Hospitais</span>
           <div className="flex items-baseline justify-between">
-            <span className="text-2xl font-black text-rose-700">{hospitaisQtd}</span>
-            <span className="text-[10px] text-rose-600 font-semibold">{Math.round((hospitaisQtd / (totalFacilities || 1)) * 100)}% do total</span>
+            <span className="text-2xl font-black text-[#1a1a1a] tabular-nums">{hospitaisQtd}</span>
           </div>
         </div>
 
-        <div className="bg-white border border-[#DEE2E6] rounded-xl p-4 shadow-2xs space-y-1">
-          <span className="text-[10px] text-emerald-700 font-bold uppercase tracking-wider block">Centros de Saúde</span>
+        <div className="bg-white border border-[#DEE2E6] rounded-xl p-4 space-y-1">
+          <span className="text-[10px] text-[#777777] font-bold uppercase tracking-wider block">Centros de Saúde</span>
           <div className="flex items-baseline justify-between">
-            <span className="text-2xl font-black text-emerald-700">{centrosQtd}</span>
-            <span className="text-[10px] text-emerald-600 font-semibold">{Math.round((centrosQtd / (totalFacilities || 1)) * 100)}% do total</span>
+            <span className="text-2xl font-black text-[#1a1a1a] tabular-nums">{centrosQtd}</span>
           </div>
         </div>
 
-        <div className="bg-white border border-[#DEE2E6] rounded-xl p-4 shadow-2xs space-y-1">
-          <span className="text-[10px] text-amber-700 font-bold uppercase tracking-wider block">Rede Privada & Outros</span>
+        <div className="bg-white border border-[#DEE2E6] rounded-xl p-4 space-y-1">
+          <span className="text-[10px] text-[#777777] font-bold uppercase tracking-wider block">Rede Privada & Outros</span>
           <div className="flex items-baseline justify-between">
-            <span className="text-2xl font-black text-amber-700">{privadasQtd}</span>
-            <span className="text-[10px] text-amber-600 font-semibold">{Math.round((privadasQtd / (totalFacilities || 1)) * 100)}%</span>
+            <span className="text-2xl font-black text-[#1a1a1a] tabular-nums">{privadasQtd}</span>
           </div>
         </div>
       </div>

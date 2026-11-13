@@ -232,48 +232,44 @@ export const AdminTransportesModule: React.FC<AdminTransportesModuleProps> = ({
 
           {/* 4 Indicadores Essenciais */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 pt-1">
-            <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Operadores / Frotas</span>
-                <Truck className="w-4 h-4 text-blue-600" />
+            <div className="bg-white border border-[#DEE2E6] rounded-xl p-4">
+              <div className="mb-1">
+                <span className="text-[10px] font-bold text-[#777777] uppercase tracking-wider">Operadores / Frotas</span>
               </div>
-              <p className="text-2xl font-black text-slate-900 tracking-tight">
+              <p className="text-2xl font-black text-[#1a1a1a] tracking-tight tabular-nums">
                 28
               </p>
-              <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Cooperativas e linhas regulares</p>
+              <p className="text-[11px] text-[#777777] mt-0.5 font-medium">Cooperativas e linhas regulares</p>
             </div>
 
-            <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Veículos Diários</span>
-                <Bus className="w-4 h-4 text-blue-600" />
+            <div className="bg-white border border-[#DEE2E6] rounded-xl p-4">
+              <div className="mb-1">
+                <span className="text-[10px] font-bold text-[#777777] uppercase tracking-wider">Veículos Diários</span>
               </div>
-              <p className="text-2xl font-black text-slate-900 tracking-tight">
+              <p className="text-2xl font-black text-[#1a1a1a] tracking-tight tabular-nums">
                 ~450
               </p>
-              <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Autocarros e táxis em circulação</p>
+              <p className="text-[11px] text-[#777777] mt-0.5 font-medium">Autocarros e táxis em circulação</p>
             </div>
 
-            <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Linhas & Rotas</span>
-                <MapPin className="w-4 h-4 text-blue-600" />
+            <div className="bg-white border border-[#DEE2E6] rounded-xl p-4">
+              <div className="mb-1">
+                <span className="text-[10px] font-bold text-[#777777] uppercase tracking-wider">Linhas & Rotas</span>
               </div>
-              <p className="text-2xl font-black text-slate-900 tracking-tight">
+              <p className="text-2xl font-black text-[#1a1a1a] tracking-tight tabular-nums">
                 14
               </p>
-              <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Rotas intermunicipais ativas</p>
+              <p className="text-[11px] text-[#777777] mt-0.5 font-medium">Rotas intermunicipais ativas</p>
             </div>
 
-            <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-4">
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Conformidade de Tráfego</span>
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+            <div className="bg-white border border-[#DEE2E6] rounded-xl p-4">
+              <div className="mb-1">
+                <span className="text-[10px] font-bold text-[#777777] uppercase tracking-wider">Conformidade de Tráfego</span>
               </div>
-              <p className="text-2xl font-black text-emerald-700 tracking-tight">
+              <p className="text-2xl font-black text-[#1a1a1a] tracking-tight tabular-nums">
                 98%
               </p>
-              <p className="text-[11px] text-slate-500 mt-0.5 font-medium">Inspeções e horários cumpridos</p>
+              <p className="text-[11px] text-[#777777] mt-0.5 font-medium">Inspeções e horários cumpridos</p>
             </div>
           </div>
         </div>

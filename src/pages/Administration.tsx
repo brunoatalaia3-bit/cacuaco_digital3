@@ -1,14 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { 
-  Building2, GraduationCap, HeartPulse, FileSignature, 
+  GraduationCap, HeartPulse, FileSignature, 
   Sparkles, Droplet, Store, ShieldAlert, Wheat, Landmark, 
   ChevronDown, ChevronUp, Search, CheckCircle2, FileCheck, 
-  Mail, ArrowRight, Send, FileText, Award, Settings, Users,
-  Scale, BarChart3, Radio, FileSpreadsheet, UserCheck, ShieldCheck,
+  Mail, ArrowRight, Send, Users,
+  Scale, BarChart3, Radio, FileSpreadsheet, UserCheck,
   Phone, MapPin, Briefcase, Calendar, Info, User, HeartHandshake,
   ExternalLink, Zap, Copy, Check, Clock, AlertCircle, RefreshCw, FileQuestion,
-  Globe, Layers, Construction, Heart, MessagesSquare
+  Construction, Heart, MessagesSquare
 } from 'lucide-react';
 import { Breadcrumb } from '../components/Breadcrumb';
 import { SectionTitle } from '../components/SectionTitle';
@@ -32,7 +32,7 @@ import {
 import { fsSubscreverConfiguracao } from '../services/firestoreService';
 
 export const Administration: React.FC = () => {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const rawTab = searchParams.get('tab') || 'direcao';
 
   // Dynamic administration leadership data
@@ -113,12 +113,6 @@ export const Administration: React.FC = () => {
       setOpenSupportId(rawTab);
     }
   }, [rawTab]);
-
-  const handleTabChange = (newTab: 'direcao' | 'tecnico' | 'desconcentrados') => {
-    setActiveTab(newTab);
-    setSearchParams({ tab: newTab }, { replace: true });
-    window.scrollTo(0, 0);
-  };
 
 
 
@@ -407,48 +401,6 @@ export const Administration: React.FC = () => {
         subtitle="Estrutura orgânica executiva, serviços de apoio técnico e serviços executivos desconcentrados ao serviço dos munícipes."
       />
 
-      {/* Barra de Abas da Administração Municipal (3 abas totalmente separadas) */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-2 shadow-xs flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => handleTabChange('direcao')}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
-            activeTab === 'direcao' 
-              ? 'bg-[#1054A3] text-white shadow-xs' 
-              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-          }`}
-        >
-          <Award className="w-4 h-4 shrink-0" />
-          <span>1. Órgãos de Direção</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => handleTabChange('tecnico')}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
-            activeTab === 'tecnico' 
-              ? 'bg-[#1054A3] text-white shadow-xs' 
-              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-          }`}
-        >
-          <Settings className="w-4 h-4 shrink-0" />
-          <span>2. Serviços de Apoio Técnico</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => handleTabChange('desconcentrados')}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
-            activeTab === 'desconcentrados' 
-              ? 'bg-[#1054A3] text-white shadow-xs' 
-              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-          }`}
-        >
-          <Building2 className="w-4 h-4 shrink-0" />
-          <span>3. Serviços Executivos Desconcentrados</span>
-        </button>
-      </div>
-
       {/* ============================================================ */}
       {/* ABA 1: ÓRGÃOS DE DIREÇÃO */}
       {/* ============================================================ */}
@@ -672,18 +624,13 @@ export const Administration: React.FC = () => {
 
           {/* Card: Serviços digitais */}
           <div className="bg-white border border-[#DEE2E6] rounded-xl p-5 md:p-6 shadow-xs space-y-5">
-            <div className="flex items-center gap-3 pb-4 border-b border-slate-100">
-              <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-100 text-[#1054A3] flex items-center justify-center shrink-0">
-                <Globe className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-lg font-bold text-slate-900">
-                  Serviços digitais
-                </h3>
-                <p className="text-xs text-[#5C677D]">
-                  Portais e balcões públicos digitais disponíveis para o munícipe na área da Secretaria Geral.
-                </p>
-              </div>
+            <div className="pb-4 border-b border-slate-100">
+              <h3 className="text-lg font-bold text-slate-900">
+                Serviços digitais
+              </h3>
+              <p className="text-xs text-[#5C677D]">
+                Portais e balcões públicos digitais disponíveis para o munícipe na área da Secretaria Geral.
+              </p>
             </div>
 
             {/* Aviso para Janela Única */}
@@ -709,18 +656,13 @@ export const Administration: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
               {/* Portal do Munícipe */}
               <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 hover:bg-white hover:border-slate-300 transition-colors flex flex-col justify-between gap-3 shadow-2xs">
-                <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-blue-50 text-[#1054A3] flex items-center justify-center shrink-0 mt-0.5">
-                    <Globe className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <h4 className="text-sm font-bold text-slate-800 leading-tight">
-                      Portal do Munícipe
-                    </h4>
-                    <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                      Atestados de residência, fichas de morador e taxas municipais.
-                    </p>
-                  </div>
+                <div className="min-w-0">
+                  <h4 className="text-sm font-bold text-slate-800 leading-tight">
+                    Portal do Munícipe
+                  </h4>
+                  <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                    Atestados de residência, fichas de morador e taxas municipais.
+                  </p>
                 </div>
                 <div className="pt-2 border-t border-slate-100 flex items-center justify-end">
                   <a
@@ -737,18 +679,13 @@ export const Administration: React.FC = () => {
 
               {/* Janela Única de Serviços Públicos */}
               <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 hover:bg-white hover:border-slate-300 transition-colors flex flex-col justify-between gap-3 shadow-2xs">
-                <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center shrink-0 mt-0.5">
-                    <Layers className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <h4 className="text-sm font-bold text-slate-800 leading-tight">
-                      Janela Única de Serviços Públicos
-                    </h4>
-                    <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                      Balcão unificado de atendimento e simplificação administrativa.
-                    </p>
-                  </div>
+                <div className="min-w-0">
+                  <h4 className="text-sm font-bold text-slate-800 leading-tight">
+                    Janela Única de Serviços Públicos
+                  </h4>
+                  <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                    Balcão unificado de atendimento e simplificação administrativa.
+                  </p>
                 </div>
                 <div className="pt-2 border-t border-slate-100 flex items-center justify-end">
                   <button
@@ -763,18 +700,13 @@ export const Administration: React.FC = () => {
 
               {/* Sepe */}
               <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 hover:bg-white hover:border-slate-300 transition-colors flex flex-col justify-between gap-3 shadow-2xs">
-                <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 mt-0.5">
-                    <ShieldCheck className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <h4 className="text-sm font-bold text-slate-800 leading-tight">
-                      Sepe
-                    </h4>
-                    <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                      Serviços Públicos Electrónicos (emissão de NIF e agendamentos).
-                    </p>
-                  </div>
+                <div className="min-w-0">
+                  <h4 className="text-sm font-bold text-slate-800 leading-tight">
+                    Sepe
+                  </h4>
+                  <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                    Serviços Públicos Electrónicos (emissão de NIF e agendamentos).
+                  </p>
                 </div>
                 <div className="pt-2 border-t border-slate-100 flex items-center justify-end">
                   <a
@@ -791,18 +723,13 @@ export const Administration: React.FC = () => {
 
               {/* Gué */}
               <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 hover:bg-white hover:border-slate-300 transition-colors flex flex-col justify-between gap-3 shadow-2xs">
-                <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-blue-50 text-[#1054A3] flex items-center justify-center shrink-0 mt-0.5">
-                    <Building2 className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <h4 className="text-sm font-bold text-slate-800 leading-tight">
-                      Gué
-                    </h4>
-                    <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                      Guiché Único da Empresa para constituição e registo empresarial.
-                    </p>
-                  </div>
+                <div className="min-w-0">
+                  <h4 className="text-sm font-bold text-slate-800 leading-tight">
+                    Gué
+                  </h4>
+                  <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                    Guiché Único da Empresa para constituição e registo empresarial.
+                  </p>
                 </div>
                 <div className="pt-2 border-t border-slate-100 flex items-center justify-end">
                   <a
@@ -819,18 +746,13 @@ export const Administration: React.FC = () => {
 
               {/* Agt */}
               <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 hover:bg-white hover:border-slate-300 transition-colors flex flex-col justify-between gap-3 shadow-2xs">
-                <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-700 flex items-center justify-center shrink-0 mt-0.5">
-                    <FileText className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <h4 className="text-sm font-bold text-slate-800 leading-tight">
-                      Agt
-                    </h4>
-                    <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                      Portal do Contribuinte, formulários e modelos fiscais oficiais.
-                    </p>
-                  </div>
+                <div className="min-w-0">
+                  <h4 className="text-sm font-bold text-slate-800 leading-tight">
+                    Agt
+                  </h4>
+                  <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                    Portal do Contribuinte, formulários e modelos fiscais oficiais.
+                  </p>
                 </div>
                 <div className="pt-2 border-t border-slate-100 flex items-center justify-end">
                   <a
@@ -885,7 +807,6 @@ export const Administration: React.FC = () => {
               })
               .map((dir) => {
                 const isExpanded = openDirecaoId === dir.id;
-                const DirIcon = dir.icon;
                 
                 const docRequirements: Record<string, { id: string, label: string }[]> = {
                   promocao: [
@@ -920,20 +841,13 @@ export const Administration: React.FC = () => {
                       onClick={(e) => handleToggleDirecao(dir.id, isExpanded, e)}
                       className="w-full text-left p-4 flex items-center justify-between gap-4 bg-white hover:bg-slate-50/80 transition-colors cursor-pointer"
                     >
-                      <div className="flex items-center gap-3.5 min-w-0">
-                        <div className={`p-2.5 rounded-lg shrink-0 transition-colors ${
-                          isExpanded ? 'bg-[#0F52BA] text-white' : 'bg-slate-100 text-[#0F52BA]'
-                        }`}>
-                          <DirIcon className="w-5 h-5" />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                            Órgão Executivo Municipal
-                          </p>
-                          <h3 className="text-sm font-bold text-slate-900 tracking-tight truncate mt-0.5">
-                            {dir.name}
-                          </h3>
-                        </div>
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                          Órgão Executivo Municipal
+                        </p>
+                        <h3 className="text-sm font-bold text-slate-900 tracking-tight truncate mt-0.5">
+                          {dir.name}
+                        </h3>
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">
