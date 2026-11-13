@@ -46,6 +46,7 @@ import {
   getStoredNews,
   getStoredUsers,
   saveStoredUsers,
+  deduplicateAndNormalizeUsers,
   INITIAL_USERS,
   getDynamicStatistics
 } from '../data/municipalStore';
@@ -279,9 +280,10 @@ export function initializeRealtimeDataSync(): () => void {
       if (!hasAdminGeral) docs.unshift(INITIAL_USERS[0]);
       if (!hasAdminAdjunto) docs.push(INITIAL_USERS[1]);
 
-      state.usuarios = docs;
+      const normalizedDocs = deduplicateAndNormalizeUsers(docs);
+      state.usuarios = normalizedDocs;
       try {
-        saveStoredUsers(docs);
+        saveStoredUsers(normalizedDocs);
       } catch {}
 
       window.dispatchEvent(new Event('municipal_users_changed'));
@@ -669,23 +671,25 @@ export const apiData = {
         if (!hasAdminGeral) docs.unshift(INITIAL_USERS[0]);
         if (!hasAdminAdjunto) docs.push(INITIAL_USERS[1]);
 
-        state.usuarios = docs;
-        return docs;
+        const normalizedDocs = deduplicateAndNormalizeUsers(docs);
+        state.usuarios = normalizedDocs;
+        return normalizedDocs;
       }
     } catch {}
-    return INITIAL_USERS;
+    return deduplicateAndNormalizeUsers(INITIAL_USERS);
   },
 
   async saveUser(user: Partial<UserAccountItem> & { nome: string; email: string }): Promise<UserAccountItem> {
     const cleanEmail = user.email.toLowerCase().trim();
     const id = user.id ? String(user.id) : `user_${cleanEmail.replace(/[^a-z0-9_-]/g, '_')}`;
+    const normalizedNivel = ((user.nivel as string) === 'gestor_conteudo' ? 'admin_plataforma' : (user.nivel || 'operador')) as any;
     const payload: FirestoreUsuario = sanitizeForFirestore({
       id,
       nome: user.nome.trim(),
       email: cleanEmail,
       senha: user.senha || 'admin',
       cargo: user.cargo || 'Funcionário Municipal',
-      nivel: (user.nivel as any) || 'operador',
+      nivel: normalizedNivel,
       ambitoTipo: user.ambitoTipo || 'municipio',
       direcaoId: user.direcaoId,
       direcaoNome: user.direcaoNome,
@@ -700,7 +704,14 @@ export const apiData = {
     });
 
     await fsSalvarUtilizador(payload);
-    state.usuarios = [payload as UserAccountItem, ...state.usuarios.filter(u => u.email !== cleanEmail && String(u.id) !== id)];
+    state.usuarios = deduplicateAndNormalizeUsers([
+      payload as UserAccountItem,
+      ...state.usuarios.filter(u => {
+        if (u.email === cleanEmail || String(u.id) === id) return false;
+        if (normalizedNivel === 'admin_plataforma' && (u.nivel === 'admin_plataforma' || (u.nivel as string) === 'gestor_conteudo')) return false;
+        return true;
+      })
+    ]);
     notifySubscribers();
     return payload as UserAccountItem;
   },

@@ -14,10 +14,10 @@ import { PaginationControls } from '../common/PaginationControls';
  * MÓDULO DE GESTÃO DE EVENTOS MUNICIPAIS
  * 
  * REGRA ESTRITA DE PUBLICAÇÃO:
- * - O Gestor de Conteúdo (Nível 7 – Carlos Francisco) é a autoridade máxima editorial:
+ * - O Administrador da Plataforma Digital (admin_plataforma) é a autoridade máxima editorial:
  *   cria e publica diretamente na agenda oficial, e RECEBE as propostas das direções e operadores.
  * - Operadores das Direções e Secretarias propõem eventos, que entram na caixa de "Propostas Recebidas"
- *   do Gestor de Conteúdo.
+ *   do Administrador da Plataforma Digital.
  * - Administradores dispõem de supervisão institucional.
  */
 
@@ -37,13 +37,16 @@ interface AdminEventosProps {
 }
 
 export const AdminEventos: React.FC<AdminEventosProps> = ({ onShowFeedback, userRole, currentUser }) => {
-  // REGRA ESTRITA: Identificação infalível do Gestor de Conteúdo
+  // REGRA ESTRITA: Identificação infalível do Administrador da Plataforma Digital
   const effectiveRole = userRole || currentUser?.nivel;
   const isContentManager = 
+    effectiveRole === 'admin_plataforma' ||
     effectiveRole === 'gestor_conteudo' || 
+    currentUser?.email === 'admin.plataforma@cacuaco.gov.ao' ||
     currentUser?.email === 'imprensa.conteudo@cacuaco.gov.ao' || 
     Boolean(currentUser?.nome && currentUser.nome.toLowerCase().includes('carlos francisco')) ||
     Boolean(currentUser?.cargo && (
+      currentUser.cargo.toLowerCase().includes('plataforma') ||
       currentUser.cargo.toLowerCase().includes('conteúdo') ||
       currentUser.cargo.toLowerCase().includes('conteudo') ||
       currentUser.cargo.toLowerCase().includes('comunicação') ||
@@ -198,7 +201,7 @@ export const AdminEventos: React.FC<AdminEventosProps> = ({ onShowFeedback, user
       if (isContentManager) {
         onShowFeedback('Evento oficial registado e publicado com sucesso na agenda do Portal!');
       } else {
-        onShowFeedback('Proposta de evento encaminhada com sucesso para a caixa de entrada do Gestor de Conteúdo!');
+        onShowFeedback('Proposta de evento encaminhada com sucesso para a caixa de entrada do Administrador da Plataforma Digital!');
       }
     }
 
@@ -208,10 +211,10 @@ export const AdminEventos: React.FC<AdminEventosProps> = ({ onShowFeedback, user
     setShowModal(false);
   };
 
-  // Aprovação oficial da proposta pelo Gestor de Conteúdo
+  // Aprovação oficial da proposta pelo Administrador da Plataforma Digital
   const handleAprovarEvento = (id: string) => {
     if (!isContentManager) {
-      onShowFeedback('Ação Bloqueada: Apenas o Gestor de Conteúdo pode aprovar eventos oficiais.');
+      onShowFeedback('Ação Bloqueada: Apenas o Administrador da Plataforma Digital pode aprovar eventos oficiais.');
       return;
     }
     const updated = eventos.map(ev => 
@@ -241,7 +244,7 @@ export const AdminEventos: React.FC<AdminEventosProps> = ({ onShowFeedback, user
   // Eliminar evento
   const handleEliminar = (id: string, t: string) => {
     if (!isContentManager && !isAdminSupervisor) {
-      onShowFeedback('Apenas o Gestor de Conteúdo ou Administradores podem eliminar eventos da agenda.');
+      onShowFeedback('Apenas o Administrador da Plataforma Digital ou Administradores podem eliminar eventos da agenda.');
       return;
     }
     if (confirm(`Tem a certeza que deseja eliminar o evento "${t}"?`)) {
@@ -297,11 +300,11 @@ export const AdminEventos: React.FC<AdminEventosProps> = ({ onShowFeedback, user
                 Supervisão Institucional da Agenda
               </span>
               <span className="bg-amber-100 text-amber-900 font-bold px-2 py-0.5 rounded text-[10px]">
-                Validação Editorial Exclusiva do Gestor de Conteúdo
+                Validação Editorial Exclusiva do Administrador da Plataforma Digital
               </span>
             </div>
             <p className="text-slate-700 leading-relaxed font-medium">
-              A publicação oficial de eventos na agenda municipal é centralizada pelo <strong>Gestor de Conteúdo (Nível 7 – Comunicação Social)</strong>. Como Administrador, dispõe de supervisão global sobre todos os eventos publicados e em análise.
+              A publicação oficial de eventos na agenda municipal é centralizada pelo <strong>Administrador da Plataforma Digital</strong>. Como Administrador, dispõe de supervisão global sobre todos os eventos publicados e em análise.
             </p>
           </div>
         </div>
@@ -319,11 +322,11 @@ export const AdminEventos: React.FC<AdminEventosProps> = ({ onShowFeedback, user
                 Submissão de Pautas & Eventos Setoriais
               </span>
               <span className="bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded text-[10px]">
-                Destino: Gestor de Conteúdo
+                Destino: Administrador da Plataforma Digital
               </span>
             </div>
             <p className="text-slate-600 leading-relaxed font-medium">
-              Os eventos submetidos pela sua Direção ou Instituição são encaminhados diretamente para o <strong>Gestor de Conteúdo (Comunicação Social e Imprensa)</strong>, que faz a revisão editorial e publica na agenda oficial do Portal.
+              Os eventos submetidos pela sua Direção ou Instituição são encaminhados diretamente para o <strong>Administrador da Plataforma Digital</strong>, que faz a revisão editorial e publica na agenda oficial do Portal.
             </p>
           </div>
         </div>
@@ -400,7 +403,7 @@ export const AdminEventos: React.FC<AdminEventosProps> = ({ onShowFeedback, user
             className="px-4 py-2.5 bg-[#1054A3] hover:bg-blue-700 text-white font-bold rounded-xl text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer shadow-sm shrink-0 transition-all"
           >
             <Send className="w-4 h-4 text-amber-400" />
-            <span>Propor Evento ao Gestor de Conteúdo</span>
+            <span>Propor Evento ao Administrador da Plataforma Digital</span>
           </button>
         )}
       </div>
@@ -505,12 +508,12 @@ export const AdminEventos: React.FC<AdminEventosProps> = ({ onShowFeedback, user
                   <h4 className="text-xs sm:text-sm font-extrabold text-[#1054A3] uppercase">
                     {isContentManager 
                       ? (editingEventId ? 'Editar Evento Oficial' : 'Registar Novo Evento Municipal') 
-                      : 'Proposta de Evento para o Gestor de Conteúdo'}
+                      : 'Proposta de Evento para o Administrador da Plataforma Digital'}
                   </h4>
                   <p className="text-[11px] text-slate-500 hidden sm:block">
                     {isContentManager 
                       ? 'Publicação direta na agenda oficial do Portal de Cacuaco' 
-                      : 'A sua proposta será recebida e validada pelo Gestor de Conteúdo (Carlos Francisco)'}
+                      : 'A sua proposta será recebida e validada pelo Administrador da Plataforma Digital'}
                   </p>
                 </div>
               </div>
@@ -519,7 +522,7 @@ export const AdminEventos: React.FC<AdminEventosProps> = ({ onShowFeedback, user
                 <span className={`text-[10px] px-2.5 py-1 rounded-full font-mono font-bold hidden sm:inline-block ${
                   isContentManager ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
                 }`}>
-                  {isContentManager ? 'Publicação Oficial Direta' : 'Destinatário: Gestor de Conteúdo'}
+                  {isContentManager ? 'Publicação Oficial Direta' : 'Destinatário: Administrador da Plataforma Digital'}
                 </span>
                 <button
                   type="button"
@@ -654,7 +657,7 @@ export const AdminEventos: React.FC<AdminEventosProps> = ({ onShowFeedback, user
                           <option value="Rascunho">Rascunho Interno</option>
                         </>
                       ) : (
-                        <option value="Em Revisão">Encaminhar ao Gestor de Conteúdo (Revisão)</option>
+                        <option value="Em Revisão">Encaminhar ao Administrador da Plataforma Digital (Revisão)</option>
                       )}
                     </select>
                   </div>
@@ -682,7 +685,7 @@ export const AdminEventos: React.FC<AdminEventosProps> = ({ onShowFeedback, user
                   ) : (
                     <>
                       <Send className="w-4 h-4 text-amber-400" />
-                      <span>Submeter Proposta ao Gestor de Conteúdo</span>
+                      <span>Submeter Proposta ao Administrador da Plataforma Digital</span>
                     </>
                   )}
                 </button>
@@ -711,7 +714,7 @@ export const AdminEventos: React.FC<AdminEventosProps> = ({ onShowFeedback, user
             </p>
 
             <div>
-              <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">Parecer do Gestor de Conteúdo *</label>
+              <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">Parecer do Administrador da Plataforma Digital *</label>
               <textarea
                 rows={3}
                 value={parecerDevolucao}
@@ -827,7 +830,7 @@ export const AdminEventos: React.FC<AdminEventosProps> = ({ onShowFeedback, user
                     {/* Nota editorial de devolução, se existir */}
                     {item.notaDevolucao && (
                       <div className="p-2 bg-rose-50 border border-rose-200 rounded-lg text-[10px] text-rose-800">
-                        <strong>Nota do Gestor de Conteúdo:</strong> {item.notaDevolucao}
+                        <strong>Nota do Administrador da Plataforma Digital:</strong> {item.notaDevolucao}
                       </div>
                     )}
                   </div>
@@ -879,7 +882,7 @@ export const AdminEventos: React.FC<AdminEventosProps> = ({ onShowFeedback, user
                   <div className="w-full flex items-center justify-between">
                     <span className="text-[10px] text-amber-900 bg-amber-100/90 px-2.5 py-1 rounded-md font-bold flex items-center gap-1.5">
                       <Clock className="w-3 h-3 text-amber-600 animate-spin" />
-                      <span>Aguardando Validação do Gestor de Conteúdo</span>
+                      <span>Aguardando Validação do Administrador da Plataforma Digital</span>
                     </span>
                   </div>
                 ) : (

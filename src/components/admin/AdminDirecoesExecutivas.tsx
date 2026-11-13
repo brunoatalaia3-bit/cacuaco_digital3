@@ -7,7 +7,12 @@ import {
 } from 'lucide-react';
 import { DIRECOES_MUNICIPAIS_DATA, DirecaoCompletaData, DocumentoDirecaoItem } from '../../data/direcoesData';
 import { getStoredSchools, getStoredHealthFacilities, getStoredInstituicoes, getStoredComunicadosInstitucionais } from '../../data/municipalStore';
-import { descarregarPdfSeguro } from '../../utils/pdfDocumentGenerator';
+import { 
+  descarregarPdfUnificado, 
+  converterComunicadoParaPdfOptions, 
+  extrairAnexosComunicado,
+  PdfDocumentOptions
+} from '../../utils/pdfDocumentGenerator';
 
 interface AdminDirecoesExecutivasProps {
   onNavigateToTab?: (tab: string, subTab?: string) => void;
@@ -90,14 +95,44 @@ export const AdminDirecoesExecutivas: React.FC<AdminDirecoesExecutivasProps> = (
     return [...baseDocs, ...mappedComs];
   }, [selectedDirecao, comunicados]);
 
-  // Download seguro de documento
-  const handleDownloadDoc = (doc: DocumentoDirecaoItem) => {
-    descarregarPdfSeguro(
-      `data:application/pdf;base64,JVBERi0xLjQKJcTl8uXrp/Og0MTGCjQgMCBvYmoKPDwKL1RpdGxlICjEikRvY3VtZW50byBPZmljaWFsIGRlIENhY3VhY28pCi9BdXRob3IgKEFkbWluaXN0cmHDp8OjbyBNdW5pY2lwYWwpCj4+CmVuZG9iagoxIDAgb2JqCjw8Ci9UeXBlIC9DYXRhbG9nCi9QYWdlcyAyIDAgUgo+PgplbmRvYmoKMiAwIG9iago8PAovVHlwZSAvUGFnZXMKL0tpZHMgWzMgMCBSXQovQ291bnQgMQo+PgplbmRvYmoKMyAwIG9iago8PAovVHlwZSAvUGFnZQovUGFyZW50IDIgMCBSCi9NZWRpYUJveCBbMCAwIDU5NSA4NDJdCi9Db250ZW50cyA1IDAgUgovUmVzb3VyY2VzIDw8Ci9Gb250IDw8Ci9GMSA2IDAgUgo+Pgo+Pgo+PgplbmRvYmoKNiAwIG9iago8PAovVHlwZSAvUGFnZQovU3VidHlwZSAvVHlwZTEKL0Jhc2VGb250IC9IZWx2ZXRpY2EKL0VuY29kaW5nIC9XaW5BbnNpRW5jb2RpbmcKPj4KZW5kb2JqCjUgMCBvYmoKPDwKL0xlbmd0aCAxNjUKPj4Kc3RyZWFtCkJUCi9GMSAxNCBUZgoxIDAgMCAxIDUwIDc3MCBUbQooUkVQw5pCTElDQSBERSBBTkdPTEEgLSBHT1ZFUk5PIExPQ0FMKSBUagowIC0yNSBUZAovRjEgMTIgVGYKKEFETUlOSVNUSkHDh8ODTyBNVU5JQ0lQQUwgREUgQ0FDVUFDTykgVGoKMCAtMzAgVGMKKERvY3VtZW50byBPZmljaWFsOiApIFRqCkVUCmVuZHN0cmVhbQplbmRvYmoKeHJlZgowIDcKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMTM1IDAwMDAwIG4gCjAwMDAwMDAxODQgMDAwMDAgbiAKMDAwMDAwMDIzNSAwMDAwMCBuIAowMDAwMDAwMDE1IDAwMDAwIG4gCjAwMDAwMDA0MjkgMDAwMDAgbiAKMDAwMDAwMDMzNiAwMDAwMCBuIAp0cmFpbGVyCjw8Ci9TaXplIDcKL1Jvb3QgMSAwIFIKPj4Kc3RhcnR4cmVmCjY1NAolJUVPRg==`,
-      `${doc.categoria}_${doc.titulo.replace(/\s+/g, '_').slice(0, 30)}.pdf`
-    );
+  // Download oficial unificado (Ficha Oficial com Insígnia + Anexo se existir)
+  const handleDownloadDoc = async (doc: DocumentoDirecaoItem) => {
+    const cleanTitle = doc.titulo.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 32);
+    const fileName = `${doc.categoria}_${cleanTitle}.pdf`;
+
+    if (doc.id.startsWith('com-')) {
+      const comId = doc.id.replace(/^com-/, '');
+      const com = comunicados.find(c => c.id === comId);
+      if (com) {
+        const opts = converterComunicadoParaPdfOptions(com, selectedDirecao?.nome || 'Direção Municipal');
+        const anexos = extrairAnexosComunicado(com);
+        await descarregarPdfUnificado(opts, anexos, fileName);
+        if (onShowFeedback) {
+          onShowFeedback(`Documento oficial "${doc.titulo}" descarregado.`);
+        }
+        return;
+      }
+    }
+
+    const opts: PdfDocumentOptions = {
+      titulo: `FICHA OFICIAL DE ${(doc.categoria || 'DOCUMENTO').toUpperCase()}`,
+      subtitulo: selectedDirecao ? `${selectedDirecao.nome} (${selectedDirecao.sigla})` : 'Direção Municipal de Cacuaco',
+      numeroProtocolo: `DOC-${doc.id.toUpperCase()}`,
+      cidadaoNome: doc.autor || selectedDirecao?.director || 'Direção Municipal',
+      cidadaoTelefone: selectedDirecao?.directorTelefone || '+244 923 000 000',
+      cidadaoEmail: selectedDirecao?.directorEmail,
+      distrito: 'Cacuaco',
+      bairro: selectedDirecao?.localizacao || 'Vila Sede',
+      assunto: doc.titulo,
+      mensagem: `Documento oficial (${doc.categoria}) emitido no âmbito da ${selectedDirecao?.nome || 'Administração Municipal de Cacuaco'}. Ficheiro de referência: ${doc.caminhoFicheiro || fileName}. Versão: ${doc.versao || '1.0'}.`,
+      dataSubmissao: doc.dataEmissao || new Date().toLocaleDateString('pt-PT'),
+      setorResponsavel: selectedDirecao?.nome || 'Administração Municipal de Cacuaco',
+      status: doc.estado || 'Publicado'
+    };
+
+    await descarregarPdfUnificado(opts, [], fileName);
     if (onShowFeedback) {
-      onShowFeedback(`Documento "${doc.titulo}" descarregado.`);
+      onShowFeedback(`Documento oficial "${doc.titulo}" descarregado.`);
     }
   };
 

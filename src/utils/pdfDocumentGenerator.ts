@@ -1,6 +1,9 @@
 import { jsPDF } from 'jspdf';
+import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { CitizenProtocol } from '../data/municipalStore';
+import { ComunicadoInstitucional } from '../types';
 import { obterInsigniaAngolaDataUrl } from './insigniaAngola';
+import { resolverDataUrlDocumento } from './attachmentStorage';
 
 export interface PdfDocumentOptions {
   titulo?: string;
@@ -40,6 +43,31 @@ export interface PdfDocumentOptions {
     dataEnvio?: string;
     entregue?: boolean;
   };
+  anexosNomes?: string[];
+}
+
+export interface PdfAttachmentInput {
+  id?: string;
+  nome?: string;
+  tamanho?: string;
+  tipoMime?: string;
+  dataUrl?: string;
+}
+
+const SAMPLE_PLACEHOLDER_MARKERS = [
+  'JVBERi0xLjQKJcTl8uXrp/Og0MTGCjQgMCBvYmoKPDwKL0NyZWF0b3IgKFBvcnRhbCBNdW5pY2lwYWwgZGUgQ2FjdWFjby',
+  'JVBERi0xLjQKJcTl8uXrp/Og0MTGCjQgMCBvYmoKPDwKL1RpdGxlICjEikRvY3VtZW50byBPZmljaWFsIGRlIENhY3VhY28p'
+];
+
+const FICHA_CREATOR_TAG = 'CACUACO_FICHA_OFICIAL_GENERATOR';
+const FICHA_KEYWORD_TAG = 'CACUACO_FICHA_OFICIAL';
+
+export function isPlaceholderPdfDataUrl(dataUrl?: string): boolean {
+  if (!dataUrl || typeof dataUrl !== 'string') return true;
+  if (dataUrl.startsWith('#')) return true;
+  if (SAMPLE_PLACEHOLDER_MARKERS.some(marker => dataUrl.includes(marker))) return true;
+  if (!dataUrl.startsWith('blob:') && dataUrl.length < 500) return true;
+  return false;
 }
 
 /**
@@ -51,6 +79,14 @@ export function gerarPdfOficialProtocolo(dados: PdfDocumentOptions): jsPDF {
     orientation: 'portrait',
     unit: 'mm',
     format: 'a4'
+  });
+
+  doc.setProperties({
+    title: `${dados.titulo || 'Ficha Oficial'} - ${dados.numeroProtocolo || 'PROT-2026'}`,
+    subject: dados.assunto || 'Ficha Oficial de Atendimento Municipal',
+    author: 'Administração Municipal de Cacuaco',
+    keywords: FICHA_KEYWORD_TAG,
+    creator: FICHA_CREATOR_TAG
   });
 
   const pageWidth = doc.internal.pageSize.getWidth();
@@ -350,6 +386,28 @@ export function gerarPdfOficialProtocolo(dados: PdfDocumentOptions): jsPDF {
 
   doc.text(linhasTexto.slice(0, 11), margin + 4, y + 4);
   y += alturaCaixaTexto + 5;
+
+  if (dados.anexosNomes && dados.anexosNomes.length > 0) {
+    assegurarEspaco(11);
+    const listaAnexos = truncateText(
+      doc,
+      dados.anexosNomes.map(n => limparTextoParaPdf(n)).filter(Boolean).join(', '),
+      contentWidth - 62
+    );
+    doc.setFillColor(244, 248, 255);
+    doc.setDrawColor(195, 215, 242);
+    doc.roundedRect(margin, y, contentWidth, 8, 1.2, 1.2, 'FD');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7);
+    doc.setTextColor(16, 84, 163);
+    doc.text('Anexo(s) Integrado(s) no Processo:', margin + 3, y + 5);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(30, 41, 59);
+    doc.text(listaAnexos, margin + 54, y + 5);
+    y += 11;
+  }
 
   // 6. SECÇÃO IV: NOTIFICAÇÃO SMS TRANSMITIDA & TELEMETRIA OPERACIONAL
   // Destaque claro com operadora, contacto e mensagem enviada
@@ -670,6 +728,493 @@ export function converterProtocoloParaPdfOptions(prot: CitizenProtocol): PdfDocu
 }
 
 /**
+ * Converte um ComunicadoInstitucional em opções de PDF oficial timbrado
+ */
+export function converterComunicadoParaPdfOptions(
+  c: ComunicadoInstitucional,
+  setorPadrao = 'Secretaria Geral'
+): PdfDocumentOptions {
+  return {
+    titulo: 'FICHA OFICIAL DE EXPEDIENTE & COMUNICAÇÃO',
+    subtitulo: c.tipoComunicado || 'Sistema Integrado de Tramitação Administrativa',
+    numeroProtocolo: c.protocolo || c.numeroOficio || c.id,
+    cidadaoNome: c.cidadaoNome || c.remetenteNome || 'Instituição / Remetente',
+    cidadaoTelefone: c.cidadaoTelefone || c.remetenteTelefone || '+244 923 000 000',
+    cidadaoEmail: c.remetenteEmail,
+    distrito: 'Cacuaco',
+    bairro: c.cidadaoBairro || 'Vila Sede',
+    assunto: c.assunto,
+    mensagem: c.mensagem || 'Expediente oficial submetido à Administração Municipal de Cacuaco.',
+    dataSubmissao: c.dataEnvio || new Date().toLocaleDateString('pt-PT'),
+    setorResponsavel: c.direcaoDestinoNome || c.destinatarioNome || setorPadrao,
+    status: c.status || 'Recebido',
+    despachoOficial: c.despachoOficial ? {
+      texto: c.despachoOficial.despachoTexto || c.despachoOficial.texto,
+      responsavel: c.despachoOficial.despachadoPor || c.despachoOficial.responsavel,
+      cargo: c.despachoOficial.cargoDespachante,
+      data: c.despachoOficial.dataDespacho || c.despachoOficial.data
+    } : undefined,
+    smsNotification: c.smsEntregue || c.smsNumeroDestino ? {
+      telefone: c.smsNumeroDestino || c.cidadaoTelefone || c.remetenteTelefone,
+      operadora: c.smsOperadora || inferirOperadora(c.smsNumeroDestino || c.cidadaoTelefone || c.remetenteTelefone),
+      dataEnvio: c.smsDataEntrega || c.dataEnvio,
+      mensagem: c.mensagem
+    } : undefined
+  };
+}
+
+/**
+ * Extrai todos os anexos submetidos pelo munícipe num protocolo (excluindo fichas geradas e placeholders)
+ */
+export function extrairAnexosProtocolo(prot?: CitizenProtocol | null): PdfAttachmentInput[] {
+  if (!prot) return [];
+  const resultados: PdfAttachmentInput[] = [];
+  const vistos = new Set<string>();
+
+  const adicionarSeValido = (item?: PdfAttachmentInput | null) => {
+    if (!item) return;
+    const nome = (item.nome || '').trim();
+    const isNomeFicha = /^ficha[_\s-]?oficial/i.test(nome) || /^ficha[_\s-]?protocolo/i.test(nome);
+    if (isNomeFicha && (!item.dataUrl || isPlaceholderPdfDataUrl(item.dataUrl)) && !item.id) {
+      return;
+    }
+    const temConteudoPotencial = Boolean(item.id) || !isPlaceholderPdfDataUrl(item.dataUrl);
+    if (!temConteudoPotencial) return;
+
+    const chave = `${(item.id || '').trim()}|${nome.toLowerCase()}`;
+    if (vistos.has(chave)) return;
+    vistos.add(chave);
+    resultados.push(item);
+  };
+
+  if (prot.documentoAnexo) {
+    adicionarSeValido(prot.documentoAnexo);
+  }
+
+  if (Array.isArray(prot.anexos)) {
+    for (const anx of prot.anexos) {
+      adicionarSeValido({
+        id: anx.id,
+        nome: anx.nomeOriginal,
+        tamanho: anx.tamanhoFormatado,
+        tipoMime: anx.tipoMime,
+        dataUrl: anx.urlPreview
+      });
+    }
+  }
+
+  if (prot.dadosCriacaoEntidade?.documentoPdf) {
+    adicionarSeValido(prot.dadosCriacaoEntidade.documentoPdf);
+  }
+
+  if (prot.documentoPdf) {
+    adicionarSeValido(prot.documentoPdf);
+  }
+
+  return resultados;
+}
+
+/**
+ * Extrai todos os anexos reais de um comunicado institucional
+ */
+export function extrairAnexosComunicado(c?: ComunicadoInstitucional | null): PdfAttachmentInput[] {
+  if (!c) return [];
+  const resultados: PdfAttachmentInput[] = [];
+  const vistos = new Set<string>();
+
+  const adicionarSeValido = (item?: PdfAttachmentInput | null) => {
+    if (!item) return;
+    const nome = (item.nome || '').trim();
+    const isNomeFicha = /^ficha[_\s-]?oficial/i.test(nome);
+    if (isNomeFicha && (!item.dataUrl || isPlaceholderPdfDataUrl(item.dataUrl)) && !item.id) {
+      return;
+    }
+    const temConteudoPotencial = Boolean(item.id) || !isPlaceholderPdfDataUrl(item.dataUrl);
+    if (!temConteudoPotencial) return;
+
+    const chave = `${(item.id || '').trim()}|${nome.toLowerCase()}`;
+    if (vistos.has(chave)) return;
+    vistos.add(chave);
+    resultados.push(item);
+  };
+
+  if (c.documentoAnexo) {
+    adicionarSeValido(c.documentoAnexo);
+  }
+  if (c.documentoPdf) {
+    adicionarSeValido(c.documentoPdf);
+  }
+
+  return resultados;
+}
+
+function sanitizarParaWinAnsi(texto: string): string {
+  if (!texto) return '';
+  return limparTextoParaPdf(texto).replace(/[^\x20-\x7E\xA0-\xFF]/g, ' ');
+}
+
+function decodificarBase64ParaBytes(base64: string): Uint8Array {
+  const clean = base64.replace(/\s+/g, '');
+  const binaryString = atob(clean);
+  const bytes = new Uint8Array(binaryString.length);
+  for (let i = 0; i < binaryString.length; i++) {
+    bytes[i] = binaryString.charCodeAt(i);
+  }
+  return bytes;
+}
+
+async function resolverBytesDataUrl(dataUrl: string): Promise<Uint8Array | null> {
+  if (!dataUrl) return null;
+  try {
+    if (dataUrl.startsWith('blob:')) {
+      const resp = await fetch(dataUrl);
+      const buf = await resp.arrayBuffer();
+      return new Uint8Array(buf);
+    }
+    if (dataUrl.includes(',')) {
+      const base64Part = dataUrl.split(',')[1];
+      if (!base64Part) return null;
+      return decodificarBase64ParaBytes(base64Part);
+    }
+    if (dataUrl.startsWith('JVBERi') || dataUrl.startsWith('/9j/') || dataUrl.startsWith('iVBOR')) {
+      return decodificarBase64ParaBytes(dataUrl);
+    }
+  } catch (err) {
+    console.warn('Falha ao descodificar bytes do anexo:', err);
+  }
+  return null;
+}
+
+function detectMimeType(anexo: PdfAttachmentInput, dataUrl: string, bytes?: Uint8Array | null): 'pdf' | 'png' | 'jpg' | 'image' | 'unknown' {
+  const nome = (anexo.nome || '').toLowerCase();
+  const mime = (anexo.tipoMime || '').toLowerCase();
+
+  if (bytes && bytes.length >= 4) {
+    // %PDF
+    if (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) return 'pdf';
+    // PNG
+    if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47) return 'png';
+    // JPEG
+    if (bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF) return 'jpg';
+  }
+
+  if (dataUrl.startsWith('data:application/pdf') || mime.includes('pdf') || nome.endsWith('.pdf')) return 'pdf';
+  if (dataUrl.startsWith('data:image/png') || mime.includes('png') || nome.endsWith('.png')) return 'png';
+  if (dataUrl.startsWith('data:image/jpeg') || dataUrl.startsWith('data:image/jpg') || mime.includes('jpeg') || mime.includes('jpg') || nome.endsWith('.jpg') || nome.endsWith('.jpeg')) return 'jpg';
+  if (dataUrl.startsWith('data:image/') || mime.startsWith('image/') || nome.endsWith('.webp') || nome.endsWith('.gif') || nome.endsWith('.bmp')) return 'image';
+
+  return 'unknown';
+}
+
+async function converterImagemParaPngBytes(dataUrl: string): Promise<Uint8Array | null> {
+  if (typeof document === 'undefined' || typeof Image === 'undefined') return null;
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const w = img.naturalWidth || img.width || 800;
+        const h = img.naturalHeight || img.height || 600;
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(null);
+          return;
+        }
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        const pngDataUrl = canvas.toDataURL('image/png');
+        resolve(decodificarBase64ParaBytes(pngDataUrl.split(',')[1]));
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = dataUrl;
+  });
+}
+
+function isPdfGeneratedFichaOficial(pdfDoc: PDFDocument): boolean {
+  const creator = pdfDoc.getCreator() || '';
+  const keywords = pdfDoc.getKeywords() || '';
+  return creator.includes(FICHA_CREATOR_TAG) || keywords.includes(FICHA_KEYWORD_TAG);
+}
+
+async function adicionarPaginaAvisoAnexo(
+  mergedPdf: PDFDocument,
+  nomeAnexo: string,
+  numProt: string,
+  motivo: string
+): Promise<void> {
+  const page = mergedPdf.addPage([595.28, 841.89]);
+  const fontBold = await mergedPdf.embedFont(StandardFonts.HelveticaBold);
+  const fontRegular = await mergedPdf.embedFont(StandardFonts.Helvetica);
+
+  page.drawRectangle({ x: 36, y: 760, width: 523.28, height: 42, color: rgb(0.95, 0.97, 0.99), borderColor: rgb(0.06, 0.33, 0.64), borderWidth: 1 });
+  page.drawText('ANEXO DOCUMENTAL DO MUNÍCIPE', { x: 48, y: 785, size: 11, font: fontBold, color: rgb(0.06, 0.33, 0.64) });
+  page.drawText(sanitizarParaWinAnsi(`Protocolo: ${numProt}`), { x: 48, y: 770, size: 9, font: fontRegular, color: rgb(0.25, 0.32, 0.42) });
+
+  page.drawText(sanitizarParaWinAnsi(`Ficheiro Referenciado: ${nomeAnexo}`), { x: 48, y: 715, size: 10.5, font: fontBold, color: rgb(0.1, 0.15, 0.25) });
+  page.drawText(sanitizarParaWinAnsi(motivo), { x: 48, y: 695, size: 9.5, font: fontRegular, color: rgb(0.35, 0.42, 0.52) });
+}
+
+/**
+ * Gera os bytes de um ÚNICO ficheiro PDF contendo sempre a Ficha Oficial com a Insígnia
+ * seguida de todos os documentos anexados pelo munícipe (PDFs ou imagens).
+ */
+export async function gerarPdfUnificadoBytes(
+  dados: PdfDocumentOptions,
+  anexos: PdfAttachmentInput[] = []
+): Promise<Uint8Array> {
+  const resolvedAttachments: Array<{
+    anexo: PdfAttachmentInput;
+    dataUrl: string;
+    bytes: Uint8Array;
+    kind: 'pdf' | 'png' | 'jpg' | 'image' | 'unknown';
+    preloadedPdf?: PDFDocument;
+  }> = [];
+
+  const seenUrls = new Set<string>();
+
+  for (const anx of anexos) {
+    if (!anx) continue;
+    let url = anx.dataUrl || '';
+    if ((!url || isPlaceholderPdfDataUrl(url)) && (anx.id || anx.nome)) {
+      try {
+        url = await resolverDataUrlDocumento(anx);
+      } catch {
+        url = '';
+      }
+    }
+    if (!url || isPlaceholderPdfDataUrl(url)) continue;
+    if (seenUrls.has(url)) continue;
+    seenUrls.add(url);
+
+    const bytes = await resolverBytesDataUrl(url);
+    if (!bytes || bytes.length === 0) continue;
+
+    const kind = detectMimeType(anx, url, bytes);
+    let preloadedPdf: PDFDocument | undefined;
+
+    if (kind === 'pdf') {
+      try {
+        const candidatePdf = await PDFDocument.load(bytes, { ignoreEncryption: true });
+        // Evita duplicar uma Ficha Oficial já gerada anteriormente
+        if (isPdfGeneratedFichaOficial(candidatePdf)) {
+          continue;
+        }
+        preloadedPdf = candidatePdf;
+      } catch {
+        // Mantém sem preloadedPdf para tentar fallback amigável na fusão
+      }
+    }
+
+    resolvedAttachments.push({ anexo: anx, dataUrl: url, bytes, kind, preloadedPdf });
+  }
+
+  const anexosNomes = resolvedAttachments
+    .map(r => r.anexo.nome || 'Documento Anexo')
+    .filter(Boolean);
+
+  const fichaDoc = gerarPdfOficialProtocolo({
+    ...dados,
+    anexosNomes: dados.anexosNomes && dados.anexosNomes.length > 0 ? dados.anexosNomes : anexosNomes
+  });
+  const fichaBuffer = fichaDoc.output('arraybuffer');
+
+  if (resolvedAttachments.length === 0) {
+    return new Uint8Array(fichaBuffer);
+  }
+
+  const mergedPdf = await PDFDocument.load(fichaBuffer);
+  const numProt = dados.numeroProtocolo || 'PROT-2026';
+
+  mergedPdf.setTitle(sanitizarParaWinAnsi(`Processo_${numProt} - Ficha Oficial e Anexos`));
+  mergedPdf.setSubject(sanitizarParaWinAnsi(dados.assunto || 'Processo Administrativo Municipal'));
+  mergedPdf.setAuthor('Administração Municipal de Cacuaco');
+  mergedPdf.setCreator(FICHA_CREATOR_TAG);
+  mergedPdf.setKeywords([FICHA_KEYWORD_TAG]);
+
+  for (const item of resolvedAttachments) {
+    const nomeAnexo = item.anexo.nome || 'Documento_Anexado';
+    try {
+      if (item.kind === 'pdf') {
+        const attachPdf = item.preloadedPdf || await PDFDocument.load(item.bytes, { ignoreEncryption: true });
+        const indices = attachPdf.getPageIndices();
+        if (indices.length > 0) {
+          const copiedPages = await mergedPdf.copyPages(attachPdf, indices);
+          for (const page of copiedPages) {
+            mergedPdf.addPage(page);
+          }
+        }
+      } else if (item.kind === 'png' || item.kind === 'jpg' || item.kind === 'image') {
+        let embeddedImg = null;
+        try {
+          if (item.kind === 'png') {
+            embeddedImg = await mergedPdf.embedPng(item.bytes);
+          } else if (item.kind === 'jpg') {
+            embeddedImg = await mergedPdf.embedJpg(item.bytes);
+          }
+        } catch {
+          embeddedImg = null;
+        }
+
+        if (!embeddedImg) {
+          const pngBytes = await converterImagemParaPngBytes(item.dataUrl);
+          if (pngBytes) {
+            embeddedImg = await mergedPdf.embedPng(pngBytes);
+          }
+        }
+
+        if (embeddedImg) {
+          const pageWidth = 595.28;
+          const pageHeight = 841.89;
+          const margin = 36;
+          const headerSpace = 68;
+          const footerSpace = 34;
+
+          const page = mergedPdf.addPage([pageWidth, pageHeight]);
+          const fontBold = await mergedPdf.embedFont(StandardFonts.HelveticaBold);
+          const fontRegular = await mergedPdf.embedFont(StandardFonts.Helvetica);
+
+          // Faixa institucional do anexo de imagem
+          page.drawRectangle({
+            x: margin,
+            y: pageHeight - margin - 42,
+            width: pageWidth - margin * 2,
+            height: 42,
+            color: rgb(0.95, 0.97, 0.99),
+            borderColor: rgb(0.06, 0.33, 0.64),
+            borderWidth: 0.8
+          });
+          page.drawText('ANEXO DOCUMENTAL DO MUNÍCIPE', {
+            x: margin + 10,
+            y: pageHeight - margin - 16,
+            size: 9.5,
+            font: fontBold,
+            color: rgb(0.06, 0.33, 0.64)
+          });
+          page.drawText(sanitizarParaWinAnsi(`Ficheiro: ${nomeAnexo} | Protocolo: ${numProt}`), {
+            x: margin + 10,
+            y: pageHeight - margin - 31,
+            size: 8,
+            font: fontRegular,
+            color: rgb(0.25, 0.32, 0.42)
+          });
+
+          const availW = pageWidth - margin * 2;
+          const availH = pageHeight - margin * 2 - headerSpace - footerSpace;
+          const scale = Math.min(availW / embeddedImg.width, availH / embeddedImg.height, 1);
+          const drawW = embeddedImg.width * scale;
+          const drawH = embeddedImg.height * scale;
+          const drawX = (pageWidth - drawW) / 2;
+          const drawY = margin + footerSpace + (availH - drawH) / 2;
+
+          page.drawImage(embeddedImg, {
+            x: drawX,
+            y: drawY,
+            width: drawW,
+            height: drawH
+          });
+
+          page.drawText(
+            sanitizarParaWinAnsi(`Anexo integrado à Ficha Oficial (${numProt}) — Administração Municipal de Cacuaco`),
+            {
+              x: margin,
+              y: margin + 10,
+              size: 7,
+              font: fontRegular,
+              color: rgb(0.45, 0.52, 0.6)
+            }
+          );
+        } else {
+          await adicionarPaginaAvisoAnexo(
+            mergedPdf,
+            nomeAnexo,
+            numProt,
+            'Formato de imagem não compatível com incorporação direta em PDF.'
+          );
+        }
+      }
+    } catch (attachErr) {
+      console.warn(`Não foi possível incorporar o anexo "${nomeAnexo}" no PDF unificado:`, attachErr);
+      await adicionarPaginaAvisoAnexo(
+        mergedPdf,
+        nomeAnexo,
+        numProt,
+        'O ficheiro anexado encontra-se protegido ou com estrutura incompatível para fusão automática.'
+      );
+    }
+  }
+
+  return await mergedPdf.save();
+}
+
+function bytesToPdfDataUrl(bytes: Uint8Array): string {
+  const chunkSize = 8192;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const slice = bytes.subarray(i, i + chunkSize);
+    binary += String.fromCharCode(...slice);
+  }
+  return `data:application/pdf;base64,${btoa(binary)}`;
+}
+
+/**
+ * Gera Data URL do PDF unificado (Ficha Oficial + Anexos) para pré-visualização em modal
+ */
+export async function gerarPdfUnificadoDataUrl(
+  dados: PdfDocumentOptions,
+  anexos: PdfAttachmentInput[] = []
+): Promise<string> {
+  try {
+    const bytes = await gerarPdfUnificadoBytes(dados, anexos);
+    return bytesToPdfDataUrl(bytes);
+  } catch (err) {
+    console.error('Erro ao gerar Data URL do PDF unificado:', err);
+    return gerarPdfDataUrl(dados);
+  }
+}
+
+function descarregarBytesPdf(bytes: Uint8Array, nomeArquivo: string): void {
+  const safeBytes = new Uint8Array(bytes);
+  const blob = new Blob([safeBytes], { type: 'application/pdf' });
+  const blobUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = blobUrl;
+  link.download = nomeArquivo;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+}
+
+/**
+ * Descarrega um único PDF contendo a Ficha Oficial com Insígnia + todos os anexos do munícipe
+ */
+export async function descarregarPdfUnificado(
+  dados: PdfDocumentOptions,
+  anexos: PdfAttachmentInput[] = [],
+  nomeArquivo?: string
+): Promise<void> {
+  const numLimpo = (dados.numeroProtocolo || 'PROT-2026').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const finalName = nomeArquivo
+    ? (nomeArquivo.toLowerCase().endsWith('.pdf') ? nomeArquivo : `${nomeArquivo}.pdf`)
+    : `Processo_${numLimpo}.pdf`;
+
+  try {
+    const bytes = await gerarPdfUnificadoBytes(dados, anexos);
+    descarregarBytesPdf(bytes, finalName);
+  } catch (err) {
+    console.error('Erro ao gerar/descarregar PDF unificado, utilizando fallback oficial:', err);
+    descarregarPdfProtocolo(dados, finalName);
+  }
+}
+
+/**
  * Descarrega o PDF oficial no navegador
  */
 export function descarregarPdfProtocolo(dados: PdfDocumentOptions, nomeArquivo?: string): void {
@@ -684,7 +1229,8 @@ export function descarregarPdfProtocolo(dados: PdfDocumentOptions, nomeArquivo?:
 }
 
 /**
- * Descarrega o PDF ou Imagem de forma segura via Blob, suportando dataUrl existente ou gerando em tempo de execução
+ * Descarrega o PDF ou Imagem de forma segura via Blob, garantindo inclusão da Ficha Oficial
+ * quando `dadosFallback` for fornecido e unificando com anexos reais.
  */
 export function descarregarPdfSeguro(
   nomeArquivo: string,
@@ -692,28 +1238,52 @@ export function descarregarPdfSeguro(
   dadosFallback?: PdfDocumentOptions
 ): void {
   try {
-    const isImage = (dataUrl && dataUrl.startsWith('data:image/')) || 
-      nomeArquivo.toLowerCase().endsWith('.png') || 
-      nomeArquivo.toLowerCase().endsWith('.jpg') || 
-      nomeArquivo.toLowerCase().endsWith('.jpeg') || 
+    const isImage = (dataUrl && dataUrl.startsWith('data:image/')) ||
+      nomeArquivo.toLowerCase().endsWith('.png') ||
+      nomeArquivo.toLowerCase().endsWith('.jpg') ||
+      nomeArquivo.toLowerCase().endsWith('.jpeg') ||
       nomeArquivo.toLowerCase().endsWith('.webp');
 
-    const defaultExt = isImage ? '.png' : '.pdf';
+    const defaultExt = isImage && !dadosFallback ? '.png' : '.pdf';
     const safeName = nomeArquivo.includes('.') ? nomeArquivo : `${nomeArquivo}${defaultExt}`;
+    const isPlaceholder = isPlaceholderPdfDataUrl(dataUrl);
 
-    // 1. Tratamento para Imagens (PNG/JPG/WebP)
+    // 1. Se temos dados da Ficha Oficial e um anexo real (PDF ou imagem), unifica tudo num único PDF
+    if (dadosFallback) {
+      if (!isPlaceholder && dataUrl) {
+        const pdfUnifiedName = safeName.toLowerCase().endsWith('.pdf')
+          ? safeName
+          : `${safeName.replace(/\.[^.]+$/, '')}.pdf`;
+        void descarregarPdfUnificado(
+          dadosFallback,
+          [{ nome: safeName, dataUrl }],
+          pdfUnifiedName
+        );
+        return;
+      }
+      descarregarPdfProtocolo(dadosFallback, safeName.toLowerCase().endsWith('.pdf') ? safeName : `${safeName}.pdf`);
+      return;
+    }
+
+    // 2. Suporte para Blob URLs diretas
+    if (dataUrl && dataUrl.startsWith('blob:')) {
+      const link = document.createElement('a');
+      link.href = dataUrl;
+      link.download = safeName;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      return;
+    }
+
+    // 3. Tratamento para Imagens isoladas (PNG/JPG/WebP)
     if (isImage && dataUrl && dataUrl.startsWith('data:image/')) {
       try {
         const parts = dataUrl.split(',');
         const mimeMatch = parts[0].match(/:(.*?);/);
         const mime = mimeMatch ? mimeMatch[1] : 'image/png';
-        const byteCharacters = atob(parts[1]);
-        const byteNumbers = new Array(byteCharacters.length);
-        for (let i = 0; i < byteCharacters.length; i++) {
-          byteNumbers[i] = byteCharacters.charCodeAt(i);
-        }
-        const byteArray = new Uint8Array(byteNumbers);
-        const blob = new Blob([byteArray], { type: mime });
+        const byteArray = decodificarBase64ParaBytes(parts[1]);
+        const blob = new Blob([new Uint8Array(byteArray)], { type: mime });
         const blobUrl = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = blobUrl;
@@ -728,27 +1298,12 @@ export function descarregarPdfSeguro(
       }
     }
 
-    const isPlaceholderSample = !dataUrl || 
-      dataUrl.includes('JVBERi0xLjQKJcTl8uXrp/Og0MTGCjQgMCBvYmoKPDwKL0NyZWF0b3IgKFBvcnRhbCBNdW5pY2lwYWwgZGUgQ2FjdWFjby') || 
-      dataUrl.length < 1500;
-
-    // 2. Se temos dados de fallback autênticos e o dataUrl é o sample placeholder ou está ausente, gera o PDF timbrado oficial
-    if (dadosFallback && isPlaceholderSample) {
-      descarregarPdfProtocolo(dadosFallback, safeName);
-      return;
-    }
-
-    // 3. Se tem dataUrl válido base64 (documento PDF real carregado)
+    // 4. Se tem dataUrl válido base64 (documento PDF real carregado)
     if (dataUrl && dataUrl.startsWith('data:application/pdf;base64,')) {
       try {
         const base64Data = dataUrl.split(',')[1];
-        const byteCharacters = atob(base64Data);
-        const byteNumbers = new Array(byteCharacters.length);
-        for (let i = 0; i < byteCharacters.length; i++) {
-          byteNumbers[i] = byteCharacters.charCodeAt(i);
-        }
-        const byteArray = new Uint8Array(byteNumbers);
-        const blob = new Blob([byteArray], { type: 'application/pdf' });
+        const byteArray = decodificarBase64ParaBytes(base64Data);
+        const blob = new Blob([new Uint8Array(byteArray)], { type: 'application/pdf' });
         const blobUrl = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = blobUrl;
@@ -761,12 +1316,6 @@ export function descarregarPdfSeguro(
       } catch (e) {
         console.warn('Fallback para download de PDF:', e);
       }
-    }
-
-    // 4. Se temos dados de fallback para gerar PDF autêntico
-    if (dadosFallback) {
-      descarregarPdfProtocolo(dadosFallback, safeName);
-      return;
     }
 
     // 5. Fallback genérico para dataUrl existente

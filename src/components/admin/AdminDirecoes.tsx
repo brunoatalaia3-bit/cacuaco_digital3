@@ -34,7 +34,14 @@ import { getDefaultDirectorPhoto } from '../../data/direcoesEntidadesData';
 import { getStoredComunicadosInstitucionais, getStoredProtocols } from '../../data/municipalStore';
 import { sortByArrivalOrder } from '../../utils/protocolDeduplication';
 import { matchesProtocolToDirecao } from '../../utils/rbac';
-import { descarregarPdfSeguro, converterProtocoloParaPdfOptions } from '../../utils/pdfDocumentGenerator';
+import { 
+  descarregarPdfSeguro, 
+  converterProtocoloParaPdfOptions,
+  converterComunicadoParaPdfOptions,
+  extrairAnexosProtocolo,
+  extrairAnexosComunicado,
+  descarregarPdfUnificado
+} from '../../utils/pdfDocumentGenerator';
 
 interface AdminDirecoesProps {
   onShowFeedback: (msg: string) => void;
@@ -1313,10 +1320,12 @@ export const AdminDirecoes: React.FC<AdminDirecoesProps> = ({
                           <button
                             type="button"
                             onClick={() => {
-                              const nome = c.documentoPdf?.nome || `Oficio_${c.numeroOficio || c.id}.pdf`;
-                              const dataUrl = c.documentoPdf?.dataUrl;
-                              descarregarPdfSeguro(nome, dataUrl);
-                              onShowFeedback(`A descarregar ${nome}`);
+                              const num = c.protocolo || c.numeroOficio || c.id;
+                              const nome = `Processo_${num.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
+                              const opts = converterComunicadoParaPdfOptions(c, activeDirecao.nome || 'Direção Municipal');
+                              const anexos = extrairAnexosComunicado(c);
+                              void descarregarPdfUnificado(opts, anexos, nome);
+                              onShowFeedback(`A descarregar PDF oficial unificado (${nome})`);
                             }}
                             className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 self-start sm:self-auto"
                           >
@@ -1386,10 +1395,10 @@ export const AdminDirecoes: React.FC<AdminDirecoesProps> = ({
                             type="button"
                             onClick={() => {
                               const opts = converterProtocoloParaPdfOptions(p);
-                              const nome = `Ficha_Protocolo_${p.protocolo.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
-                              const dataUrl = p.dadosCriacaoEntidade?.documentoPdf?.dataUrl || p.documentoPdf?.dataUrl;
-                              descarregarPdfSeguro(nome, dataUrl, opts);
-                              onShowFeedback(`A descarregar ficha oficial do protocolo ${p.protocolo}`);
+                              const anexos = extrairAnexosProtocolo(p);
+                              const nome = `Processo_${p.protocolo.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
+                              void descarregarPdfUnificado(opts, anexos, nome);
+                              onShowFeedback(`A descarregar ficha oficial unificada do protocolo ${p.protocolo}`);
                             }}
                             className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 self-start sm:self-auto"
                           >

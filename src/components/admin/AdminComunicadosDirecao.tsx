@@ -11,6 +11,15 @@ import {
   saveStoredComunicadosInstitucionais 
 } from '../../data/municipalStore';
 import { ModalEnviarComunicado } from './ModalEnviarComunicado';
+import { 
+  descarregarPdfProtocolo, 
+  descarregarPdfSeguro, 
+  converterComunicadoParaPdfOptions,
+  extrairAnexosComunicado,
+  descarregarPdfUnificado,
+  PdfDocumentOptions 
+} from '../../utils/pdfDocumentGenerator';
+import { resolverDataUrlDocumento } from '../../utils/attachmentStorage';
 
 interface AdminComunicadosDirecaoProps {
   direcaoFiltroId?: string; // e.g. 'educacao', 'saude', etc. Se omitido, permite todas
@@ -116,6 +125,25 @@ export const AdminComunicadosDirecao: React.FC<AdminComunicadosDirecaoProps> = (
     }
 
     setSelectedComunicado(null);
+  };
+
+  const handleDownloadFichaOficialComunicado = async (item: ComunicadoInstitucional) => {
+    const num = item.protocolo || item.numeroOficio || item.id;
+    const pdfOpts = converterComunicadoParaPdfOptions(item, direcaoNome);
+    const anexos = extrairAnexosComunicado(item);
+    const fileName = `Processo_${num.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
+    await descarregarPdfUnificado(pdfOpts, anexos, fileName);
+    if (onShowFeedback) {
+      onShowFeedback(
+        anexos.length > 0
+          ? `A descarregar PDF unificado (Ficha Oficial + Anexo) ${fileName}...`
+          : `A descarregar Ficha Oficial ${fileName}...`
+      );
+    }
+  };
+
+  const handleDownloadPdfAnexoComunicado = async (item: ComunicadoInstitucional) => {
+    await handleDownloadFichaOficialComunicado(item);
   };
 
   return (
@@ -351,18 +379,29 @@ export const AdminComunicadosDirecao: React.FC<AdminComunicadosDirecaoProps> = (
                   </div>
                 </div>
 
-                {/* Botões de Ação: Download PDF e Despacho */}
-                <div className="flex items-center gap-2 shrink-0">
-                  {/* BOTÃO PRINCIPAL DE DOWNLOAD DO PDF */}
-                  <a
-                    href={item.documentoPdf.dataUrl}
-                    download={item.documentoPdf.nome}
-                    className="px-3.5 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
-                    title={`Descarregar ${item.documentoPdf.nome}`}
+                {/* Botões de Ação: Ficha Oficial, Download PDF Anexo e Despacho */}
+                <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadFichaOficialComunicado(item)}
+                    className="px-3.5 py-2 bg-[#1054A3] hover:bg-blue-800 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+                    title="Descarregar Ficha Oficial timbrada em PDF"
                   >
-                    <FileDown className="w-4 h-4" />
-                    <span>Baixar PDF</span>
-                  </a>
+                    <FileText className="w-4 h-4" />
+                    <span>Ficha Oficial</span>
+                  </button>
+
+                  {item.documentoPdf && (
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadPdfAnexoComunicado(item)}
+                      className="px-3.5 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+                      title={`Descarregar ${item.documentoPdf.nome}`}
+                    >
+                      <FileDown className="w-4 h-4" />
+                      <span>Baixar PDF</span>
+                    </button>
+                  )}
 
                   {/* Botão de Análise / Despacho */}
                   <button

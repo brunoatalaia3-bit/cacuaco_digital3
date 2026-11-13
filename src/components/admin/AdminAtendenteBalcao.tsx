@@ -34,7 +34,19 @@ import {
   addNotification
 } from '../../data/municipalStore';
 import { LISTA_DIRECOES_MUNICIPAIS, matchesProtocolToDirecao } from '../../utils/rbac';
-import { descarregarPdfSeguro, converterProtocoloParaPdfOptions, gerarPdfDataUrl } from '../../utils/pdfDocumentGenerator';
+import { 
+  descarregarPdfSeguro, 
+  descarregarPdfProtocolo, 
+  converterProtocoloParaPdfOptions, 
+  converterComunicadoParaPdfOptions,
+  extrairAnexosProtocolo,
+  extrairAnexosComunicado,
+  gerarPdfUnificadoDataUrl,
+  descarregarPdfUnificado,
+  PdfDocumentOptions,
+  PdfAttachmentInput
+} from '../../utils/pdfDocumentGenerator';
+import { resolverDataUrlDocumento } from '../../utils/attachmentStorage';
 import { ComunicadoInstitucional } from '../../types';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { db } from '../../firebase/config';
@@ -219,10 +231,23 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
         label = 'Conselhos Municipais';
       }
 
+      const isPlaceholderDataUrl = (url?: string) =>
+        !url ||
+        url.length < 1500 ||
+        url.includes('JVBERi0xLjQKJcTl8uXrp/Og0MTGCjQgMCBvYmoKPDwKL0NyZWF0b3IgKFBvcnRhbCBNdW5pY2lwYWwgZGUgQ2FjdWFjby');
+
+      const entPdf = p.dadosCriacaoEntidade?.documentoPdf;
+      const nonFichaEntPdf = entPdf && !entPdf.nome.toLowerCase().includes('ficha') && !isPlaceholderDataUrl(entPdf.dataUrl)
+        ? entPdf
+        : undefined;
+      const nonFichaProtPdf = p.documentoPdf && !p.documentoPdf.nome.toLowerCase().includes('ficha') && !isPlaceholderDataUrl(p.documentoPdf.dataUrl)
+        ? p.documentoPdf
+        : undefined;
+
       const docAnexo = p.documentoAnexo || (p.anexos && p.anexos.length > 0 ? {
         nome: p.anexos[0].nomeOriginal,
         dataUrl: p.anexos[0].urlPreview
-      } : (p.documentoPdf && !p.documentoPdf.nome.toLowerCase().includes('ficha_oficial') ? p.documentoPdf : undefined));
+      } : (nonFichaEntPdf || nonFichaProtPdf));
 
       lista.push({
         id: `prot-${p.id}`,
@@ -239,7 +264,7 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
         prioridade: p.prioridade || 'Normal',
         mensagem: p.mensagem || '',
         rawProtocol: p,
-        documentoPdf: p.documentoPdf,
+        documentoPdf: p.fichaOficialPdf || p.documentoPdf,
         documentoAnexo: docAnexo,
         fotoUrl: p.fotoUrl || p.dadosCriacaoEntidade?.foto_url || p.dadosCriacaoEntidade?.imagens?.[0]
       });
@@ -262,6 +287,11 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
         label = 'Conselhos Municipais';
       }
 
+      const comDocPdf = c.documentoPdf;
+      const comNonFichaPdf = comDocPdf && !comDocPdf.nome.toLowerCase().includes('ficha') && comDocPdf.dataUrl && comDocPdf.dataUrl.length >= 1500 && !comDocPdf.dataUrl.includes('JVBERi0xLjQKJcTl8uXrp/Og0MTGC')
+        ? comDocPdf
+        : undefined;
+
       lista.push({
         id: `com-${c.id}`,
         tipoItem: 'comunicado',
@@ -277,7 +307,8 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
         prioridade: c.urgencia || 'Normal',
         mensagem: c.mensagem || '',
         rawComunicado: c,
-        documentoPdf: c.documentoPdf
+        documentoPdf: c.fichaOficialPdf || c.documentoPdf,
+        documentoAnexo: c.documentoAnexo || comNonFichaPdf
       });
     });
 
@@ -485,25 +516,71 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
     }
   };
 
-  // Descarregar ou abrir Ficha Oficial em PDF
-  const handleBaixarFichaOficial = (item: ItemDocumentoUnificado) => {
-    if (item.documentoPdf?.dataUrl) {
+  // Descarregar ou abrir Ficha Oficial unificada com os anexos do munícipe em PDF único
+  const handleBaixarFichaOficial = async (item: ItemDocumentoUnificado) => {
+    const cleanNum = (item.numero || 'PROC').replace(/[^a-zA-Z0-9_-]/g, '_');
+    const fileName = `Processo_${cleanNum}.pdf`;
+
+    let options: PdfDocumentOptions | undefined = item.rawProtocol
+      ? converterProtocoloParaPdfOptions(item.rawProtocol)
+      : undefined;
+
+    if (!options && item.rawComunicado) {
+      options = converterComunicadoParaPdfOptions(item.rawComunicado, item.destinatario || 'Secretaria Geral');
+    }
+
+    if (!options) {
+      options = {
+        titulo: 'FICHA OFICIAL DE ATENDIMENTO AO MUNÍCIPE',
+        numeroProtocolo: item.numero,
+        cidadaoNome: item.remetente || 'Munícipe / Solicitante',
+        cidadaoTelefone: '+244 923 000 000',
+        distrito: 'Cacuaco',
+        bairro: 'Vila Sede',
+        assunto: item.titulo,
+        mensagem: item.mensagem || 'Documento registado na Administração Municipal de Cacuaco.',
+        dataSubmissao: item.dataHora,
+        setorResponsavel: item.destinatario || 'Secretaria Geral',
+        status: item.status || 'Recebido'
+      };
+    }
+
+    const anexos: PdfAttachmentInput[] = item.rawProtocol
+      ? extrairAnexosProtocolo(item.rawProtocol)
+      : item.rawComunicado
+        ? extrairAnexosComunicado(item.rawComunicado)
+        : (item.documentoAnexo ? [item.documentoAnexo] : []);
+
+    if (anexos.length === 0 && item.documentoAnexo) {
+      anexos.push(item.documentoAnexo);
+    }
+
+    if (anexos.length === 0 && item.documentoPdf) {
+      anexos.push(item.documentoPdf);
+    }
+
+    const dataUrl = await gerarPdfUnificadoDataUrl(options, anexos);
+    if (dataUrl) {
       setSelectedPdfModal({
-        nome: item.documentoPdf.nome || `Ficha_Oficial_${item.numero}.pdf`,
-        dataUrl: item.documentoPdf.dataUrl
+        nome: fileName,
+        dataUrl
       });
-      return;
+    } else {
+      await descarregarPdfUnificado(options, anexos, fileName);
     }
 
-    if (item.rawProtocol) {
-      const options = converterProtocoloParaPdfOptions(item.rawProtocol);
-      const dataUrl = gerarPdfDataUrl(options);
-      descarregarPdfSeguro(`Ficha_Oficial_${item.numero}.pdf`, dataUrl, options);
-      if (onShowFeedback) onShowFeedback('Ficha oficial gerada com sucesso.');
-      return;
+    if (onShowFeedback) {
+      onShowFeedback(
+        anexos.length > 0
+          ? 'PDF unificado gerado com Ficha Oficial e anexo do munícipe.'
+          : 'Ficha oficial gerada com sucesso.'
+      );
     }
+  };
 
-    if (onShowFeedback) onShowFeedback('Documento PDF não disponível para visualização direta.');
+  // Abrir ou descarregar anexo sempre unificado com a Ficha Oficial
+  const handleAbrirDocAnexo = async (item: ItemDocumentoUnificado) => {
+    await handleBaixarFichaOficial(item);
   };
 
   return (
@@ -708,10 +785,7 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
                     {item.documentoAnexo && (
                       <button
                         type="button"
-                        onClick={() => setSelectedPdfModal({
-                          nome: item.documentoAnexo?.nome || 'Anexo_Utente.pdf',
-                          dataUrl: item.documentoAnexo?.dataUrl || ''
-                        })}
+                        onClick={() => handleAbrirDocAnexo(item)}
                         className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-semibold rounded-md border border-amber-300 flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
                         title="Ver documento ou comprovativo anexado pelo utente"
                       >
@@ -926,14 +1000,14 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
               </div>
               <div className="flex items-center gap-2">
                 {selectedPdfModal.dataUrl && (
-                  <a
-                    href={selectedPdfModal.dataUrl}
-                    download={selectedPdfModal.nome}
-                    className="p-1.5 hover:bg-white/20 rounded-lg text-white transition-colors flex items-center gap-1 text-xs font-semibold"
+                  <button
+                    type="button"
+                    onClick={() => descarregarPdfSeguro(selectedPdfModal.nome, selectedPdfModal.dataUrl)}
+                    className="p-1.5 hover:bg-white/20 rounded-lg text-white transition-colors flex items-center gap-1 text-xs font-semibold cursor-pointer"
                   >
                     <Download className="w-4 h-4" />
                     <span className="hidden sm:inline">Descarregar</span>
-                  </a>
+                  </button>
                 )}
                 <button
                   type="button"

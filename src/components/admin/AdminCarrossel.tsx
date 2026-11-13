@@ -41,8 +41,9 @@ interface AdminCarrosselProps {
 }
 
 export const AdminCarrossel: React.FC<AdminCarrosselProps> = ({ onShowFeedback, currentUser }) => {
-  // Permissões: Gestor de Conteúdo (Nível 7), Administrador Geral (Nível 1) e Administrador Auxiliar/Adjunto (Nível 2)
+  // Permissões: Administrador da Plataforma Digital, Administrador Geral e Admin Técnico
   const isAuthorized = !currentUser || 
+    currentUser.nivel === 'admin_plataforma' || 
     currentUser.nivel === 'gestor_conteudo' || 
     currentUser.nivel === 'admin_geral' || 
     currentUser.nivel === 'admin_auxiliar' || 
@@ -123,7 +124,7 @@ export const AdminCarrossel: React.FC<AdminCarrosselProps> = ({ onShowFeedback, 
     }
 
     if (!isAuthorized) {
-      onShowFeedback('Ação Bloqueada: Apenas o Gestor de Conteúdo pode adicionar ou editar fotografias no carrossel.');
+      onShowFeedback('Ação Bloqueada: Apenas o Administrador da Plataforma Digital pode adicionar ou editar fotografias no carrossel.');
       return;
     }
 
@@ -172,7 +173,7 @@ export const AdminCarrossel: React.FC<AdminCarrosselProps> = ({ onShowFeedback, 
 
   const handleToggleAtivo = (slideId: string) => {
     if (!isAuthorized) {
-      onShowFeedback('Ação restrita ao Gestor de Conteúdo.');
+      onShowFeedback('Ação restrita ao Administrador da Plataforma Digital.');
       return;
     }
     const updated = slides.map(s => {
@@ -187,7 +188,7 @@ export const AdminCarrossel: React.FC<AdminCarrosselProps> = ({ onShowFeedback, 
 
   const handleDeleteSlide = (slideId: string) => {
     if (!isAuthorized) {
-      onShowFeedback('Ação restrita ao Gestor de Conteúdo.');
+      onShowFeedback('Ação restrita ao Administrador da Plataforma Digital.');
       return;
     }
     if (slides.length <= 1) {
@@ -220,7 +221,7 @@ export const AdminCarrossel: React.FC<AdminCarrosselProps> = ({ onShowFeedback, 
 
   const handleResetDefaults = () => {
     if (!isAuthorized) {
-      onShowFeedback('Ação Bloqueada: Apenas o Gestor de Conteúdo pode alterar ou restaurar fotografias do carrossel.');
+      onShowFeedback('Ação Bloqueada: Apenas o Administrador da Plataforma Digital pode alterar ou restaurar fotografias do carrossel.');
       return;
     }
     if (confirm('Deseja restaurar as 6 fotografias oficiais padrão da Administração no carrossel?')) {
@@ -246,11 +247,11 @@ export const AdminCarrossel: React.FC<AdminCarrosselProps> = ({ onShowFeedback, 
                 Modo de Consulta & Supervisão
               </span>
               <span className="bg-amber-100 text-amber-900 font-bold px-2 py-0.5 rounded text-[10px]">
-                Apenas Gestor de Conteúdo pode postar/publicar
+                Apenas Administrador da Plataforma Digital pode postar/publicar
               </span>
             </div>
             <p className="text-slate-700 leading-relaxed font-medium">
-              Conforme as diretrizes institucionais, a <strong>publicação, adição, ordenação e gestão de fotografias no Carrossel da Página Inicial</strong> é de <strong>competência exclusiva do Gestor de Conteúdo (Nível 7 – Comunicação Social & Imprensa)</strong>. Os restantes perfis têm acesso de consulta para acompanhamento e supervisão.
+              Conforme as diretrizes institucionais, a <strong>publicação, adição, ordenação e gestão de fotografias no Carrossel da Página Inicial</strong> é de <strong>competência exclusiva do Administrador da Plataforma Digital</strong>. Os restantes perfis têm acesso de consulta para acompanhamento e supervisão.
             </p>
           </div>
         </div>
@@ -299,7 +300,7 @@ export const AdminCarrossel: React.FC<AdminCarrosselProps> = ({ onShowFeedback, 
             ) : (
               <span className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-slate-500 bg-slate-100 rounded-xl border border-slate-200">
                 <Lock className="w-3.5 h-3.5 text-amber-500" />
-                <span>Exclusivo Gestor de Conteúdo</span>
+                <span>Exclusivo Administrador da Plataforma Digital</span>
               </span>
             )}
           </div>

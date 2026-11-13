@@ -181,7 +181,7 @@ export const AdminAprovacoes: React.FC<AdminAprovacoesProps> = ({
             </div>
             <p className="text-slate-600 text-[11px] leading-relaxed">
               Notícias, Eventos e Fotos da Galeria: 
-              <strong className="text-slate-800"> Operador → Gestor de Conteúdo</strong> (sem necessidade de aprovação do Diretor da Escola/Unidade).
+              <strong className="text-slate-800"> Operador → Administrador da Plataforma Digital</strong> (sem necessidade de aprovação do Diretor da Escola/Unidade).
             </p>
           </div>
         </div>

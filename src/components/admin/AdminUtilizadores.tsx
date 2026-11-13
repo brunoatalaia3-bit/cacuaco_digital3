@@ -13,6 +13,7 @@ import {
   updateStoredUser, 
   deleteStoredUser,
   getStoredInstituicoes,
+  deduplicateAndNormalizeUsers,
   INITIAL_USERS 
 } from '../../data/municipalStore';
 import { apiCriarUtilizador, apiListarUtilizadores, apiEliminarUtilizador } from '../../services/apiConfig';
@@ -225,13 +226,13 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
         if (!hasAdminGeral) mapped.unshift(INITIAL_USERS[0]);
         if (!hasAdminAdjunto) mapped.push(INITIAL_USERS[1]);
 
-        setUtilizadores(mapped);
+        setUtilizadores(deduplicateAndNormalizeUsers(mapped));
         return;
       }
     } catch (err) {
       console.warn('Falha ao listar utilizadores na base remota:', err);
     }
-    setUtilizadores(localUsers);
+    setUtilizadores(deduplicateAndNormalizeUsers(localUsers));
   };
 
   useEffect(() => {
@@ -272,8 +273,9 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
         if (!hasAdminGeral) mapped.unshift(INITIAL_USERS[0]);
         if (!hasAdminAdjunto) mapped.push(INITIAL_USERS[1]);
 
-        setUtilizadores(mapped);
-        saveStoredUsers(mapped);
+        const normalized = deduplicateAndNormalizeUsers(mapped);
+        setUtilizadores(normalized);
+        saveStoredUsers(normalized);
       }
     });
 
@@ -535,6 +537,17 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
       return;
     }
 
+    // Regra Municipal: Só pode existir uma única conta para Administrador da Plataforma Digital
+    if (formData.nivel === 'admin_plataforma' || (formData.nivel as string) === 'gestor_conteudo') {
+      const platExistente = utilizadores.find(
+        u => u.nivel === 'admin_plataforma' || (u.nivel as string) === 'gestor_conteudo'
+      );
+      if (platExistente) {
+        alert(`AÇÃO BLOQUEADA: Só pode existir uma única conta de Administrador da Plataforma Digital no sistema (${platExistente.nome} - ${platExistente.email}).`);
+        return;
+      }
+    }
+
     // Regra Municipal: Cada Direção só pode ter 1 Gestor Titular ativo
     if (formData.nivel === 'gestor_direcao' || formData.nivel === 'gestor_institucional') {
       const titularAtual = getGestorDirecaoTitular(formData.direcaoId);
@@ -583,7 +596,7 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
         email: cleanEmail,
         senha: formData.senha,
         cargo: formData.cargo.trim(),
-        nivel: formData.nivel,
+        nivel: (formData.nivel as string) === 'gestor_conteudo' ? 'admin_plataforma' : formData.nivel,
         ambitoTipo: formData.ambitoTipo,
         direcaoId: (formData.ambitoTipo === 'direcao' || formData.ambitoTipo === 'instituicao') ? formData.direcaoId : undefined,
         instituicoesIds: formData.ambitoTipo === 'instituicao' ? formData.instituicoesIds.slice(0, 1) : undefined,
@@ -638,6 +651,19 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
     e.preventDefault();
     if (!editingUser) return;
 
+    // Regra Municipal: Só pode existir uma única conta para Administrador da Plataforma Digital
+    if (formData.nivel === 'admin_plataforma' || (formData.nivel as string) === 'gestor_conteudo') {
+      const platExistente = utilizadores.find(
+        u =>
+          String(u.id) !== String(editingUser.id) &&
+          (u.nivel === 'admin_plataforma' || (u.nivel as string) === 'gestor_conteudo')
+      );
+      if (platExistente) {
+        alert(`AÇÃO BLOQUEADA: Só pode existir uma única conta de Administrador da Plataforma Digital no sistema (${platExistente.nome} - ${platExistente.email}).`);
+        return;
+      }
+    }
+
     // Regra Municipal: Cada Direção só pode ter 1 Gestor Titular ativo
     if (formData.nivel === 'gestor_direcao' || formData.nivel === 'gestor_institucional') {
       const titularAtual = getGestorDirecaoTitular(formData.direcaoId, editingUser.id);
@@ -681,7 +707,7 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
       email: formData.email.trim().toLowerCase(),
       senha: formData.senha,
       cargo: formData.cargo.trim(),
-      nivel: formData.nivel,
+      nivel: (formData.nivel as string) === 'gestor_conteudo' ? 'admin_plataforma' : formData.nivel,
       ambitoTipo: formData.ambitoTipo,
       direcaoId: (formData.ambitoTipo === 'direcao' || formData.ambitoTipo === 'instituicao') ? formData.direcaoId : undefined,
       instituicoesIds: formData.ambitoTipo === 'instituicao' ? formData.instituicoesIds.slice(0, 1) : undefined,
@@ -1654,8 +1680,8 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
                       u.nivel === 'admin_auxiliar' ? 'bg-indigo-100 text-indigo-900 border-indigo-300' :
                       u.nivel === 'gestor_institucional' || u.nivel === 'gestor_direcao' ? 'bg-blue-100 text-blue-900 border-blue-300' :
                       (u.nivel as string) === 'ROLE_DIRECTOR' || (u.nivel as string) === 'director' || (u.nivel as string) === 'ponto_focal_instituicao' || (u.nivel as string) === 'ROLE_INSTITUTION_FOCAL_POINT' || (u.nivel as string) === 'gestor_instituicao' || (u.nivel as string) === 'operador_institucional' || (u.nivel as string) === 'operador' || u.nivel === 'coordenador_instituicao' ? 'bg-cyan-100 text-cyan-900 border-cyan-300' :
-                      u.nivel === 'atendimento_municipe' || (u.nivel as string) === 'atendente' ? 'bg-teal-100 text-teal-900 border-teal-300' :
-                      u.nivel === 'gestor_conteudo' ? 'bg-rose-100 text-rose-900 border-rose-300' :
+                      u.nivel === 'secretaria_geral' || u.nivel === 'atendimento_municipe' || (u.nivel as string) === 'atendente' ? 'bg-teal-100 text-teal-900 border-teal-300' :
+                      u.nivel === 'admin_plataforma' || (u.nivel as string) === 'gestor_conteudo' ? 'bg-rose-100 text-rose-900 border-rose-300' :
                       'bg-slate-100 text-slate-700 border-slate-300'
                     }`}>
                       {getNivelBadge(u.nivel, u.direcaoId, u.instituicoesIds, u.instituicaoDesignada, u.cargo)}

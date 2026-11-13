@@ -2644,7 +2644,18 @@ export const sincronizarProtocolosComFirestore = async (): Promise<CitizenProtoc
           prioridade: (item.prioridade || localExistente?.prioridade || 'Média') as any,
           assunto: item.assunto || localExistente?.assunto || 'Solicitação',
           mensagem: item.mensagem || item.descricao || localExistente?.mensagem || '',
-          anexos: localExistente?.anexos || [],
+          anexos: (Array.isArray(item.anexos) && item.anexos.length > 0) ? item.anexos : (localExistente?.anexos || []),
+          documentoAnexo: item.documentoAnexo || localExistente?.documentoAnexo,
+          fichaOficialPdf: item.fichaOficialPdf || localExistente?.fichaOficialPdf,
+          documentoPdf: item.documentoPdf || localExistente?.documentoPdf,
+          fotoUrl: item.fotoUrl || localExistente?.fotoUrl,
+          dadosConvocatoria: item.dadosConvocatoria || localExistente?.dadosConvocatoria,
+          canalOrigem: item.canalOrigem || localExistente?.canalOrigem,
+          conselhoAlvo: item.conselhoAlvo || localExistente?.conselhoAlvo,
+          nomeConselhoAlvo: item.nomeConselhoAlvo || localExistente?.nomeConselhoAlvo,
+          organizacaoRepresentada: item.organizacaoRepresentada || localExistente?.organizacaoRepresentada,
+          direcaoDestinoId: item.direcaoDestinoId || localExistente?.direcaoDestinoId,
+          encaminhadoPorAtendente: item.encaminhadoPorAtendente ?? localExistente?.encaminhadoPorAtendente,
           consentimentoDados: localExistente?.consentimentoDados ?? true,
           dataSubmissao: item.dataSubmissao || item.criado_em || localExistente?.dataSubmissao || new Date().toLocaleString('pt-PT'),
           setorResponsavel: item.setorResponsavel || localExistente?.setorResponsavel || 'Atendimento Geral ao Munícipe',
@@ -2653,14 +2664,16 @@ export const sincronizarProtocolosComFirestore = async (): Promise<CitizenProtoc
           respondidoPor: item.respondidoPor || localExistente?.respondidoPor || '',
           dataResposta: item.dataResposta || item.data_resposta || localExistente?.dataResposta || '',
           dadosCriacaoEntidade: item.dadosCriacaoEntidade || localExistente?.dadosCriacaoEntidade,
-          historicoTramitacao: localExistente?.historicoTramitacao || [
-            {
-              data: item.dataSubmissao || item.criado_em || new Date().toLocaleString('pt-PT'),
-              acao: 'Registado na Base de Dados Cloud Firestore',
-              responsavel: item.cidadaoNome || item.cidadao_nome || 'Munícipe',
-              setor: 'Atendimento Geral'
-            }
-          ]
+          historicoTramitacao: (Array.isArray(item.historicoTramitacao) && item.historicoTramitacao.length > 0)
+            ? item.historicoTramitacao
+            : (localExistente?.historicoTramitacao || [
+              {
+                data: item.dataSubmissao || item.criado_em || new Date().toLocaleString('pt-PT'),
+                acao: 'Registado na Base de Dados Cloud Firestore',
+                responsavel: item.cidadaoNome || item.cidadao_nome || 'Munícipe',
+                setor: 'Atendimento Geral'
+              }
+            ])
         };
       });
 
@@ -2725,8 +2738,8 @@ export function mapearDestinoInstitucional(input?: string): { id: string; nome: 
   if (s === 'todas_escolas') {
     return { id: 'todas_escolas', nome: 'Rede Escolar de Cacuaco (Todas as Escolas)', tipo: 'escola' };
   }
-  if (s === 'gestor_conteudo' || s.includes('conteúdo') || s.includes('portal') || s.includes('redação')) {
-    return { id: 'conteudo', nome: 'Gestor de Conteúdo (Redação do Portal)', tipo: 'direcao' };
+  if (s === 'admin_plataforma' || s === 'gestor_conteudo' || s.includes('plataforma') || s.includes('conteúdo') || s.includes('portal') || s.includes('redação')) {
+    return { id: 'conteudo', nome: 'Administrador da Plataforma Digital', tipo: 'direcao' };
   }
   if (s === 'admin_geral' || s.includes('gabinete do administrador') || s.includes('administração municipal')) {
     return { id: 'admin_geral', nome: 'Administração Municipal de Cacuaco', tipo: 'admin_geral' };
@@ -4415,6 +4428,100 @@ export const INITIAL_USERS: UserAccountItem[] = [
   }
 ];
 
+export const deduplicateAndNormalizeUsers = (list: UserAccountItem[]): UserAccountItem[] => {
+  if (!Array.isArray(list)) return INITIAL_USERS;
+
+  const filtered = list
+    .filter(u => (u.nivel as string) !== 'visualizador')
+    .map(u => {
+      const emailLower = (u.email || '').toLowerCase().trim();
+      const nivelStr = String(u.nivel || '').toLowerCase().trim();
+      const isPlat =
+        nivelStr === 'admin_plataforma' ||
+        nivelStr === 'gestor_conteudo' ||
+        emailLower.includes('gestor.conteudo') ||
+        emailLower.includes('imprensa.conteudo') ||
+        emailLower.includes('admin.plataforma');
+
+      if (isPlat) {
+        const cleanCargo =
+          !u.cargo ||
+          u.cargo === 'Gestor de Conteúdo' ||
+          u.cargo === 'Gestor de Conteúdos' ||
+          u.cargo.toLowerCase().includes('gestor de conteúdo')
+            ? 'Administradora da Plataforma Digital'
+            : u.cargo;
+        return {
+          ...u,
+          nivel: 'admin_plataforma' as NivelAcesso,
+          ambitoTipo: 'municipio' as const,
+          cargo: cleanCargo,
+          modulosAutorizados: ['comunicacao', 'noticias', 'carrossel', 'galeria', 'configuracoes']
+        };
+      }
+      return u;
+    });
+
+  // Garantir apenas UMA conta para Administrador da Plataforma Digital (admin_plataforma)
+  const platUsers = filtered.filter(u => u.nivel === 'admin_plataforma');
+  let primaryPlat: UserAccountItem | undefined;
+  if (platUsers.length > 0) {
+    primaryPlat =
+      platUsers.find(u => u.email.toLowerCase().includes('gestor.conteudo') || u.email.toLowerCase().includes('admin.plataforma') || u.nome.toLowerCase().includes('helena')) ||
+      platUsers[0];
+  } else {
+    primaryPlat = INITIAL_USERS.find(u => u.nivel === 'admin_plataforma');
+  }
+
+  let platAdded = false;
+  const deduped: UserAccountItem[] = [];
+  const seenEmails = new Set<string>();
+
+  for (const u of filtered) {
+    const emailKey = (u.email || '').toLowerCase().trim();
+    if (u.nivel === 'admin_plataforma') {
+      if (platAdded) continue;
+      if (primaryPlat && String(u.id) !== String(primaryPlat.id) && (u.email || '').toLowerCase().trim() !== (primaryPlat.email || '').toLowerCase().trim()) {
+        continue;
+      }
+      platAdded = true;
+    }
+    if (emailKey && seenEmails.has(emailKey)) continue;
+    if (emailKey) seenEmails.add(emailKey);
+    deduped.push(u);
+  }
+
+  if (!platAdded && primaryPlat) {
+    deduped.push(primaryPlat);
+  }
+
+  // Garantir Administrador Geral, Secretaria Geral e Admin Técnico
+  const hasAdminGeral = deduped.some(u => u.nivel === 'admin_geral' || (u.email || '').toLowerCase().includes('admin.geral'));
+  if (!hasAdminGeral) {
+    deduped.unshift(INITIAL_USERS[0]);
+  }
+
+  const hasSecGeral = deduped.some(
+    u =>
+      u.nivel === 'secretaria_geral' ||
+      (u.nivel as string) === 'atendimento_municipe' ||
+      (u.nivel as string) === 'atendente' ||
+      (u.email || '').toLowerCase().includes('secretariageral') ||
+      (u.email || '').toLowerCase().includes('atendente')
+  );
+  if (!hasSecGeral) {
+    const secUser = INITIAL_USERS.find(u => u.id === 17);
+    if (secUser) deduped.push(secUser);
+  }
+
+  const hasAdminAux = deduped.some(u => u.nivel === 'admin_auxiliar' || (u.email || '').toLowerCase().includes('admin.adjunto'));
+  if (!hasAdminAux && INITIAL_USERS[1]) {
+    deduped.push(INITIAL_USERS[1]);
+  }
+
+  return deduped;
+};
+
 export const sincronizarUtilizadoresComFirestore = async (): Promise<UserAccountItem[]> => {
   try {
     const list = await apiListarUtilizadores();
@@ -4479,7 +4586,7 @@ export const sincronizarUtilizadoresComFirestore = async (): Promise<UserAccount
       }
     }
 
-    const merged = Array.from(map.values());
+    const merged = deduplicateAndNormalizeUsers(Array.from(map.values()));
     localStorage.setItem(LOCALSTORAGE_KEY_USERS, JSON.stringify(merged));
     window.dispatchEvent(new Event('municipal_users_changed'));
     return merged;
@@ -4546,11 +4653,13 @@ export const getStoredUsers = (): UserAccountItem[] => {
           updated = true;
         }
 
-        // 3. Administrador da Plataforma Digital (antigo Gestor de Conteúdos)
+        // 3. Administrador da Plataforma Digital (único)
         const adminPlat = parsed.find(u => 
           u.nivel === 'admin_plataforma' || 
           (u.nivel as string) === 'gestor_conteudo' || 
-          u.email.includes('gestor.conteudo')
+          u.email.includes('gestor.conteudo') ||
+          u.email.includes('imprensa.conteudo') ||
+          u.email.includes('admin.plataforma')
         );
         if (adminPlat) {
           if (adminPlat.nivel !== 'admin_plataforma' || adminPlat.cargo !== 'Administradora da Plataforma Digital') {
@@ -4561,10 +4670,11 @@ export const getStoredUsers = (): UserAccountItem[] => {
           }
         }
 
-        if (updated) {
-          localStorage.setItem(LOCALSTORAGE_KEY_USERS, JSON.stringify(parsed));
+        const normalized = deduplicateAndNormalizeUsers(parsed);
+        if (updated || normalized.length !== parsed.length) {
+          localStorage.setItem(LOCALSTORAGE_KEY_USERS, JSON.stringify(normalized));
         }
-        return parsed;
+        return normalized;
       }
     }
   } catch (err) {
@@ -4598,9 +4708,12 @@ export const createStoredUser = (user: Omit<UserAccountItem, 'id'> & { id?: numb
     singleInsts = [singleInsts[0]];
   }
 
+  const normalizedNivel: NivelAcesso = (user.nivel as string) === 'gestor_conteudo' ? 'admin_plataforma' : user.nivel;
+
   const newUser: UserAccountItem = {
     ...user,
     id: userId,
+    nivel: normalizedNivel,
     email: cleanEmail,
     ambitoTipo: isCoordenadorPerfil ? 'instituicao' : user.ambitoTipo,
     instituicoesIds: singleInsts,
@@ -4609,8 +4722,12 @@ export const createStoredUser = (user: Omit<UserAccountItem, 'id'> & { id?: numb
     ultimoAcesso: user.ultimoAcesso || 'Conta ativa e operacional'
   };
 
-  const users = getStoredUsers().filter(u => u.email.toLowerCase().trim() !== cleanEmail && String(u.id) !== String(userId));
-  const updated = [newUser, ...users];
+  const users = getStoredUsers().filter(u => {
+    if (u.email.toLowerCase().trim() === cleanEmail || String(u.id) === String(userId)) return false;
+    if (normalizedNivel === 'admin_plataforma' && (u.nivel === 'admin_plataforma' || (u.nivel as string) === 'gestor_conteudo')) return false;
+    return true;
+  });
+  const updated = deduplicateAndNormalizeUsers([newUser, ...users]);
   saveStoredUsers(updated);
 
   apiCriarUtilizador({
@@ -4619,7 +4736,7 @@ export const createStoredUser = (user: Omit<UserAccountItem, 'id'> & { id?: numb
     email: cleanEmail,
     senha: user.senha || 'admin',
     cargo: user.cargo,
-    nivel: user.nivel,
+    nivel: normalizedNivel,
     ambito: isCoordenadorPerfil ? 'instituicao' : user.ambitoTipo,
     direcaoId: user.direcaoId,
     direcaoNome: user.direcaoNome,
@@ -5218,7 +5335,7 @@ export const INITIAL_EDITORIAL_SETTINGS: EditorialSettings = {
   telefoneSmsGestor: '+244 923 884 102',
   emailRedacao: 'imprensa@cacuaco.gov.ao',
   nomeMandanteConteudo: 'Diretor de Comunicação Social & Imprensa',
-  cargoMandante: 'Gestor de Conteúdo',
+  cargoMandante: 'Administrador da Plataforma Digital',
   categoriasAtivas: [
     'Educação',
     'Saúde',
@@ -5232,7 +5349,7 @@ export const INITIAL_EDITORIAL_SETTINGS: EditorialSettings = {
     'Geral'
   ],
   prazoExibicaoPadraoHoras: 168, // 7 dias
-  mensagemPadraoAprovacao: 'Aprovado pelo Gestor de Conteúdo e publicado no Portal Oficial de Cacuaco.',
+  mensagemPadraoAprovacao: 'Aprovado pelo Administrador da Plataforma Digital e publicado no Portal Oficial de Cacuaco.',
   mensagemPadraoRejeicao: 'Pauta devolvida para correção/adequação de texto e fotos.'
 };
 
@@ -5893,7 +6010,8 @@ export const inicializarSincronizacaoEmTempoReal = () => {
           formatted.push(INITIAL_USERS[1]);
         }
 
-        safeLocalStorageSet(LOCALSTORAGE_KEY_USERS, formatted);
+        const normalizedUsers = deduplicateAndNormalizeUsers(formatted);
+        safeLocalStorageSet(LOCALSTORAGE_KEY_USERS, normalizedUsers);
         window.dispatchEvent(new Event('municipal_users_changed'));
       }
     });

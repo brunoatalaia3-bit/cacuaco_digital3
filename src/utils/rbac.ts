@@ -208,11 +208,11 @@ export const INFO_NIVEIS_ACESSO: Record<string, NivelInfo> = {
       'Cadastrar novas instituições no município sob a sua tutela',
       'Supervisionar os Coordenadores de Instituição da sua Direção',
       'Definir parâmetros e autorizações da Direção',
-      'Encaminhar propostas de pautas e notícias ao Gestor de Conteúdo'
+      'Encaminhar propostas de pautas e notícias ao Administrador da Plataforma Digital'
     ],
     naoPode: [
       'Aceder a dados ou instituições de outras Direções Municipais',
-      'Publicar notícias gerais diretamente sem mediação do Gestor de Conteúdo',
+      'Publicar notícias gerais diretamente sem mediação do Administrador da Plataforma Digital',
       'Criar utilizadores de nível administrativo superior ou configurações globais'
     ],
     restricao: 'Exclusividade de mandato: Apenas 1 Gestor por Direção Municipal.'
@@ -290,22 +290,6 @@ export const INFO_NIVEIS_ACESSO: Record<string, NivelInfo> = {
     naoPode: [
       'Alterar processos administrativos e despachos internos das Direções',
       'Gerir contas ou perfis de outros utilizadores'
-    ],
-    restricao: 'Acesso restrito à comunicação e conteúdos do portal.'
-  },
-  gestor_conteudo: {
-    nivel: 'admin_plataforma',
-    numero: 3,
-    nome: 'Administrador da Plataforma Digital',
-    alcunha: 'Administrador da Plataforma',
-    badge: 'Administrador da Plataforma Digital',
-    funcao: 'Gestão da comunicação oficial, redação editorial, carrossel, galeria de fotografias e conteúdos públicos do portal.',
-    pode: [
-      'Gerir o Carrossel e Galeria do portal',
-      'Publicar notícias e reportagens municipais'
-    ],
-    naoPode: [
-      'Gerir contas de utilizadores'
     ],
     restricao: 'Acesso restrito à comunicação e conteúdos do portal.'
   }
@@ -387,8 +371,8 @@ export const getAllowedCreationLevels = (userNivel: NivelAcesso | string): Nivel
       'admin_auxiliar',
       'gestor_institucional',
       'coordenador_instituicao',
-      'atendimento_municipe',
-      'gestor_conteudo'
+      'secretaria_geral',
+      'admin_plataforma'
     ];
   }
   return [];
@@ -492,7 +476,7 @@ export const canPublishContent = (
   user: { nivel: NivelAcesso | string } | null | undefined
 ): boolean => {
   if (!user) return false;
-  return user.nivel === 'admin_plataforma' || user.nivel === 'gestor_conteudo';
+  return user.nivel === 'admin_plataforma' || (user.nivel as string) === 'gestor_conteudo';
 };
 
 export const canPerformAction = (
@@ -505,7 +489,7 @@ export const canPerformAction = (
   // Apenas o Administrador da Plataforma Digital pode postar/publicar imagens, notícias, carrossel e eventos no Portal Público
   if (contexto === 'publicacao' || contexto === 'comunicacao') {
     if (action === 'criar' || action === 'editar' || action === 'eliminar' || action === 'aprovar') {
-      return user.nivel === 'admin_plataforma' || user.nivel === 'gestor_conteudo';
+      return user.nivel === 'admin_plataforma' || (user.nivel as string) === 'gestor_conteudo';
     }
     return true; // visualizar
   }
@@ -959,13 +943,13 @@ export interface DestinatarioPermitidoOption {
   id: string;
   nome: string;
   grupo: 'Governo & Direção Tutelar' | 'Administração Municipal' | 'Portal Municipal' | 'Atendimento ao Munícipe' | 'Direções Municipais' | 'Instituições Subordinadas' | 'Administração & Suporte Técnico';
-  destinatarioTipo: 'admin_geral' | 'admin_adjunto' | 'direcao' | 'gestor_conteudo' | 'atendente' | 'escola';
+  destinatarioTipo: 'admin_geral' | 'admin_adjunto' | 'direcao' | 'admin_plataforma' | 'atendente' | 'escola';
 }
 
 /**
  * REGRAS DE ROTEAMENTO DE ENVIO DE SMS & COMUNICADOS:
  * 1. Instituições (Escolas, Hospitais, etc.): SÓ podem enviar pedidos para a sua Direção tutelar.
- * 2. Direções Municipais: Podem enviar para Admin Geral, Gestor de Conteúdo, Atendente Geral e Atendente da sua própria Direção.
+ * 2. Direções Municipais: Podem enviar para Admin Geral, Administrador da Plataforma Digital, Atendente Geral e Atendente da sua própria Direção.
  * 3. Administração Geral: Pode enviar para todas as Direções, Instituições e Atendentes.
  */
 export const getDestinatariosPermitidosEnvio = (user: {
@@ -987,7 +971,7 @@ export const getDestinatariosPermitidosEnvio = (user: {
   //    - Sua respetiva Direção Tutelar
   //    - Atendente da sua própria Direção (Atendente Setorial)
   //    - Atendente Geral (Balcão Central)
-  //    - Gestor de Conteúdo (Redação do Portal Municipal)
+  //    - Administrador da Plataforma Digital (Portal Municipal)
   if (isInstitution) {
     const governante = getDirecaoGovernanteDaInstituicao(
       user.instituicaoDesignada || user.cargo,
@@ -1020,10 +1004,10 @@ export const getDestinatariosPermitidosEnvio = (user: {
         destinatarioTipo: 'atendente'
       },
       {
-        id: 'gestor_conteudo',
-        nome: 'Gestor de Conteúdo (Redação do Portal)',
+        id: 'admin_plataforma',
+        nome: 'Administrador da Plataforma Digital',
         grupo: 'Portal Municipal',
-        destinatarioTipo: 'gestor_conteudo'
+        destinatarioTipo: 'admin_plataforma'
       }
     ];
 
@@ -1038,7 +1022,7 @@ export const getDestinatariosPermitidosEnvio = (user: {
   // 2. REGRA: Direções Municipais podem enviar para:
   //    - Admin Geral (Administração Municipal)
   //    - Admin Técnico (Criação, Eliminação e Retificação de Contas)
-  //    - Gestor de Conteúdo (Redação do Portal)
+  //    - Administrador da Plataforma Digital (Portal)
   //    - Atendente Geral (Balcão Único Central)
   //    - Atendente da sua respetiva Direção
   //    - Instituições da sua própria área
@@ -1067,10 +1051,10 @@ export const getDestinatariosPermitidosEnvio = (user: {
         destinatarioTipo: 'admin_adjunto'
       },
       {
-        id: 'gestor_conteudo',
-        nome: 'Gestor de Conteúdo (Redação do Portal Municipal)',
+        id: 'admin_plataforma',
+        nome: 'Administrador da Plataforma Digital',
         grupo: 'Portal Municipal',
-        destinatarioTipo: 'gestor_conteudo'
+        destinatarioTipo: 'admin_plataforma'
       },
       {
         id: 'atendente_geral',
@@ -1138,11 +1122,11 @@ export const getDestinatariosPermitidosEnvio = (user: {
     }
   }
 
-  // 4. ADMIN GERAL / ADMIN AUXILIAR: Envia para todas as Direções, Atendentes, Gestor de Conteúdo e Escolas
+  // 4. ADMIN GERAL / ADMIN AUXILIAR: Envia para todas as Direções, Atendentes, Administrador da Plataforma Digital e Escolas
   const allOptions: DestinatarioPermitidoOption[] = [
     { id: 'admin_geral', nome: 'Gabinete do Administrador Geral', grupo: 'Administração Municipal', destinatarioTipo: 'admin_geral' },
     { id: 'admin_auxiliar', nome: 'Admin Técnico (Criação, Eliminação & Retificação de Contas)', grupo: 'Administração & Suporte Técnico', destinatarioTipo: 'admin_adjunto' },
-    { id: 'gestor_conteudo', nome: 'Gestor de Conteúdo (Redação do Portal)', grupo: 'Portal Municipal', destinatarioTipo: 'gestor_conteudo' },
+    { id: 'admin_plataforma', nome: 'Administrador da Plataforma Digital', grupo: 'Portal Municipal', destinatarioTipo: 'admin_plataforma' },
     { id: 'atendente_geral', nome: 'Atendente Geral (Balcão Central)', grupo: 'Atendimento ao Munícipe', destinatarioTipo: 'atendente' }
   ];
 

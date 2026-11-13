@@ -812,7 +812,7 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
                 <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/80 flex items-center justify-between gap-3 text-xs">
                   <div className="space-y-0.5">
                     <span className="font-bold text-slate-900">Comunicação Oficial & Notícias</span>
-                    <p className="text-[11px] text-slate-500">Encaminhe pautas e comunicados da escola ao Gestor de Conteúdo</p>
+                    <p className="text-[11px] text-slate-500">Encaminhe pautas e comunicados da escola ao Administrador da Plataforma Digital</p>
                   </div>
                   {onNavigateToNoticias && (
                     <button

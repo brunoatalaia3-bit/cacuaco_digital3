@@ -100,11 +100,11 @@ export const ModalEnviarComunicado: React.FC<ModalEnviarComunicadoProps> = ({
       grupo: 'Atendimento ao Munícipe'
     },
     {
-      id: 'gestor_conteudo',
-      valor: 'gestor_conteudo',
-      tipo: 'gestor_conteudo' as const,
-      nome: 'Gestor de Conteúdo (Redação do Portal)',
-      badge: 'Redação / Imprensa',
+      id: 'admin_plataforma',
+      valor: 'admin_plataforma',
+      tipo: 'admin_plataforma' as const,
+      nome: 'Administrador da Plataforma Digital',
+      badge: 'Plataforma Digital',
       grupo: 'Portal Municipal'
     }
   ];
@@ -184,7 +184,7 @@ export const ModalEnviarComunicado: React.FC<ModalEnviarComunicadoProps> = ({
 
     try {
       const canalEscolhido = canaisAutorizados.find(c => c.id === destinatarioId) || canaisAutorizados[0];
-      const isConteudo = canalEscolhido.tipo === 'gestor_conteudo';
+      const isConteudo = canalEscolhido.tipo === 'admin_plataforma';
       const isAtendente = canalEscolhido.tipo === 'atendente';
 
       let fluxoFinal: any = 'escola_para_direcao';
@@ -193,7 +193,7 @@ export const ModalEnviarComunicado: React.FC<ModalEnviarComunicadoProps> = ({
 
       if (isConteudo) {
         fluxoFinal = 'instituicao_para_portal';
-        destTipo = 'gestor_conteudo';
+        destTipo = 'admin_plataforma';
         dirDestinoId = 'conteudo';
       } else if (isAtendente) {
         fluxoFinal = 'escola_para_atendente';
@@ -248,7 +248,7 @@ export const ModalEnviarComunicado: React.FC<ModalEnviarComunicadoProps> = ({
                 Comunicação Institucional
               </h3>
               <p className="text-xs text-blue-100 font-medium">
-                Envio direto à Direção Tutelar, Atendente Setorial/Geral ou Gestor de Conteúdo
+                Envio direto à Direção Tutelar, Atendente Setorial/Geral ou Administrador da Plataforma Digital
               </p>
             </div>
           </div>
@@ -269,7 +269,7 @@ export const ModalEnviarComunicado: React.FC<ModalEnviarComunicadoProps> = ({
           <div className="p-3 bg-blue-50/80 border border-blue-200 rounded-xl flex items-start gap-2.5 text-xs text-blue-900">
             <Building2 className="w-4 h-4 text-[#1054A3] shrink-0 mt-0.5" />
             <div className="leading-relaxed">
-              <strong>Canal Oficial de Tramitação Institucional:</strong> As comunicações institucionais de escolas, hospitais e unidades municipais tramitam diretamente para a Direção Tutelar, Atendente competente ou Gestor de Conteúdo do Portal, com comprovativo digital.
+              <strong>Canal Oficial de Tramitação Institucional:</strong> As comunicações institucionais de escolas, hospitais e unidades municipais tramitam diretamente para a Direção Tutelar, Atendente competente ou Administrador da Plataforma Digital do Portal, com comprovativo digital.
             </div>
           </div>
 
@@ -292,7 +292,7 @@ export const ModalEnviarComunicado: React.FC<ModalEnviarComunicadoProps> = ({
                 ))}
               </select>
               <p className="text-[10px] text-blue-700 mt-1 font-medium">
-                Regra Municipal: Comunicações da instituição autorizadas com a sua Direção Tutelar ({tutelar.sigla}), Atendente Setorial ou Geral, e Gestor de Conteúdo.
+                Regra Municipal: Comunicações da instituição autorizadas com a sua Direção Tutelar ({tutelar.sigla}), Atendente Setorial ou Geral, e Administrador da Plataforma Digital.
               </p>
             </div>
 

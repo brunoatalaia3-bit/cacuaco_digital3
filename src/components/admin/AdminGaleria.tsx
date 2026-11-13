@@ -29,8 +29,8 @@ interface AdminGaleriaProps {
 }
 
 export const AdminGaleria: React.FC<AdminGaleriaProps> = ({ onShowFeedback, currentUser }) => {
-  // REGRA ESTRITA: Apenas o Gestor de Conteúdo (Nível 7) pode postar, publicar e remover imagens da Galeria Oficial
-  const isContentManager = currentUser?.nivel === 'gestor_conteudo';
+  // REGRA ESTRITA: Apenas o Administrador da Plataforma Digital pode postar, publicar e remover imagens da Galeria Oficial
+  const isContentManager = currentUser?.nivel === 'admin_plataforma' || currentUser?.nivel === 'gestor_conteudo';
   const isAdminSupervisor = currentUser?.nivel === 'admin_geral' || currentUser?.nivel === 'admin_auxiliar' || currentUser?.nivel === 'admin';
   const isVisualizador = currentUser?.nivel === 'visualizador';
 
@@ -40,7 +40,7 @@ export const AdminGaleria: React.FC<AdminGaleriaProps> = ({ onShowFeedback, curr
   const [selectedCat, setSelectedCat] = useState<string>('Todas');
   const [selectedImageModal, setSelectedImageModal] = useState<CentralGalleryItem | null>(null);
 
-  // Modal para Adicionar Fotografia / Sugerir ao Gestor de Conteúdo
+  // Modal para Adicionar Fotografia / Sugerir ao Administrador da Plataforma Digital
   const [showAddModal, setShowAddModal] = useState(false);
   const [novaFotoTitulo, setNovaFotoTitulo] = useState('');
   const [novaFotoOrigem, setNovaFotoOrigem] = useState(currentUser?.areaSetorial || 'Direção Municipal');
@@ -121,9 +121,9 @@ export const AdminGaleria: React.FC<AdminGaleriaProps> = ({ onShowFeedback, curr
     saveStoredDirectGallery([newPhoto, ...currentDirect]);
     
     if (isContentManager) {
-      onShowFeedback('Fotografia publicada na Galeria Oficial do Portal pelo Gestor de Conteúdo!');
+      onShowFeedback('Fotografia publicada na Galeria Oficial do Portal pelo Administrador da Plataforma Digital!');
     } else {
-      onShowFeedback('Fotografia encaminhada ao Gestor de Conteúdo! Apenas o Gestor de Conteúdo pode aprovar e publicar oficialmente.');
+      onShowFeedback('Fotografia encaminhada ao Administrador da Plataforma Digital! Apenas o Administrador da Plataforma Digital pode aprovar e publicar oficialmente.');
     }
 
     setNovaFotoTitulo('');
@@ -133,7 +133,7 @@ export const AdminGaleria: React.FC<AdminGaleriaProps> = ({ onShowFeedback, curr
 
   const handleApprovePendingPhoto = (id: string) => {
     if (!isContentManager) {
-      onShowFeedback('Ação Bloqueada: Apenas o Gestor de Conteúdo pode aprovar fotografias para publicação oficial.');
+      onShowFeedback('Ação Bloqueada: Apenas o Administrador da Plataforma Digital pode aprovar fotografias para publicação oficial.');
       return;
     }
     const currentDirect = getStoredDirectGallery();
@@ -144,7 +144,7 @@ export const AdminGaleria: React.FC<AdminGaleriaProps> = ({ onShowFeedback, curr
 
   const handleRejectPendingPhoto = (id: string) => {
     if (!isContentManager) {
-      onShowFeedback('Ação Bloqueada: Apenas o Gestor de Conteúdo pode moderar fotografias.');
+      onShowFeedback('Ação Bloqueada: Apenas o Administrador da Plataforma Digital pode moderar fotografias.');
       return;
     }
     if (confirm('Deseja rejeitar e remover esta proposta de fotografia?')) {
@@ -157,7 +157,7 @@ export const AdminGaleria: React.FC<AdminGaleriaProps> = ({ onShowFeedback, curr
 
   const handleDeleteDirectPhoto = (id: string) => {
     if (!isContentManager) {
-      onShowFeedback('Ação Bloqueada: Apenas o Gestor de Conteúdo pode remover imagens da galeria oficial.');
+      onShowFeedback('Ação Bloqueada: Apenas o Administrador da Plataforma Digital pode remover imagens da galeria oficial.');
       return;
     }
 
@@ -212,11 +212,11 @@ export const AdminGaleria: React.FC<AdminGaleriaProps> = ({ onShowFeedback, curr
                 Modo de Supervisão Institucional
               </span>
               <span className="bg-amber-100 text-amber-900 font-bold px-2 py-0.5 rounded text-[10px]">
-                Apenas o Gestor de Conteúdo posta e publica oficialmente
+                Apenas o Administrador da Plataforma Digital posta e publica oficialmente
               </span>
             </div>
             <p className="text-slate-700 leading-relaxed font-medium">
-              A postagem, curadoria técnica e publicação de fotografias na <strong>Galeria Oficial do Portal de Cacuaco</strong> é de <strong>competência exclusiva do Gestor de Conteúdo (Nível 7 – Comunicação Social e Imprensa)</strong>. Como Administrador, dispõe de acesso integral de consulta e supervisão sobre todo o acervo.
+              A postagem, curadoria técnica e publicação de fotografias na <strong>Galeria Oficial do Portal de Cacuaco</strong> é de <strong>competência exclusiva do Administrador da Plataforma Digital</strong>. Como Administrador, dispõe de acesso integral de consulta e supervisão sobre todo o acervo.
             </p>
           </div>
         </div>
@@ -233,17 +233,17 @@ export const AdminGaleria: React.FC<AdminGaleriaProps> = ({ onShowFeedback, curr
                 Galeria Oficial do Município de Cacuaco
               </span>
               <span className="bg-blue-100 text-[#1054A3] font-bold px-2 py-0.5 rounded text-[10px]">
-                Direção / Operador → Gestor de Conteúdo
+                Direção / Operador → Administrador da Plataforma Digital
               </span>
             </div>
             <p className="text-slate-600 leading-relaxed font-medium">
-              As fotografias submetidas pelas Direções Municipais são encaminhadas diretamente ao <strong>Gestor de Conteúdo</strong>. Apenas o Gestor de Conteúdo tem permissão para validar e publicar oficialmente as imagens na Galeria Pública do Portal.
+              As fotografias submetidas pelas Direções Municipais são encaminhadas diretamente ao <strong>Administrador da Plataforma Digital</strong>. Apenas o Administrador da Plataforma Digital tem permissão para validar e publicar oficialmente as imagens na Galeria Pública do Portal.
             </p>
           </div>
         </div>
       )}
 
-      {/* SEÇÃO DE FOTOGRAFIAS PENDENTES DE MODERAÇÃO (EXCLUSIVO GESTOR DE CONTEÚDO) */}
+      {/* SEÇÃO DE FOTOGRAFIAS PENDENTES DE MODERAÇÃO (EXCLUSIVO ADMINISTRADOR DA PLATAFORMA DIGITAL) */}
       {isContentManager && pendingPhotos.length > 0 && (
         <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 space-y-3 shadow-xs">
           <div className="flex items-center justify-between flex-wrap gap-2">
@@ -256,7 +256,7 @@ export const AdminGaleria: React.FC<AdminGaleriaProps> = ({ onShowFeedback, curr
                   Propostas de Fotografias Pendentes de Validação ({pendingPhotos.length})
                 </h4>
                 <p className="text-xs text-amber-800/80">
-                  Submetidas pelas Direções Municipais. Apenas você, como Gestor de Conteúdo, pode aprovar para publicação no portal.
+                  Submetidas pelas Direções Municipais. Apenas o Administrador da Plataforma Digital pode aprovar para publicação no portal.
                 </p>
               </div>
             </div>
@@ -328,7 +328,7 @@ export const AdminGaleria: React.FC<AdminGaleriaProps> = ({ onShowFeedback, curr
           ) : isAdminSupervisor ? (
             <span className="px-3 py-2 bg-slate-100 border border-slate-200 text-slate-600 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0">
               <Lock className="w-3.5 h-3.5 text-amber-500" />
-              <span>Supervisão: Postagem via Gestor de Conteúdo</span>
+              <span>Supervisão: Postagem via Administrador da Plataforma Digital</span>
             </span>
           ) : isVisualizador ? null : (
             <button
@@ -341,7 +341,7 @@ export const AdminGaleria: React.FC<AdminGaleriaProps> = ({ onShowFeedback, curr
               className="px-4 py-2 bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white font-medium text-xs rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-all shrink-0"
             >
               <Send className="w-4 h-4" />
-              <span>Sugerir Foto ao Gestor de Conteúdo</span>
+              <span>Sugerir Foto ao Administrador da Plataforma Digital</span>
             </button>
           )}
         </div>
@@ -463,7 +463,7 @@ export const AdminGaleria: React.FC<AdminGaleriaProps> = ({ onShowFeedback, curr
             <div className="px-5 py-3.5 sm:py-4 border-b border-slate-100 flex items-center justify-between shrink-0 sticky top-0 z-10 bg-white">
               <h4 className="text-xs sm:text-sm font-extrabold text-[#1054A3] uppercase tracking-wide flex items-center gap-2">
                 <ImageIcon className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
-                <span className="truncate">{isContentManager ? 'Publicar Fotografia na Galeria Central' : 'Sugerir Fotografia ao Gestor de Conteúdo'}</span>
+                <span className="truncate">{isContentManager ? 'Publicar Fotografia na Galeria Central' : 'Sugerir Fotografia ao Administrador da Plataforma Digital'}</span>
               </h4>
               <button 
                 type="button" 
@@ -574,7 +574,7 @@ export const AdminGaleria: React.FC<AdminGaleriaProps> = ({ onShowFeedback, curr
                   className="px-5 py-2.5 bg-[#1054A3] hover:bg-[#0D4485] text-white text-xs font-bold uppercase tracking-wider rounded-xl shadow-md cursor-pointer flex items-center gap-2 transition-colors"
                 >
                   <Send className="w-4 h-4 text-amber-400" />
-                  <span>Encaminhar ao Gestor de Conteúdo</span>
+                  <span>Encaminhar ao Administrador da Plataforma Digital</span>
                 </button>
               )}
             </div>

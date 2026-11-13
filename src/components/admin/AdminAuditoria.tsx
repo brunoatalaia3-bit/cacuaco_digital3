@@ -102,7 +102,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
     { 
       id: 3, 
       utilizador: 'Gabinete de Comunicação', 
-      perfil: 'Gestor de Conteúdos', 
+      perfil: 'Administrador da Plataforma Digital', 
       modulo: 'Notícias & Imprensa', 
       acao: 'Publicou comunicado: "Intervenção e Desassoreamento de Valas no Distrito de Kikolo"', 
       data: '04/09/2026', 

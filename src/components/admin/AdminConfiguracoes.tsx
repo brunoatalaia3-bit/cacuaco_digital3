@@ -43,7 +43,7 @@ export const AdminConfiguracoes: React.FC<AdminConfiguracoesProps> = ({
   userRole 
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<'geral' | 'direcao' | 'sobre' | 'urgencias' | 'estatisticas' | 'editorial'>(
-    initialSubTab || (userRole === 'gestor_conteudo' ? 'editorial' : 'geral')
+    initialSubTab || (userRole === 'admin_plataforma' || userRole === 'gestor_conteudo' ? 'editorial' : 'geral')
   );
 
   const [editorialSettings, setEditorialSettings] = useState<EditorialSettings>(() => getEditorialSettings());
@@ -53,7 +53,7 @@ export const AdminConfiguracoes: React.FC<AdminConfiguracoesProps> = ({
   const handleSaveEditorialSettings = (e: React.FormEvent) => {
     e.preventDefault();
     saveEditorialSettings(editorialSettings);
-    onShowFeedback('Configurações de Política Editorial e Alertas SMS guardadas com sucesso pelo Gestor de Conteúdo!');
+    onShowFeedback('Configurações de Política Editorial e Alertas SMS guardadas com sucesso pelo Administrador da Plataforma Digital!');
   };
 
   const handleAddCategoria = () => {
@@ -94,9 +94,9 @@ export const AdminConfiguracoes: React.FC<AdminConfiguracoesProps> = ({
       remetenteCargo: 'Técnico de Redação',
       remetenteDirecao: 'Direção Municipal da Educação',
       remetenteTelefone: '+244 923 000 000',
-      destinatario: 'Gestor de Conteúdo',
+      destinatario: 'Administrador da Plataforma Digital',
       tituloPauta: 'Teste de Linha SMS de Submissão',
-      mensagemSms: `[SMS de Teste] O canal de notificações SMS para o Gestor de Conteúdo (${editorialSettings.telefoneSmsGestor}) está 100% ativo e operacional no Portal de Cacuaco.`,
+      mensagemSms: `[SMS de Teste] O canal de notificações SMS para o Administrador da Plataforma Digital (${editorialSettings.telefoneSmsGestor}) está 100% ativo e operacional no Portal de Cacuaco.`,
       status: 'pendente'
     });
     setSmsTestSuccess(true);
@@ -1652,7 +1652,7 @@ export const AdminConfiguracoes: React.FC<AdminConfiguracoesProps> = ({
                   <span>Política Editorial, Moderação & Notificações SMS</span>
                 </h3>
                 <p className="text-xs text-blue-100/90 leading-relaxed">
-                  O Gestor de Conteúdo é a autoridade máxima de curadoria do portal. Nenhum operador ou gestor de direção publica diretamente sem a sua prévia aprovação oficial.
+                  O Administrador da Plataforma Digital é a autoridade máxima de curadoria do portal. Nenhum operador ou gestor de direção publica diretamente sem a sua prévia aprovação oficial.
                 </p>
               </div>
 
@@ -1695,10 +1695,10 @@ export const AdminConfiguracoes: React.FC<AdminConfiguracoesProps> = ({
                     />
                     <div className="space-y-0.5">
                       <p className="text-xs font-bold text-slate-900">
-                        Exigir aprovação do Gestor de Conteúdo para publicações de Operadores e Direções
+                        Exigir aprovação do Administrador da Plataforma Digital para publicações de Operadores e Direções
                       </p>
                       <p className="text-[11px] text-slate-500 leading-relaxed">
-                        Quando ativo, todo conteúdo enviado por operadores ou gestores setoriais é retido em fila de espera (status "Em Revisão") e só entra em vigor no portal público após o clique em "Aprovar & Publicar" do Gestor de Conteúdo.
+                        Quando ativo, todo conteúdo enviado por operadores ou gestores setoriais é retido em fila de espera (status "Em Revisão") e só entra em vigor no portal público após o clique em "Aprovar & Publicar" do Administrador da Plataforma Digital.
                       </p>
                     </div>
                   </label>
@@ -1726,7 +1726,7 @@ export const AdminConfiguracoes: React.FC<AdminConfiguracoesProps> = ({
                       type="text"
                       value={editorialSettings.cargoMandante}
                       onChange={(e) => setEditorialSettings(prev => ({ ...prev, cargoMandante: e.target.value }))}
-                      placeholder="Ex: Gestor Geral de Conteúdo (Nível 7)"
+                      placeholder="Ex: Administrador da Plataforma Digital"
                       className="w-full text-xs p-2.5 bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:border-blue-600 focus:outline-none"
                     />
                   </div>
@@ -1760,7 +1760,7 @@ export const AdminConfiguracoes: React.FC<AdminConfiguracoesProps> = ({
                         Receber SMS / Notificação direta ao haver nova solicitação de publicação
                       </p>
                       <p className="text-[11px] text-slate-600 leading-relaxed">
-                        Sempre que um operador ou gestor de direção enviar uma pauta ou matéria, o sistema emite um SMS/alerta para o número oficial do Gestor de Conteúdo com o resumo do pedido.
+                        Sempre que um operador ou gestor de direção enviar uma pauta ou matéria, o sistema emite um SMS/alerta para o número oficial do Administrador da Plataforma Digital com o resumo do pedido.
                       </p>
                     </div>
                   </label>
@@ -1769,7 +1769,7 @@ export const AdminConfiguracoes: React.FC<AdminConfiguracoesProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">
-                      Telemóvel do Gestor de Conteúdo (Recepção de SMS)
+                      Telemóvel do Administrador da Plataforma Digital (SMS)
                     </label>
                     <input
                       type="text"
@@ -1810,7 +1810,7 @@ export const AdminConfiguracoes: React.FC<AdminConfiguracoesProps> = ({
                     className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-lg border border-slate-200 flex items-center gap-1.5 cursor-pointer"
                   >
                     <Send className="w-3.5 h-3.5 text-[#1054A3]" />
-                    <span>Disparar SMS de Teste ao Gestor</span>
+                    <span>Disparar SMS de Teste ao Administrador</span>
                   </button>
                 </div>
 

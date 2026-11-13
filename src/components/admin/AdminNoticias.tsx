@@ -134,14 +134,18 @@ const INSTITUTIONAL_PORTAL_PHOTOS = [
   }
 ];
 
-export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, userRole = 'gestor_conteudo', currentUser }) => {
+export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, userRole = 'admin_plataforma', currentUser }) => {
   // Determinação de Permissões:
-  // REGRA ESTRITA: Apenas o Gestor de Conteúdo (N7 – Comunicação Social e Imprensa) pode postar, publicar e eliminar notícias públicas no Portal.
-  const isContentManager = userRole === 'gestor_conteudo' || 
+  // REGRA ESTRITA: Apenas o Administrador da Plataforma Digital (admin_plataforma) pode postar, publicar e eliminar notícias públicas no Portal.
+  const isContentManager = userRole === 'admin_plataforma' ||
+                           userRole === 'gestor_conteudo' || 
+                           currentUser?.nivel === 'admin_plataforma' ||
                            currentUser?.nivel === 'gestor_conteudo' || 
+                           (currentUser as any)?.role === 'admin_plataforma' ||
                            (currentUser as any)?.role === 'gestor_conteudo' ||
                            (currentUser as any)?.nivelAcesso === 7 ||
                            currentUser?.areaSetorial === 'Comunicação Social e Imprensa' ||
+                           (Boolean(currentUser?.cargo) && String(currentUser?.cargo).toLowerCase().includes('plataforma')) ||
                            (Boolean(currentUser?.cargo) && String(currentUser?.cargo).toLowerCase().includes('conteúdo')) ||
                            (Boolean(currentUser?.cargo) && String(currentUser?.cargo).toLowerCase().includes('conteudo')) ||
                            (Boolean(currentUser?.cargo) && String(currentUser?.cargo).toLowerCase().includes('imprensa'));
@@ -444,9 +448,9 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
       const safeNewsImage = newsImage.trim() ? sanitizarUrlImagem(newsImage.trim(), '') : '';
 
       if (targetStatus === 'Publicado') {
-        feedbackMsg = 'Notícia aprovada e publicada oficialmente no Portal Público pelo Gestor de Conteúdo!';
+        feedbackMsg = 'Notícia aprovada e publicada oficialmente no Portal Público pelo Administrador da Plataforma Digital!';
       } else if (!isContentManager) {
-        feedbackMsg = 'Pauta/Notícia atualizada e reencaminhada ao Gestor de Conteúdo!';
+        feedbackMsg = 'Pauta/Notícia atualizada e reencaminhada ao Administrador da Plataforma Digital!';
       } else {
         feedbackMsg = 'Pauta guardada em revisão editorial.';
       }
@@ -467,7 +471,7 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
             origemDirecaoId: newsOrigemDirecaoId,
             origemDirecaoNome: newsOrigemDirecaoNome,
             observacaoRevisao: newsObservacaoRevisao,
-            aprovadoPor: targetStatus === 'Publicado' ? (currentUser?.nome || 'Gestor de Conteúdo') : n.aprovadoPor,
+            aprovadoPor: targetStatus === 'Publicado' ? (currentUser?.nome || 'Administrador da Plataforma Digital') : n.aprovadoPor,
             dataAprovacao: targetStatus === 'Publicado' ? new Date().toLocaleDateString('pt-PT') : n.dataAprovacao
           };
         }
@@ -480,7 +484,7 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
       if (targetStatus === 'Publicado') {
         feedbackMsg = 'Notícia publicada instantaneamente no Portal do Munícipe!';
       } else {
-        feedbackMsg = 'Pauta/Notícia encaminhada com sucesso ao Gestor de Conteúdo (Comunicação Social)! A equipa fará a revisão e a publicação oficial.';
+        feedbackMsg = 'Pauta/Notícia encaminhada com sucesso ao Administrador da Plataforma Digital! A equipa fará a revisão e a publicação oficial.';
       }
 
       const newNewsItem: ExtendedNewsItem = {
@@ -504,7 +508,7 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
         displayDurationHours: newsDurationHours,
         expiresAt,
         displayDurationLabel: durationLabel,
-        aprovadoPor: targetStatus === 'Publicado' ? (currentUser?.nome || 'Gestor de Conteúdo') : undefined,
+        aprovadoPor: targetStatus === 'Publicado' ? (currentUser?.nome || 'Administrador da Plataforma Digital') : undefined,
         dataAprovacao: targetStatus === 'Publicado' ? new Date().toLocaleDateString('pt-PT') : undefined
       };
       updatedList = [newNewsItem, ...newsList];
@@ -535,10 +539,10 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
     }
   };
 
-  // Aprovação direta pelo Gestor de Conteúdo
+  // Aprovação direta pelo Administrador da Plataforma Digital
   const handleApproveAndPublishProposal = (item: ExtendedNewsItem) => {
     if (!isContentManager) {
-      onShowFeedback('Ação Bloqueada: Apenas o Gestor de Conteúdo (Nível 7) tem competência para aprovar e publicar oficialmente notícias no Portal.');
+      onShowFeedback('Ação Bloqueada: Apenas o Administrador da Plataforma Digital tem competência para aprovar e publicar oficialmente notícias no Portal.');
       return;
     }
 
@@ -552,7 +556,7 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
         return {
           ...n,
           status: 'Publicado' as const,
-          aprovadoPor: currentUser?.nome || 'Gestor de Conteúdo (Comunicação Social)',
+          aprovadoPor: currentUser?.nome || 'Administrador da Plataforma Digital',
           dataAprovacao: new Date().toLocaleDateString('pt-PT') + ' às ' + new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })
         };
       }
@@ -567,11 +571,11 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
         conteudo: item.content || item.summary,
         categoria: item.category,
         imagem: item.image,
-        autor: currentUser?.nome || 'Gestor de Conteúdo (Comunicação Social)',
+        autor: currentUser?.nome || 'Administrador da Plataforma Digital',
         destaque: true
       }).catch(e => console.warn('Aprovação de notícia no MySQL:', e.message));
 
-      onShowFeedback(`Pauta da "${item.origemDirecaoNome || 'Direção'}" aprovada e publicada no Portal Oficial pelo Gestor de Conteúdo!`);
+      onShowFeedback(`Pauta da "${item.origemDirecaoNome || 'Direção'}" aprovada e publicada no Portal Oficial pelo Administrador da Plataforma Digital!`);
     } else {
       alert(res.message);
     }
@@ -611,7 +615,7 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
 
   const handleDeleteNews = (id: string) => {
     if (!isContentManager) {
-      onShowFeedback('Acesso Bloqueado: Apenas o Gestor de Conteúdo (Nível 7 – Comunicação Social e Imprensa) pode eliminar artigos da agenda pública.');
+      onShowFeedback('Acesso Bloqueado: Apenas o Administrador da Plataforma Digital pode eliminar artigos da agenda pública.');
       return;
     }
 
@@ -631,7 +635,7 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
   const handleConfirmDeleteNews = async () => {
     if (!newsToDelete) return;
     if (!isContentManager) {
-      onShowFeedback('Acesso Bloqueado: Apenas o Gestor de Conteúdo pode eliminar artigos.');
+      onShowFeedback('Acesso Bloqueado: Apenas o Administrador da Plataforma Digital pode eliminar artigos.');
       setNewsToDelete(null);
       return;
     }
@@ -649,7 +653,7 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
 
       // 3. Notificação e feedback
       window.dispatchEvent(new Event('municipal_news_changed'));
-      onShowFeedback('Notícia eliminada com sucesso pelo Gestor de Conteúdo.');
+      onShowFeedback('Notícia eliminada com sucesso pelo Administrador da Plataforma Digital.');
     } catch (err) {
       console.warn('Aviso ao eliminar notícia:', err);
       onShowFeedback('Notícia removida do acervo municipal.');
@@ -664,7 +668,7 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
     e.preventDefault();
 
     if (!isContentManager) {
-      onShowFeedback('Ação Bloqueada: Apenas o Gestor de Conteúdo pode emitir alertas oficiais no Portal.');
+      onShowFeedback('Ação Bloqueada: Apenas o Administrador da Plataforma Digital pode emitir alertas oficiais no Portal.');
       return;
     }
 
@@ -706,7 +710,7 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
 
   const handleDeleteAlert = (id: string) => {
     if (!isContentManager) {
-      onShowFeedback('Ação Bloqueada: Apenas o Gestor de Conteúdo pode remover alertas do Portal.');
+      onShowFeedback('Ação Bloqueada: Apenas o Administrador da Plataforma Digital pode remover alertas do Portal.');
       return;
     }
 
@@ -715,7 +719,7 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
     setAlertsList(updated);
     saveAlertsList(updated);
     window.dispatchEvent(new Event('municipal_alerts_changed'));
-    onShowFeedback('Alerta de emergência removido pelo Gestor de Conteúdo.');
+    onShowFeedback('Alerta de emergência removido pelo Administrador da Plataforma Digital.');
   };
 
   return (
@@ -733,11 +737,11 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
                 Regra Editorial & Comunicação Institucional
               </span>
               <span className="bg-blue-100 text-[#1054A3] font-bold px-2 py-0.5 rounded text-[10px]">
-                Operador / Direção → Gestor de Conteúdo
+                Operador / Direção → Administrador da Plataforma Digital
               </span>
             </div>
             <p className="text-slate-600 leading-relaxed font-medium">
-              No caso do <strong>Operador</strong> e <strong>Gestor de Direção</strong>, as publicações de conteúdo (Notícias, Eventos, Fotos da Galeria) <strong>NÃO carecem de aprovação do Gestor de Instituição ou Diretor de Escola</strong>. Ao registar uma pauta ou notícia, ela é <strong>automaticamente encaminhada ao Gestor de Conteúdo (Comunicação Social e Imprensa)</strong>, que é a autoridade responsável pela validação jornalística e publicação oficial no Portal do Munícipe.
+              No caso do <strong>Operador</strong> e <strong>Gestor de Direção</strong>, as publicações de conteúdo (Notícias, Eventos, Fotos da Galeria) <strong>NÃO carecem de aprovação do Gestor de Instituição ou Diretor de Escola</strong>. Ao registar uma pauta ou notícia, ela é <strong>automaticamente encaminhada ao Administrador da Plataforma Digital</strong>, responsável pela validação editorial e publicação oficial no Portal do Munícipe.
             </p>
           </div>
         </div>
@@ -750,13 +754,13 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
             <div className="flex items-center gap-2">
               <Newspaper className="w-5 h-5 text-[#1054A3]" />
               <h3 className="text-base font-extrabold text-[#1054A3] uppercase tracking-wide">
-                {isContentManagerOrAdmin ? 'Redação, Gestão Editorial & Imprensa Municipal' : 'Pautas & Comunicação com o Gestor de Conteúdo'}
+                {isContentManagerOrAdmin ? 'Redação, Gestão Editorial & Imprensa Municipal' : 'Pautas & Comunicação com o Administrador da Plataforma Digital'}
               </h3>
             </div>
             <p className="text-xs text-slate-500 mt-1">
               {isContentManagerOrAdmin
                 ? 'Validação de pautas recebidas das Direções Municipais, publicação de notícias no portal público e emissão de alertas.'
-                : 'Encaminhe notícias, notas de imprensa e fotografias da sua Direção Municipal diretamente ao Gestor de Conteúdo.'}
+                : 'Encaminhe notícias, notas de imprensa e fotografias da sua Direção Municipal diretamente ao Administrador da Plataforma Digital.'}
             </p>
           </div>
 
@@ -830,7 +834,7 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
               }`}
             >
               <Send className="w-4 h-4 text-amber-500" />
-              <span>Minhas Pautas Encaminhadas ao Gestor de Conteúdo</span>
+              <span>Minhas Pautas Encaminhadas ao Administrador da Plataforma Digital</span>
               <span className="bg-blue-100 text-[#1054A3] px-2 py-0.5 rounded-full text-[10px] font-bold">
                 {myDirectionProposals.length}
               </span>
@@ -884,7 +888,7 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
                 Pautas da sua Direção Submetidas para Publicação
               </h4>
               <p className="text-xs text-slate-500 mt-0.5">
-                Acompanhe o estado de aprovação e publicação das propostas enviadas ao Gestor de Conteúdo.
+                Acompanhe o estado de aprovação e publicação das propostas enviadas ao Administrador da Plataforma Digital.
               </p>
             </div>
 
@@ -893,7 +897,7 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
               className="px-4 py-2 bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white font-medium text-xs rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-all shrink-0"
             >
               <Send className="w-4 h-4" />
-              <span>Encaminhar Nova Pauta ao Gestor de Conteúdo</span>
+              <span>Encaminhar Nova Pauta ao Administrador da Plataforma Digital</span>
             </button>
           </div>
 
@@ -908,7 +912,7 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
               </h4>
               <p className="text-xs text-slate-500 max-w-md mx-auto">
                 Deseja divulgar uma atividade, inauguração, projeto ou aviso da sua Direção Municipal? 
-                Clique no botão acima para redigir a proposta e encaminhar diretamente ao Gestor de Conteúdo.
+                Clique no botão acima para redigir a proposta e encaminhar diretamente ao Administrador da Plataforma Digital.
               </p>
               <button
                 onClick={handleOpenCreateModal}
@@ -960,14 +964,14 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
                       {item.status === 'Publicado' && (
                         <span className="px-3 py-1 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-full text-xs font-bold flex items-center gap-1.5">
                           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                          <span>Publicado no Portal pelo Gestor de Conteúdo</span>
+                          <span>Publicado no Portal pelo Administrador da Plataforma Digital</span>
                         </span>
                       )}
 
                       {(item.status === 'Em Revisão' || item.status === 'Rascunho' || !item.status) && (
                         <span className="px-3 py-1 bg-amber-50 text-amber-800 border border-amber-200 rounded-full text-xs font-bold flex items-center gap-1.5">
                           <Clock className="w-3.5 h-3.5 text-amber-600" />
-                          <span>Pendente de Avaliação no Gabinete de Comunicação</span>
+                          <span>Pendente de Avaliação na Plataforma Digital</span>
                         </span>
                       )}
 
@@ -986,12 +990,12 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
                     </div>
                   </div>
 
-                  {/* Parecer do Gestor de Conteúdo se houver */}
+                  {/* Parecer do Administrador da Plataforma Digital se houver */}
                   {item.motivoRejeicaoOuAjuste && (
                     <div className="p-3 bg-amber-50/80 border border-amber-200 rounded-xl text-xs space-y-1">
                       <span className="font-bold text-amber-900 flex items-center gap-1.5">
                         <MessageSquare className="w-3.5 h-3.5 text-amber-700" />
-                        Parecer do Gestor de Conteúdo:
+                        Parecer do Administrador da Plataforma Digital:
                       </span>
                       <p className="text-amber-800 italic">"{item.motivoRejeicaoOuAjuste}"</p>
                     </div>
@@ -1189,7 +1193,7 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
                 className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white font-medium text-xs rounded-xl flex items-center gap-2 cursor-pointer"
               >
                 <Send className="w-4 h-4" />
-                <span>Encaminhar Nova Pauta ao Gestor de Conteúdo</span>
+                <span>Encaminhar Nova Pauta ao Administrador da Plataforma Digital</span>
               </button>
             )}
           </div>
@@ -1400,12 +1404,12 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
                   <h4 className="text-sm sm:text-base font-extrabold text-slate-900">
                     {isContentManagerOrAdmin
                       ? (editingNewsId ? 'Editar & Publicar Notícia Oficial' : 'Publicar Nova Notícia no Portal')
-                      : 'Encaminhar Proposta de Notícia ao Gestor de Conteúdo'}
+                      : 'Encaminhar Proposta de Notícia ao Administrador da Plataforma Digital'}
                   </h4>
                   <p className="text-[11px] sm:text-xs text-slate-500 hidden sm:block">
                     {isContentManagerOrAdmin
                       ? 'Preencha os dados oficiais para publicação imediata no Portal do Munícipe.'
-                      : 'Submeta o artigo e fotografia da sua Direção. O Gestor de Conteúdo avaliará e publicará no portal.'}
+                      : 'Submeta o artigo e fotografia da sua Direção. O Administrador da Plataforma Digital avaliará e publicará no portal.'}
                   </p>
                 </div>
               </div>
@@ -1563,11 +1567,11 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
               )}
             </div>
 
-            {/* OBSERVAÇÃO INTERNA PARA A COMUNICAÇÃO (SE FOR GESTOR DE DIREÇÃO) */}
+            {/* OBSERVAÇÃO INTERNA PARA A PLATAFORMA DIGITAL (SE FOR GESTOR DE DIREÇÃO) */}
             {!isContentManagerOrAdmin && (
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">
-                  Observações / Mensagem para o Gestor de Conteúdo (Opcional)
+                  Observações / Mensagem para o Administrador da Plataforma Digital (Opcional)
                 </label>
                 <input 
                   type="text" 
@@ -1579,7 +1583,7 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
               </div>
             )}
 
-            {/* TEMPO DE EXIBIÇÃO NO SITE (SE FOR GESTOR DE CONTEÚDO) */}
+            {/* TEMPO DE EXIBIÇÃO NO SITE (SE FOR ADMINISTRADOR DA PLATAFORMA DIGITAL) */}
             {isContentManagerOrAdmin && (
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">
@@ -1635,7 +1639,7 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
                       className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium rounded-xl cursor-pointer flex items-center gap-2"
                     >
                       <Send className="w-4 h-4" />
-                      <span>Encaminhar ao Gestor de Conteúdo</span>
+                      <span>Encaminhar ao Administrador da Plataforma Digital</span>
                     </button>
                   )}
                 </div>
@@ -2007,7 +2011,7 @@ export const AdminNoticias: React.FC<AdminNoticiasProps> = ({ onShowFeedback, us
               </div>
               <div>
                 <h3 className="text-base font-bold text-slate-900">Eliminar Notícia do Portal</h3>
-                <p className="text-xs text-slate-500">Ação exclusiva do Gestor de Conteúdo</p>
+                <p className="text-xs text-slate-500">Ação exclusiva do Administrador da Plataforma Digital</p>
               </div>
             </div>
 

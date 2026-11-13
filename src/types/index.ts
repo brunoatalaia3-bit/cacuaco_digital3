@@ -88,7 +88,6 @@ export type NivelAcesso =
   | 'coordenador_instituicao'  // Unidades Orgânicas (Escolas, Hospitais, Mercados, etc.)
   // Aliases e retrocompatibilidade do sistema
   | 'gestor_institucional'
-  | 'gestor_conteudo'
   | 'atendimento_municipe'
   | 'atendente'
   | 'admin_auxiliar'
@@ -314,7 +313,7 @@ export interface ComunicadoInstitucional {
   direcaoOrigemNome?: string;
 
   // Destinatário
-  destinatarioTipo?: 'escola' | 'todas_escolas' | 'admin_geral' | 'admin_adjunto' | 'admin_ambos' | 'direcao' | 'direcao_setorial' | 'todas_direcoes' | 'atendente' | 'balcao_unico' | 'gestor_conteudo' | 'todos';
+  destinatarioTipo?: 'escola' | 'todas_escolas' | 'admin_geral' | 'admin_adjunto' | 'admin_ambos' | 'direcao' | 'direcao_setorial' | 'todas_direcoes' | 'atendente' | 'balcao_unico' | 'admin_plataforma' | 'todos';
   destinatarioNome: string;
   destinatarioTelefone?: string;
   destinatarioEmail?: string;

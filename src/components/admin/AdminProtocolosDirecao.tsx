@@ -24,8 +24,11 @@ import { NivelAcesso, AmbitoTipo } from '../../types';
 import { 
   descarregarPdfSeguro, 
   converterProtocoloParaPdfOptions, 
-  descarregarPdfProtocolo 
+  descarregarPdfProtocolo,
+  extrairAnexosProtocolo,
+  descarregarPdfUnificado
 } from '../../utils/pdfDocumentGenerator';
+import { resolverDataUrlDocumento } from '../../utils/attachmentStorage';
 
 interface AdminProtocolosDirecaoProps {
   onShowFeedback: (msg: string) => void;
@@ -315,13 +318,47 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
     }
   };
 
-  // Download do PDF oficial timbrado do processo
-  const handleDownloadProtocolPdf = (prot: CitizenProtocol) => {
+  // Download da Ficha Oficial timbrada unificada com os anexos do munícipe em PDF único
+  const handleDownloadProtocolPdf = async (prot: CitizenProtocol) => {
     const pdfOpts = converterProtocoloParaPdfOptions(prot);
-    const pdfNome = prot.dadosCriacaoEntidade?.documentoPdf?.nome || prot.documentoPdf?.nome || `Ficha_Oficial_${prot.protocolo}.pdf`;
-    const dataUrl = prot.dadosCriacaoEntidade?.documentoPdf?.dataUrl || prot.documentoPdf?.dataUrl;
-    descarregarPdfSeguro(pdfNome, dataUrl, pdfOpts);
-    onShowFeedback(`A descarregar documento oficial em PDF do processo ${prot.protocolo}...`);
+    const anexos = extrairAnexosProtocolo(prot);
+    const numLimpo = (prot.protocolo || 'PROT').replace(/[^a-zA-Z0-9_-]/g, '_');
+    const pdfNome = `Processo_${numLimpo}.pdf`;
+    await descarregarPdfUnificado(pdfOpts, anexos, pdfNome);
+    onShowFeedback(
+      anexos.length > 0
+        ? `A descarregar PDF unificado (Ficha Oficial + Anexo) do processo ${prot.protocolo}...`
+        : `A descarregar Ficha Oficial em PDF do processo ${prot.protocolo}...`
+    );
+  };
+
+  // Obter anexo submetido pelo munícipe (para exibição de metadados)
+  const getAnexoCidadao = (prot: CitizenProtocol): { id?: string; nome: string; tamanho?: string; dataUrl?: string } | null => {
+    if (prot.documentoAnexo) {
+      return prot.documentoAnexo;
+    }
+    if (prot.anexos && prot.anexos.length > 0) {
+      return {
+        id: prot.anexos[0].id,
+        nome: prot.anexos[0].nomeOriginal,
+        tamanho: prot.anexos[0].tamanhoFormatado,
+        dataUrl: prot.anexos[0].urlPreview
+      };
+    }
+    const entPdf = prot.dadosCriacaoEntidade?.documentoPdf;
+    if (entPdf && !entPdf.nome.toLowerCase().includes('ficha')) {
+      return entPdf;
+    }
+    const rawPdf = prot.documentoPdf;
+    if (rawPdf && !rawPdf.nome.toLowerCase().includes('ficha') && rawPdf.dataUrl && rawPdf.dataUrl.length >= 1500 && !rawPdf.dataUrl.includes('JVBERi0xLjQKJcTl8uXrp/Og0MTGC')) {
+      return rawPdf;
+    }
+    return null;
+  };
+
+  // Download seguro do documento anexado sempre unificado com a Ficha Oficial
+  const handleDownloadAnexoCidadao = async (prot: CitizenProtocol) => {
+    await handleDownloadProtocolPdf(prot);
   };
 
   // Abrir Modal de Cadastro de Entidade Pre-preenchido
@@ -914,8 +951,8 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
                       </div>
                     </div>
 
-                    {/* Documento PDF Anexado (Se existir) */}
-                    {(prot.dadosCriacaoEntidade?.documentoPdf || (prot.anexos && prot.anexos.length > 0)) && (
+                    {/* Documento PDF Anexado pelo Munícipe (Se existir) */}
+                    {getAnexoCidadao(prot) && (
                       <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 bg-emerald-50 text-emerald-900 border border-emerald-200 rounded-xl text-xs">
                         <div className="flex items-center gap-2 min-w-0">
                           <div className="p-1 bg-emerald-200/80 text-emerald-800 rounded-md">
@@ -925,21 +962,23 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
                             Documento PDF Anexo:
                           </span>
                           <span className="font-bold truncate max-w-[200px] sm:max-w-xs text-slate-900">
-                            {prot.dadosCriacaoEntidade?.documentoPdf?.nome || prot.anexos?.[0]?.nomeOriginal}
+                            {getAnexoCidadao(prot)?.nome}
                           </span>
-                          <span className="text-[10px] text-emerald-700 font-mono">
-                            ({prot.dadosCriacaoEntidade?.documentoPdf?.tamanho || prot.anexos?.[0]?.tamanhoFormatado})
-                          </span>
+                          {getAnexoCidadao(prot)?.tamanho && (
+                            <span className="text-[10px] text-emerald-700 font-mono">
+                              ({getAnexoCidadao(prot)?.tamanho})
+                            </span>
+                          )}
                         </div>
-                        <a
-                          href={prot.dadosCriacaoEntidade?.documentoPdf?.dataUrl || prot.anexos?.[0]?.urlPreview}
-                          download={prot.dadosCriacaoEntidade?.documentoPdf?.nome || prot.anexos?.[0]?.nomeOriginal}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg font-bold text-[11px] transition-colors shadow-xs"
-                          title="Descarregar ficheiro PDF"
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadAnexoCidadao(prot)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg font-bold text-[11px] transition-colors shadow-xs cursor-pointer"
+                          title="Descarregar ficheiro anexado pelo munícipe"
                         >
                           <FileDown className="w-3.5 h-3.5" />
-                          Descarregar PDF
-                        </a>
+                          Descarregar Anexo
+                        </button>
                       </div>
                     )}
 
@@ -1077,6 +1116,18 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
                       <FileDown className="w-3.5 h-3.5 text-slate-600" />
                       Ficha Oficial PDF
                     </button>
+
+                    {/* Botão Documento Anexo do Munícipe (quando existir) */}
+                    {getAnexoCidadao(prot) && (
+                      <button
+                        onClick={() => handleDownloadAnexoCidadao(prot)}
+                        className="w-full px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                        title="Descarregar documento anexado pelo munícipe"
+                      >
+                        <Paperclip className="w-3.5 h-3.5 text-amber-700" />
+                        Doc. Anexo
+                      </button>
+                    )}
 
                     {/* Botão Ver Detalhes */}
                     <button
@@ -1220,10 +1271,10 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
               )}
 
               {/* Documento PDF Comprovativo Submetido */}
-              <div className="p-3.5 bg-emerald-50/90 border border-emerald-300 rounded-xl space-y-1.5 text-xs">
+              <div className="p-3.5 bg-emerald-50/90 border border-emerald-300 rounded-xl space-y-2.5 text-xs">
                 <span className="text-[10px] font-black uppercase text-emerald-800 tracking-wider flex items-center gap-1.5">
                   <Paperclip className="w-3.5 h-3.5 text-emerald-700" />
-                  Ficha Oficial & Documento em PDF do Processo
+                  Ficha Oficial & Documento Anexado do Processo
                 </span>
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                   <div className="flex items-center gap-2.5 min-w-0">
@@ -1232,10 +1283,10 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
                     </div>
                     <div className="min-w-0">
                       <p className="font-bold text-slate-900 truncate">
-                        {selectedProtocol.dadosCriacaoEntidade?.documentoPdf?.nome || selectedProtocol.documentoPdf?.nome || `Ficha_Oficial_${selectedProtocol.protocolo}.pdf`}
+                        {`Ficha_Oficial_${selectedProtocol.protocolo.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`}
                       </p>
                       <span className="text-[10px] text-slate-500 font-mono">
-                        {selectedProtocol.dadosCriacaoEntidade?.documentoPdf?.tamanho || selectedProtocol.documentoPdf?.tamanho || '1.24 MB'} • Gerado eletronicamente com selo digital
+                        Gerado eletronicamente com Insígnia da República e selo digital
                       </span>
                     </div>
                   </div>
@@ -1243,12 +1294,39 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
                     type="button"
                     onClick={() => handleDownloadProtocolPdf(selectedProtocol)}
                     className="px-3.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg font-bold flex items-center gap-1.5 text-xs shadow-xs transition-colors cursor-pointer"
-                    title="Descarregar ficheiro PDF Oficial"
+                    title="Descarregar Ficha Oficial em PDF"
                   >
                     <FileDown className="w-3.5 h-3.5" />
-                    Descarregar Ficha em PDF
+                    Descarregar Ficha Oficial
                   </button>
                 </div>
+
+                {getAnexoCidadao(selectedProtocol) && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-emerald-200/80">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 bg-amber-100 text-amber-800 rounded-lg flex items-center justify-center shrink-0">
+                        <Paperclip className="w-4 h-4 text-amber-700" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="font-bold text-slate-900 truncate">
+                          {getAnexoCidadao(selectedProtocol)?.nome}
+                        </p>
+                        <span className="text-[10px] text-amber-800 font-mono">
+                          Documento enviado pelo munícipe {getAnexoCidadao(selectedProtocol)?.tamanho ? `(${getAnexoCidadao(selectedProtocol)?.tamanho})` : ''}
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadAnexoCidadao(selectedProtocol)}
+                      className="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-bold flex items-center gap-1.5 text-xs shadow-xs transition-colors cursor-pointer"
+                      title="Descarregar documento anexado pelo munícipe"
+                    >
+                      <FileDown className="w-3.5 h-3.5" />
+                      Baixar Doc. Anexo
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Histórico Completo de Tramitação */}

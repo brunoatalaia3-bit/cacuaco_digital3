@@ -266,10 +266,11 @@ export const AdminPage: React.FC = () => {
       ).length;
     }
 
-    // N7 - Gestor de Conteúdo: só pedidos de publicação
-    if (userSession.nivel === 'gestor_conteudo') {
+    // N3 - Administrador da Plataforma Digital: só pedidos de publicação
+    if (userSession.nivel === 'admin_plataforma' || (userSession.nivel as string) === 'gestor_conteudo') {
       return naoLidas.filter(c =>
-        c.destinatarioTipo === 'gestor_conteudo' ||
+        c.destinatarioTipo === 'admin_plataforma' ||
+        (c.destinatarioTipo as string) === 'gestor_conteudo' ||
         c.direcaoDestinoId === 'conteudo' ||
         c.assunto?.toLowerCase().includes('publicação') ||
         c.assunto?.toLowerCase().includes('notícia')
@@ -603,7 +604,7 @@ export const AdminPage: React.FC = () => {
         subtitulo: 'Recepção, tramitação oficial, triagem e despacho de requerimentos, protocolos e documentos municipais.',
       };
     }
-    if (userSession.nivel === 'admin_plataforma' || userSession.nivel === 'gestor_conteudo') {
+    if (userSession.nivel === 'admin_plataforma' || (userSession.nivel as string) === 'gestor_conteudo') {
       return {
         titulo: 'Administrador da Plataforma Digital',
         subtitulo: 'Redação editorial, carrossel da página inicial, galeria oficial, eventos e notícias do portal.',
@@ -918,8 +919,8 @@ export const AdminPage: React.FC = () => {
       ];
     }
 
-    // 5. Gestor de Conteúdo (Nível 7)
-    if (userSession.nivel === 'gestor_conteudo') {
+    // 5. Administrador da Plataforma Digital
+    if (userSession.nivel === 'admin_plataforma' || (userSession.nivel as string) === 'gestor_conteudo') {
       return [
         {
           id: 'noticias_conteudo',
@@ -1148,8 +1149,8 @@ export const AdminPage: React.FC = () => {
         </button>
       )}
 
-      {/* IMPRENSA & COMUNICAÇÃO (EXCLUSIVO GESTOR DE CONTEÚDO - N7) */}
-      {userSession.nivel === 'gestor_conteudo' && (
+      {/* IMPRENSA & COMUNICAÇÃO (EXCLUSIVO ADMINISTRADOR DA PLATAFORMA DIGITAL) */}
+      {(userSession.nivel === 'admin_plataforma' || (userSession.nivel as string) === 'gestor_conteudo') && (
         <div className="space-y-0.5">
           <button
             onClick={() => {
@@ -1302,7 +1303,7 @@ export const AdminPage: React.FC = () => {
               <span className="truncate">
                 {(userSession.nivel === 'atendimento_municipe' || userSession.nivel === 'atendente')
                   ? 'Documentos'
-                  : userSession.nivel === 'gestor_conteudo'
+                  : (userSession.nivel === 'admin_plataforma' || (userSession.nivel as string) === 'gestor_conteudo')
                   ? 'Envio Direto'
                   : 'Documentos & Protocolos'}
               </span>
@@ -1477,8 +1478,8 @@ export const AdminPage: React.FC = () => {
         </div>
       )}
 
-      {/* CONFIGURAÇÕES GLOBAIS (EXCLUSIVO GESTOR DE CONTEÚDO - N7) */}
-      {userSession.nivel === 'gestor_conteudo' && (
+      {/* CONFIGURAÇÕES GLOBAIS (EXCLUSIVO ADMINISTRADOR DA PLATAFORMA DIGITAL) */}
+      {(userSession.nivel === 'admin_plataforma' || (userSession.nivel as string) === 'gestor_conteudo') && (
         <div className="space-y-0.5">
           <button
             onClick={() => {
@@ -2434,8 +2435,8 @@ export const AdminPage: React.FC = () => {
             </div>
           )}
 
-          {/* MENU 6: CONFIGURAÇÕES GLOBAIS - EXCLUSIVO GESTOR DE CONTEÚDO (N7) */}
-          {activeMainTab === 'configuracoes' && userSession.nivel === 'gestor_conteudo' && (
+          {/* MENU 6: CONFIGURAÇÕES GLOBAIS - EXCLUSIVO ADMINISTRADOR DA PLATAFORMA DIGITAL */}
+          {activeMainTab === 'configuracoes' && (userSession.nivel === 'admin_plataforma' || (userSession.nivel as string) === 'gestor_conteudo') && (
             <div className="space-y-6 animate-in fade-in duration-200">
               <AdminConfiguracoes onShowFeedback={showFeedback} userRole={userSession.nivel} />
             </div>
