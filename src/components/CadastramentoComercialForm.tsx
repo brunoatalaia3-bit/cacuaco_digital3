@@ -224,7 +224,6 @@ export const CadastramentoComercialForm: React.FC<CadastramentoComercialFormProp
       cidadaoBairro: cadBairro || 'Cacuaco',
       protocoloOriginal: created.protocolo,
       smsEntregue: true,
-      smsOperadora: 'Unitel',
       smsNumeroDestino: cadTelefone
     });
 
@@ -280,7 +279,7 @@ export const CadastramentoComercialForm: React.FC<CadastramentoComercialFormProp
             <div className="flex items-center justify-between">
               <strong className="font-extrabold text-emerald-950">Notificação por SMS Emitida</strong>
               <span className="text-[10px] font-mono bg-white px-2 py-0.2 rounded text-emerald-700 font-bold border border-emerald-200">
-                Unitel • Entregue
+                SMS • Registada
               </span>
             </div>
             <p className="text-[11px] leading-relaxed text-emerald-800">

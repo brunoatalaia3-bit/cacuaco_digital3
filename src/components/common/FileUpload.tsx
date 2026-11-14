@@ -1,22 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { Upload, FileText, Image as ImageIcon, X, CheckCircle2, AlertCircle, Eye } from 'lucide-react';
-
-/**
- * COMPONENTE REUTILIZÁVEL DE UPLOAD DE FICHEIROS COM VALIDAÇÃO & MOCK STORAGE
- * 
- * FLUXO TÉCNICO COMPLETO:
- * 1. Seleção / Drag & Drop do Ficheiro (PDF ou Imagens PNG, JPG, WEBP)
- * 2. Validação Automática: Tipo MIME e Tamanho Máximo (ex: 10MB)
- * 3. Armazenamento Simulado (Mock URL / Base64)
- * 4. Associação ao Módulo (Pedidos do Munícipe, Notícias, Escolas, Documentos, etc.)
- * 5. Pré-visualização & Download Simulado
- * 
- * NOTA TÉCNICA PARA FUTURA INTEGRAÇÃO PHP & MYSQL:
- * - PHP Endpoint: POST /api/v1/upload.php
- * - Form Field: enctype="multipart/form-data"
- * - PHP Storage: move_uploaded_file() em /uploads/{modulo}/
- * - SQL Database: INSERT INTO anexos (nome_original, caminho_servidor, tipo_mime, tamanho_bytes)
- */
+import { CloudUpload, FileText, Image as ImageIcon, X, CheckCircle2, AlertCircle } from 'lucide-react';
 
 export interface UploadedFileMock {
   id: string;
@@ -32,18 +15,17 @@ interface FileUploadProps {
   label?: string;
   sublabel?: string;
   maxSizeMB?: number;
-  allowedTypes?: string[]; // Ex: ['pdf', 'image/jpeg', 'image/png', 'image/webp']
+  allowedTypes?: string[];
   multiple?: boolean;
   onFilesSelected: (files: UploadedFileMock[]) => void;
   initialFiles?: UploadedFileMock[];
-  moduloOrigem?: string; // Ex: 'atendimento', 'noticias', 'escolas', 'documentos'
+  moduloOrigem?: string;
 }
 
 export const FileUpload: React.FC<FileUploadProps> = ({
-  label = 'Anexar Ficheiros ou Documentos Comprovativos',
-  sublabel = 'Formatos suportados: PDF, PNG, JPG (Máx: 10MB)',
+  label = 'Anexar Documentos ou Fotografias (Opcional)',
+  sublabel = 'PDF, PNG ou JPG até 10MB',
   maxSizeMB = 10,
-  allowedTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'pdf', 'png', 'jpg'],
   multiple = false,
   onFilesSelected,
   initialFiles = [],
@@ -69,13 +51,11 @@ export const FileUpload: React.FC<FileUploadProps> = ({
     const filesArr = Array.from(rawFiles);
 
     for (const file of filesArr) {
-      // 1. Validação de Tamanho
       if (file.size > maxSizeBytes) {
         setErrorMsg(`O ficheiro "${file.name}" excede o limite máximo permitido de ${maxSizeMB}MB.`);
         continue;
       }
 
-      // 2. Validação de Extensão / MIME
       const fileExt = file.name.split('.').pop()?.toLowerCase() || '';
       const isPdf = file.type.includes('pdf') || fileExt === 'pdf';
       const isImg = file.type.includes('image') || ['png', 'jpg', 'jpeg', 'webp'].includes(fileExt);
@@ -86,7 +66,6 @@ export const FileUpload: React.FC<FileUploadProps> = ({
       }
 
       try {
-        // Leitura real do arquivo em Base64 DataURL
         const dataUrl = await new Promise<string>((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = () => resolve(reader.result as string);
@@ -97,7 +76,6 @@ export const FileUpload: React.FC<FileUploadProps> = ({
         const entryId = 'file-' + Date.now() + '-' + Math.floor(Math.random() * 10000);
         const tamanhoFormatado = formatFileSize(file.size);
 
-        // Salvar cópia no attachmentStorage seguro
         try {
           const { salvarAnexoNoStorage } = await import('../../utils/attachmentStorage');
           await salvarAnexoNoStorage({
@@ -173,24 +151,24 @@ export const FileUpload: React.FC<FileUploadProps> = ({
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2.5">
       {label && (
-        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wide">
+        <label className="block text-xs font-semibold text-[#0f172a]">
           {label}
         </label>
       )}
 
-      {/* Dropzone Box */}
+      {/* Área de Upload Compacta (máx. 100px) */}
       <div
         onDragEnter={handleDrag}
         onDragLeave={handleDrag}
         onDragOver={handleDrag}
         onDrop={handleDrop}
         onClick={() => fileInputRef.current?.click()}
-        className={`border-2 border-dashed rounded-xl p-5 text-center cursor-pointer transition-all ${
+        className={`h-[88px] max-h-[100px] px-4 py-2.5 rounded-lg border border-dashed cursor-pointer transition-colors flex items-center justify-center gap-3 ${
           dragActive
-            ? 'border-[#1054A3] bg-blue-50/80 scale-[0.99]'
-            : 'border-slate-300 hover:border-[#1054A3] bg-slate-50/60 hover:bg-slate-50'
+            ? 'border-[#1e3a8a] bg-blue-50/60'
+            : 'border-[#e2e8f0] bg-[#f8fafc] hover:border-[#1e3a8a]/50 hover:bg-slate-100/60'
         }`}
       >
         <input
@@ -202,27 +180,20 @@ export const FileUpload: React.FC<FileUploadProps> = ({
           className="hidden"
         />
 
-        <div className="flex flex-col items-center justify-center space-y-2">
-          <div className="w-10 h-10 rounded-full bg-blue-100 text-[#1054A3] flex items-center justify-center">
-            <Upload className="w-5 h-5" />
-          </div>
-          <div>
-            <p className="text-xs font-bold text-slate-800">
-              Clique para selecionar ou arraste os ficheiros até aqui
-            </p>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              {sublabel}
-            </p>
-          </div>
-          <span className="text-[10px] font-mono text-slate-400 bg-white px-2 py-0.5 rounded border border-slate-200">
-            Modulo: {moduloOrigem.toUpperCase()} | Validação Client-Side Ativa
-          </span>
+        <CloudUpload className="w-5 h-5 text-[#1e3a8a] shrink-0" />
+        <div className="text-left min-w-0">
+          <p className="text-xs font-medium text-[#0f172a] leading-snug truncate">
+            Clique para selecionar ou arraste os ficheiros
+          </p>
+          <p className="text-[11px] text-[#64748b] leading-snug truncate">
+            {sublabel}
+          </p>
         </div>
       </div>
 
       {/* Erros de Validação */}
       {errorMsg && (
-        <div className="bg-rose-50 border border-rose-200 rounded-lg p-2.5 flex items-center gap-2 text-rose-800 text-xs animate-in fade-in">
+        <div className="bg-rose-50 border border-rose-200 rounded-lg px-3 py-2 flex items-center gap-2 text-rose-800 text-xs">
           <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
           <span>{errorMsg}</span>
         </div>
@@ -230,57 +201,47 @@ export const FileUpload: React.FC<FileUploadProps> = ({
 
       {/* Ficheiros Anexados */}
       {filesList.length > 0 && (
-        <div className="space-y-2 pt-1">
-          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-            Ficheiros Anexados ({filesList.length}):
-          </span>
-
-          <div className="grid grid-cols-1 gap-2">
-            {filesList.map(file => {
-              const isPdf = file.tipoMime.includes('pdf');
-              return (
-                <div
-                  key={file.id}
-                  className="flex items-center justify-between p-2.5 bg-white border border-slate-200 rounded-xl shadow-xs text-xs group hover:border-blue-300 transition-colors"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                      isPdf ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'
-                    }`}>
-                      {isPdf ? <FileText className="w-4 h-4" /> : <ImageIcon className="w-4 h-4" />}
-                    </div>
-
-                    <div className="min-w-0">
-                      <p className="font-bold text-slate-900 truncate max-w-xs sm:max-w-md">
-                        {file.nomeOriginal}
-                      </p>
-                      <div className="flex items-center gap-2 text-[10px] text-slate-500 font-mono">
-                        <span>{file.tamanhoFormatado}</span>
-                        <span>•</span>
-                        <span>{file.dataUpload}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded font-bold flex items-center gap-1">
-                      <CheckCircle2 className="w-3 h-3" />
-                      Validado
-                    </span>
-
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveFile(file.id)}
-                      className="p-1 text-slate-400 hover:text-rose-600 rounded cursor-pointer transition-colors"
-                      title="Remover ficheiro"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
+        <div className="space-y-1.5">
+          {filesList.map(file => {
+            const isPdf = file.tipoMime.includes('pdf');
+            return (
+              <div
+                key={file.id}
+                className="flex items-center justify-between px-3 py-2 bg-[#f8fafc] border border-[#e2e8f0] rounded-lg text-xs"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {isPdf ? (
+                    <FileText className="w-4 h-4 text-rose-600 shrink-0" />
+                  ) : (
+                    <ImageIcon className="w-4 h-4 text-[#1e3a8a] shrink-0" />
+                  )}
+                  <div className="min-w-0">
+                    <p className="font-medium text-[#0f172a] truncate max-w-xs sm:max-w-md">
+                      {file.nomeOriginal}
+                    </p>
+                    <p className="text-[11px] text-[#64748b]">
+                      {file.tamanhoFormatado}
+                    </p>
                   </div>
                 </div>
-              );
-            })}
-          </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-[11px] text-emerald-700 font-medium flex items-center gap-1">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    Anexado
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveFile(file.id)}
+                    className="p-1 text-[#64748b] hover:text-rose-600 rounded cursor-pointer transition-colors"
+                    title="Remover ficheiro"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
     </div>

@@ -1426,7 +1426,7 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
             <Shield className="w-4 h-4" />
           </div>
           <div>
-            <div className="font-bold text-slate-900">Gabinete do Administrador-Adjunto • Modo de Acompanhamento</div>
+            <div className="font-bold text-slate-900">Gabinete do Admin Técnico • Modo de Acompanhamento</div>
             <p className="text-[11px] text-slate-600 leading-relaxed mt-0.5">
               Por diretriz municipal, as <strong>SMS e protocolos</strong> de munícipes e comunicações da Administração são canalizados e despachados exclusivamente pelo <strong>Administrador Geral</strong>.
             </p>

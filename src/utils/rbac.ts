@@ -115,7 +115,7 @@ export const getFuncaoInstitucionalLabel = (
   }
 
   if (raw === 'admin_auxiliar') {
-    return 'Administrador Auxiliar';
+    return 'Admin Técnico';
   }
 
   if (raw === 'secretaria_geral' || raw === 'atendimento_municipe' || raw === 'atendente') {

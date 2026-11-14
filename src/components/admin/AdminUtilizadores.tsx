@@ -533,7 +533,7 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
     }
 
     if (!isGeral) {
-      alert('AÇÃO BLOQUEADA: Apenas o Administrador Geral (Admin Geral) tem permissão para criar novas contas de utilizador. O Administrador-Adjunto não possui esta competência.');
+      alert('AÇÃO BLOQUEADA: Apenas o Administrador Geral (Admin Geral) tem permissão para criar novas contas de utilizador. O Admin Técnico não possui esta competência.');
       return;
     }
 
@@ -618,9 +618,9 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
                    (currentUserEmail && u.email.toLowerCase() === currentUserEmail.toLowerCase()) ||
                    (isGeral && isTargetAdminGeral);
 
-    // Regra: O Admin Adjunto não pode editar a conta do Admin Geral
+    // Regra: O Admin Técnico não pode editar a conta do Admin Geral
     if (isAdjunto && isTargetAdminGeral) {
-      alert('AÇÃO BLOQUEADA: O Administrador-Adjunto não tem permissão para editar a conta do Administrador Geral.');
+      alert('AÇÃO BLOQUEADA: O Admin Técnico não tem permissão para editar a conta do Administrador Geral.');
       return;
     }
 
@@ -765,13 +765,13 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
       return;
     }
 
-    // Regra 1: Administrador-Adjunto NÃO pode eliminar a conta do Administrador Geral
+    // Regra 1: Admin Técnico NÃO pode eliminar a conta do Administrador Geral
     if (isAdjunto && isTargetAdminGeral) {
-      onShowFeedback('AÇÃO BLOQUEADA: O Administrador-Adjunto não tem autorização para eliminar a conta do Administrador Geral.');
+      onShowFeedback('AÇÃO BLOQUEADA: O Admin Técnico não tem autorização para eliminar a conta do Administrador Geral.');
       return;
     }
 
-    // Regra 2: Apenas Administradores (Geral e Adjunto) podem eliminar contas
+    // Regra 2: Apenas Administradores podem eliminar contas
     if (!isAdmin) {
       onShowFeedback('AÇÃO BLOQUEADA: O seu perfil não possui permissão para eliminar contas no sistema.');
       return;
@@ -782,7 +782,7 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
     let avisoMandato = '';
 
     if (isTargetAdjunto) {
-      avisoMandato = `Está a eliminar a conta do Administrador-Adjunto Municipal (${u.nome}). Esta ação revogará todos os privilégios executivos desta conta na administração.`;
+      avisoMandato = `Está a eliminar a conta do Administrador Técnico (${u.nome}). Esta ação revogará todos os privilégios técnicos desta conta na administração.`;
     } else if (u.nivel === 'gestor_direcao' || u.nivel === 'gestor_institucional') {
       avisoMandato = `Ao eliminar esta conta, o cargo de GESTOR DE DIREÇÃO da pasta "${dirNome}" ficará VAGO no sistema, permitindo a nomeação de um novo titular.`;
     } else if ((u.nivel as string) === 'gestor_instituicao') {
@@ -820,7 +820,7 @@ export const AdminUtilizadores: React.FC<AdminUtilizadoresProps> = ({
     setUserToDelete(null);
 
     if (nivel === 'admin_auxiliar') {
-      onShowFeedback(`Conta do Administrador-Adjunto "${nome}" eliminada pelo Administrador Geral.`);
+      onShowFeedback(`Conta do Admin Técnico "${nome}" eliminada pelo Administrador Geral.`);
     } else if (nivel === 'gestor_direcao' || nivel === 'gestor_institucional') {
       onShowFeedback(`Conta de "${nome}" eliminada com sucesso. O cargo de Gestor da Direção de ${dirNome} ficou disponível para nova nomeação.`);
     } else if ((nivel as string) === 'gestor_instituicao') {

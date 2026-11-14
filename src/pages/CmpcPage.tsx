@@ -210,7 +210,6 @@ export const CmpcPage: React.FC = () => {
         cidadaoBairro: localizacao.trim(),
         protocoloOriginal: numProt,
         smsEntregue: true,
-        smsOperadora: 'Unitel',
         smsNumeroDestino: contacto.trim(),
         smsDataEntrega: new Date().toLocaleDateString('pt-PT') + ' às ' + new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }),
         status: 'Recebido'
@@ -494,13 +493,13 @@ export const CmpcPage: React.FC = () => {
         ) : (
           <form onSubmit={handleSubmitOcorrencia} className="space-y-4">
             
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4">
               <div className="space-y-1">
-                <label className="text-[10px] font-bold text-[#5C677D] uppercase tracking-wider">Tipo de Ocorrência / Risco</label>
+                <label className="text-[10px] font-bold text-[#64748b] uppercase tracking-wider">Tipo de Ocorrência / Risco</label>
                 <select 
                   value={tipoOcorrencia} 
                   onChange={(e) => setTipoOcorrencia(e.target.value)}
-                  className="w-full bg-white border border-[#DEE2E6] rounded px-3 py-2 text-xs text-[#212529] focus:outline-none focus:border-[#1054A3] font-medium"
+                  className="w-full bg-[#f8fafc] border border-[#e2e8f0] rounded-lg px-3.5 py-2.5 text-xs text-[#0f172a] focus:outline-none focus:border-[#1e3a8a] font-medium"
                 >
                   <option value="inundacao">Inundação / Acumulação de Água</option>
                   <option value="vala">Obstrução de Vala de Drenagem</option>
@@ -512,11 +511,11 @@ export const CmpcPage: React.FC = () => {
               </div>
 
               <div className="space-y-1">
-                <label className="text-[10px] font-bold text-[#5C677D] uppercase tracking-wider">Distrito Urbano</label>
+                <label className="text-[10px] font-bold text-[#64748b] uppercase tracking-wider">Distrito Urbano</label>
                 <select 
                   value={distrito} 
                   onChange={(e) => setDistrito(e.target.value)}
-                  className="w-full bg-white border border-[#DEE2E6] rounded px-3 py-2 text-xs text-[#212529] focus:outline-none focus:border-[#1054A3] font-medium"
+                  className="w-full bg-[#f8fafc] border border-[#e2e8f0] rounded-lg px-3.5 py-2.5 text-xs text-[#0f172a] focus:outline-none focus:border-[#1e3a8a] font-medium"
                 >
                   <option value="sede">Cacuaco Sede</option>
                   <option value="kicolo">Distrito Urbano do Kikolo</option>
@@ -526,26 +525,26 @@ export const CmpcPage: React.FC = () => {
             </div>
 
             <div className="space-y-1">
-              <label className="text-[10px] font-bold text-[#5C677D] uppercase tracking-wider">Localização Exacta e Pontos de Referência</label>
+              <label className="text-[10px] font-bold text-[#64748b] uppercase tracking-wider">Localização Exacta e Pontos de Referência</label>
               <input 
                 type="text" 
                 required
                 value={localizacao}
                 onChange={(e) => setLocalizacao(e.target.value)}
                 placeholder="ex: Bairro Vidrul, Rua do Mercado, junto à vala principal"
-                className="w-full bg-white border border-[#DEE2E6] rounded px-3 py-2 text-xs text-[#212529] placeholder-[#5C677D] focus:outline-none focus:border-[#1054A3]"
+                className="w-full bg-[#f8fafc] border border-[#e2e8f0] rounded-lg px-3.5 py-2.5 text-xs text-[#0f172a] placeholder-[#64748b] focus:outline-none focus:border-[#1e3a8a]"
               />
             </div>
 
             <div className="space-y-1">
-              <label className="text-[10px] font-bold text-[#5C677D] uppercase tracking-wider">Descrição Detalhada da Ocorrência</label>
+              <label className="text-[10px] font-bold text-[#64748b] uppercase tracking-wider">Descrição Detalhada da Ocorrência</label>
               <textarea 
                 required
                 rows={4}
                 value={descricao}
                 onChange={(e) => setDescricao(e.target.value)}
                 placeholder="Descreva a gravidade do problema, quantas pessoas ou habitações estão afetadas..."
-                className="w-full bg-white border border-[#DEE2E6] rounded px-3 py-2 text-xs text-[#212529] placeholder-[#5C677D] focus:outline-none focus:border-[#1054A3] resize-none"
+                className="w-full bg-[#f8fafc] border border-[#e2e8f0] rounded-lg px-3.5 py-2.5 text-xs text-[#0f172a] placeholder-[#64748b] focus:outline-none focus:border-[#1e3a8a] resize-none"
               />
             </div>
 
@@ -565,28 +564,28 @@ export const CmpcPage: React.FC = () => {
             </div>
 
             {/* Identificação */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+            <div className="grid grid-cols-1 gap-4 pt-2">
               <div className="space-y-1">
-                <label className="text-[10px] font-bold text-[#5C677D] uppercase tracking-wider">Nome do Comunicante</label>
+                <label className="text-[10px] font-bold text-[#64748b] uppercase tracking-wider">Nome do Comunicante</label>
                 <input 
                   type="text" 
                   required
                   value={nome}
                   onChange={(e) => setNome(e.target.value)}
                   placeholder="Seu nome completo"
-                  className="w-full bg-white border border-[#DEE2E6] rounded px-3 py-2 text-xs text-[#212529] placeholder-[#5C677D] focus:outline-none focus:border-[#1054A3]"
+                  className="w-full bg-[#f8fafc] border border-[#e2e8f0] rounded-lg px-3.5 py-2.5 text-xs text-[#0f172a] placeholder-[#64748b] focus:outline-none focus:border-[#1e3a8a]"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-[10px] font-bold text-[#5C677D] uppercase tracking-wider">Contacto Telefónico</label>
+                <label className="text-[10px] font-bold text-[#64748b] uppercase tracking-wider">Telefone Principal</label>
                 <input 
-                  type="text" 
+                  type="tel" 
                   required
                   value={contacto}
                   onChange={(e) => setContacto(e.target.value)}
                   placeholder="+244 9XX XXX XXX"
-                  className="w-full bg-white border border-[#DEE2E6] rounded px-3 py-2 text-xs text-[#212529] placeholder-[#5C677D] focus:outline-none focus:border-[#1054A3]"
+                  className="w-full bg-[#f8fafc] border border-[#e2e8f0] rounded-lg px-3.5 py-2.5 text-xs text-[#0f172a] placeholder-[#64748b] focus:outline-none focus:border-[#1e3a8a]"
                 />
               </div>
             </div>

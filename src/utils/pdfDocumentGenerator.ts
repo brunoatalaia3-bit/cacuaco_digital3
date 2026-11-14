@@ -8,6 +8,7 @@ import { resolverDataUrlDocumento } from './attachmentStorage';
 export interface PdfDocumentOptions {
   titulo?: string;
   subtitulo?: string;
+  canalOrigem?: 'contacto_geral' | 'cmpc' | 'conselhos' | 'cadastramento' | string;
   numeroProtocolo?: string;
   cidadaoNome?: string;
   cidadaoBi?: string;
@@ -15,8 +16,12 @@ export interface PdfDocumentOptions {
   cidadaoEmail?: string;
   distrito?: string;
   bairro?: string;
+  tipoRisco?: string;
+  conselhoDestino?: string;
+  organizacaoRepresentada?: string;
   assunto?: string;
   mensagem?: string;
+  descricaoLimpa?: string;
   dataSubmissao?: string;
   setorResponsavel?: string;
   status?: string;
@@ -54,6 +59,15 @@ export interface PdfAttachmentInput {
   dataUrl?: string;
 }
 
+type CanalDocumentoPdf = 'contacto_geral' | 'cmpc' | 'conselhos';
+
+interface TemaCanalPdf {
+  canal: CanalDocumentoPdf;
+  corHex: string;
+  corRgb: [number, number, number];
+  titulo: string;
+}
+
 const SAMPLE_PLACEHOLDER_MARKERS = [
   'JVBERi0xLjQKJcTl8uXrp/Og0MTGCjQgMCBvYmoKPDwKL0NyZWF0b3IgKFBvcnRhbCBNdW5pY2lwYWwgZGUgQ2FjdWFjby',
   'JVBERi0xLjQKJcTl8uXrp/Og0MTGCjQgMCBvYmoKPDwKL1RpdGxlICjEikRvY3VtZW50byBPZmljaWFsIGRlIENhY3VhY28p'
@@ -70,9 +84,349 @@ export function isPlaceholderPdfDataUrl(dataUrl?: string): boolean {
   return false;
 }
 
+function resolverTemaCanalPdf(dados: PdfDocumentOptions): TemaCanalPdf {
+  const assinaturaTexto = `${dados.canalOrigem || ''} ${dados.titulo || ''} ${dados.assunto || ''} ${dados.numeroProtocolo || ''}`.toUpperCase();
+
+  if (
+    dados.canalOrigem === 'cmpc' ||
+    assinaturaTexto.includes('CMPC') ||
+    assinaturaTexto.includes('COMUNICAÇÃO DE RISCO') ||
+    assinaturaTexto.includes('AUTO DE DENÚNCIA')
+  ) {
+    return {
+      canal: 'cmpc',
+      corHex: '#b91c1c',
+      corRgb: [185, 28, 28],
+      titulo: 'AUTO DE DENÚNCIA / COMUNICAÇÃO DE RISCO - CMPC'
+    };
+  }
+
+  if (
+    dados.canalOrigem === 'conselhos' ||
+    Boolean(dados.conselhoDestino) ||
+    assinaturaTexto.includes('CONSELHO MUNICIPAL') ||
+    assinaturaTexto.includes('CONSELHOS MUNICIPAIS') ||
+    assinaturaTexto.includes('SUBMISSÃO DE PROPOSTA')
+  ) {
+    return {
+      canal: 'conselhos',
+      corHex: '#047857',
+      corRgb: [4, 120, 87],
+      titulo: 'SUBMISSÃO DE PROPOSTA - CONSELHO MUNICIPAL'
+    };
+  }
+
+  return {
+    canal: 'contacto_geral',
+    corHex: '#1e3a8a',
+    corRgb: [30, 58, 138],
+    titulo: 'FICHA OFICIAL DE ATENDIMENTO AO MUNÍCIPE'
+  };
+}
+
+function limparPrefixoAssunto(assunto?: string): string {
+  if (!assunto) return '';
+  return assunto
+    .replace(/^\[(CANAL DE DENÚNCIA \/ CMPC|CONSELHOS MUNICIPAIS[^\]]*|CMPC[^\]]*)\]\s*/i, '')
+    .trim();
+}
+
+function limparTextoParaPdf(texto: string): string {
+  if (!texto) return '';
+  return texto
+    .replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\u2600-\u27BF]/g, '')
+    .replace(/[━─═]{3,}/g, '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\n\s*\n\s*\n/g, '\n\n')
+    .trim();
+}
+
+function extrairDescricaoLimpa(dados: PdfDocumentOptions): string {
+  if (dados.descricaoLimpa && dados.descricaoLimpa.trim()) {
+    return limparTextoParaPdf(dados.descricaoLimpa);
+  }
+
+  const raw = dados.mensagem || '';
+  if (!raw.trim()) {
+    return 'Sem descrição adicional registada.';
+  }
+
+  const marcadores = [
+    'DESCRIÇÃO DETALHADA DO RISCO / OCORRÊNCIA:',
+    'DETALHES DO CONTRIBUTO / PROPOSTA / PEDIDO DE AUDIÊNCIA:',
+    'DESCRIÇÃO DOS FATOS:',
+    'Descrição dos Fatos:',
+    'MENSAGEM:'
+  ];
+
+  for (const marcador of marcadores) {
+    const idx = raw.indexOf(marcador);
+    if (idx !== -1) {
+      const trecho = raw.slice(idx + marcador.length).trim();
+      if (trecho) return limparTextoParaPdf(trecho);
+    }
+  }
+
+  return limparTextoParaPdf(raw);
+}
+
+function extrairMetadadoMensagem(rawMensagem: string | undefined, rotulo: string): string {
+  if (!rawMensagem) return '';
+  const escaped = rotulo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const regex = new RegExp(`(?:^|\\n)\\s*[•*-]?\\s*${escaped}\\s*:?\\s*(.+)`, 'i');
+  const match = rawMensagem.match(regex);
+  return match?.[1]?.trim() || '';
+}
+
+function quebrarTextoNaturalmente(doc: jsPDF, texto: string, maxWidthMm: number): string[] {
+  const limpo = limparTextoParaPdf(texto);
+  if (!limpo) return ['-'];
+
+  const paragrafos = limpo.split('\n');
+  const linhasFinais: string[] = [];
+
+  for (const paragrafo of paragrafos) {
+    const p = paragrafo.trim();
+    if (!p) {
+      linhasFinais.push('');
+      continue;
+    }
+
+    const palavras = p.split(/\s+/);
+    let linhaAtual = '';
+
+    for (const palavra of palavras) {
+      const tentativa = linhaAtual ? `${linhaAtual} ${palavra}` : palavra;
+      if (doc.getTextWidth(tentativa) <= maxWidthMm) {
+        linhaAtual = tentativa;
+      } else {
+        if (linhaAtual) {
+          linhasFinais.push(linhaAtual);
+          linhaAtual = '';
+        }
+        // Só parte tokens isolados maiores que toda a largura da linha (ex. URL longa)
+        if (doc.getTextWidth(palavra) > maxWidthMm) {
+          const quebradas = doc.splitTextToSize(palavra, maxWidthMm) as string[];
+          for (let i = 0; i < quebradas.length - 1; i++) {
+            linhasFinais.push(quebradas[i]);
+          }
+          linhaAtual = quebradas[quebradas.length - 1] || '';
+        } else {
+          linhaAtual = palavra;
+        }
+      }
+    }
+
+    if (linhaAtual) {
+      linhasFinais.push(linhaAtual);
+    }
+  }
+
+  return linhasFinais.length > 0 ? linhasFinais : ['-'];
+}
+
+function escapeHtml(value: string): string {
+  return (value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/**
+ * Gera a representação HTML oficial com CSS rigoroso:
+ * - word-wrap: break-word; word-break: normal;
+ * - tabela invisível com apenas linhas horizontais finas (#e2e8f0)
+ * - sem caixas pesadas, sem anexos, sem tags <img> de anexos (apenas o Brasão Oficial)
+ */
+export function gerarHtmlDocumentoOficial(dados: PdfDocumentOptions): string {
+  const tema = resolverTemaCanalPdf(dados);
+  const insignia = obterInsigniaAngolaDataUrl(220);
+  const numProt = dados.numeroProtocolo || 'PROT-2026-000000';
+  const dataSub = dados.dataSubmissao || new Date().toLocaleDateString('pt-PT');
+  const descricao = extrairDescricaoLimpa(dados);
+  const assuntoLimpo = limparPrefixoAssunto(dados.assunto) || 'Pedido Municipal';
+  const nome = dados.cidadaoNome || 'Não especificado';
+  const telefone = dados.cidadaoTelefone || 'Não informado';
+  const bi = dados.cidadaoBi || 'Não informado';
+  const email = dados.cidadaoEmail || 'Não informado';
+  const distrito = dados.distrito || 'Cacuaco Sede';
+  const bairro = dados.bairro || 'Não especificado';
+
+  const conselhoDestino =
+    dados.conselhoDestino ||
+    extrairMetadadoMensagem(dados.mensagem, 'CONSELHO SELECIONADO') ||
+    'Conselho Municipal de Auscultação da Comunidade';
+  const organizacao =
+    dados.organizacaoRepresentada ||
+    extrairMetadadoMensagem(dados.mensagem, 'ORGANIZAÇÃO / REPRESENTAÇÃO') ||
+    bairro;
+  const tipoRisco =
+    dados.tipoRisco ||
+    extrairMetadadoMensagem(dados.mensagem, 'Tipo de Ocorrência') ||
+    assuntoLimpo;
+
+  let corpoHtml = '';
+  let rodapeEspecificoHtml = '';
+
+  if (tema.canal === 'cmpc') {
+    corpoHtml = `
+      <div class="section">
+        <div class="section-title" style="color:${tema.corHex};border-bottom-color:${tema.corHex};">Secção I — Dados do Denunciante</div>
+        <table class="invisible-table">
+          <tr><th>Nome</th><td>${escapeHtml(nome)}</td></tr>
+          <tr><th>Telefone Principal</th><td>${escapeHtml(telefone)}</td></tr>
+        </table>
+      </div>
+      <div class="section">
+        <div class="section-title" style="color:${tema.corHex};border-bottom-color:${tema.corHex};">Secção II — Localização Exata do Risco</div>
+        <table class="invisible-table">
+          <tr><th>Distrito</th><td>${escapeHtml(distrito)}</td></tr>
+          <tr><th>Bairro / Ponto de Referência</th><td>${escapeHtml(bairro)}</td></tr>
+        </table>
+      </div>
+      <div class="section">
+        <div class="section-title" style="color:${tema.corHex};border-bottom-color:${tema.corHex};">Secção III — Classificação da Ocorrência</div>
+        <table class="invisible-table">
+          <tr><th>Tipo de Risco</th><td>${escapeHtml(tipoRisco)}</td></tr>
+        </table>
+      </div>
+      <div class="section">
+        <div class="section-title" style="color:${tema.corHex};border-bottom-color:${tema.corHex};">Secção IV — Descrição Detalhada do Risco</div>
+        <div class="text-block">${escapeHtml(descricao).replace(/\n/g, '<br/>')}</div>
+      </div>
+    `;
+    rodapeEspecificoHtml = `
+      <div class="channel-footer cmpc-footer">
+        <div class="urgent-alert">ENVIADO COM PRIORIDADE URGENTE</div>
+        <div>Piquete de Emergência CMPC: +244 923 456 781 | Comissão Municipal de Proteção Civil de Cacuaco</div>
+      </div>
+    `;
+  } else if (tema.canal === 'conselhos') {
+    corpoHtml = `
+      <div class="section">
+        <div class="section-title" style="color:${tema.corHex};border-bottom-color:${tema.corHex};">Secção I — Conselho de Destino</div>
+        <table class="invisible-table">
+          <tr><th>Conselho de Destino</th><td>${escapeHtml(conselhoDestino)}</td></tr>
+        </table>
+      </div>
+      <div class="section">
+        <div class="section-title" style="color:${tema.corHex};border-bottom-color:${tema.corHex};">Secção II — Dados da Organização e Representante</div>
+        <table class="invisible-table">
+          <tr><th>Organização</th><td>${escapeHtml(organizacao)}</td></tr>
+          <tr><th>Representante</th><td>${escapeHtml(nome)}</td></tr>
+          <tr><th>Telefone Principal</th><td>${escapeHtml(telefone)}</td></tr>
+        </table>
+      </div>
+      <div class="section">
+        <div class="section-title" style="color:${tema.corHex};border-bottom-color:${tema.corHex};">Secção III — Proposta</div>
+        <table class="invisible-table">
+          <tr><th>Título da Proposta</th><td>${escapeHtml(assuntoLimpo)}</td></tr>
+        </table>
+        <div class="text-label">Detalhes do Contributo</div>
+        <div class="text-block">${escapeHtml(descricao).replace(/\n/g, '<br/>')}</div>
+      </div>
+    `;
+    rodapeEspecificoHtml = `
+      <div class="channel-footer">
+        <div><strong>Declaração de Representatividade:</strong> Declara-se que a presente submissão representa o contributo da entidade/comunidade indicada.</div>
+        <div class="signature-line">Assinatura / Secretariado do Conselho Municipal: __________________________________________</div>
+      </div>
+    `;
+  } else {
+    corpoHtml = `
+      <div class="section">
+        <div class="section-title" style="color:${tema.corHex};border-bottom-color:${tema.corHex};">Secção I — Dados do Cidadão</div>
+        <table class="invisible-table">
+          <tr><th>Nome</th><td>${escapeHtml(nome)}</td></tr>
+          <tr><th>Telefone Principal</th><td>${escapeHtml(telefone)}</td></tr>
+          <tr><th>BI</th><td>${escapeHtml(bi)}</td></tr>
+          <tr><th>Email</th><td>${escapeHtml(email)}</td></tr>
+        </table>
+      </div>
+      <div class="section">
+        <div class="section-title" style="color:${tema.corHex};border-bottom-color:${tema.corHex};">Secção II — Localização</div>
+        <table class="invisible-table">
+          <tr><th>Distrito</th><td>${escapeHtml(distrito)}</td></tr>
+          <tr><th>Bairro</th><td>${escapeHtml(bairro)}</td></tr>
+        </table>
+      </div>
+      <div class="section">
+        <div class="section-title" style="color:${tema.corHex};border-bottom-color:${tema.corHex};">Secção III — Objeto do Pedido</div>
+        <table class="invisible-table">
+          <tr><th>Assunto</th><td>${escapeHtml(assuntoLimpo)}</td></tr>
+        </table>
+        <div class="text-label">Descrição Pormenorizada</div>
+        <div class="text-block">${escapeHtml(descricao).replace(/\n/g, '<br/>')}</div>
+      </div>
+    `;
+    rodapeEspecificoHtml = `
+      <div class="channel-footer">
+        <div><strong>Balcão Único de Atendimento:</strong> Telefone: +244 923 456 781 | Email: contacto@administracaocacuaco.gov.ao</div>
+        <div class="digital-validation">Espaço de Validação Digital — Protocolo ${escapeHtml(numProt)}</div>
+      </div>
+    `;
+  }
+
+  return `<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <title>${escapeHtml(tema.titulo)} - ${escapeHtml(numProt)}</title>
+  <style>
+    body { font-family: 'Inter', 'Roboto', Arial, sans-serif; color: #0f172a; margin: 0; padding: 28px; background: #ffffff; word-wrap: break-word; word-break: normal; }
+    .doc { max-width: 780px; margin: 0 auto; word-wrap: break-word; word-break: normal; }
+    .base-header { text-align: center; padding-bottom: 14px; }
+    .base-header img { width: 56px; height: 56px; object-fit: contain; margin-bottom: 6px; }
+    .rep { font-size: 12px; font-weight: 700; letter-spacing: 0.04em; color: #0f172a; }
+    .gov { font-size: 11px; color: #475569; margin-top: 2px; }
+    .adm { font-size: 13px; font-weight: 700; color: #0f172a; margin-top: 2px; }
+    .banner { background: ${tema.corHex}; color: #ffffff; padding: 12px 16px; border-radius: 4px; display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 12px 0 20px; }
+    .banner-title { font-size: 13px; font-weight: 700; letter-spacing: 0.02em; }
+    .banner-meta { font-size: 11px; text-align: right; white-space: nowrap; }
+    .section { margin-bottom: 18px; }
+    .section-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid #cbd5e1; padding-bottom: 5px; margin-bottom: 8px; }
+    .invisible-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    .invisible-table th, .invisible-table td { border: none; border-bottom: 1px solid #e2e8f0; padding: 7px 4px; text-align: left; font-size: 12px; vertical-align: top; word-wrap: break-word; word-break: normal; }
+    .invisible-table th { width: 34%; color: #64748b; font-weight: 600; }
+    .invisible-table td { width: 66%; color: #0f172a; font-weight: 500; }
+    .text-label { font-size: 11px; font-weight: 600; color: #64748b; margin-top: 10px; margin-bottom: 4px; }
+    .text-block { font-size: 12px; line-height: 1.6; color: #0f172a; padding: 6px 0; word-wrap: break-word; word-break: normal; }
+    .channel-footer { margin-top: 24px; padding-top: 12px; border-top: 1px solid #e2e8f0; font-size: 11px; color: #334155; line-height: 1.5; }
+    .urgent-alert { font-weight: 800; color: #b91c1c; font-size: 12px; margin-bottom: 4px; letter-spacing: 0.03em; }
+    .signature-line { margin-top: 14px; color: #475569; }
+    .digital-validation { margin-top: 6px; color: #64748b; font-size: 10.5px; }
+    .shared-footer { margin-top: 16px; padding-top: 10px; border-top: 1px solid #cbd5e1; font-size: 10px; color: #64748b; display: flex; justify-content: space-between; }
+  </style>
+</head>
+<body>
+  <div class="doc">
+    <div class="base-header">
+      ${insignia ? `<img src="${insignia}" alt="Brasão Oficial da República de Angola" />` : ''}
+      <div class="rep">REPÚBLICA DE ANGOLA</div>
+      <div class="gov">Governo Provincial de Luanda</div>
+      <div class="adm">Administração Municipal de Cacuaco</div>
+    </div>
+    <div class="banner">
+      <div class="banner-title">${escapeHtml(tema.titulo)}</div>
+      <div class="banner-meta">Protocolo: <strong>${escapeHtml(numProt)}</strong><br/>Data: ${escapeHtml(dataSub)}</div>
+    </div>
+    ${corpoHtml}
+    ${rodapeEspecificoHtml}
+    <div class="shared-footer">
+      <span>República de Angola • Governo Provincial de Luanda • Administração Municipal de Cacuaco</span>
+      <span>Protocolo: ${escapeHtml(numProt)}</span>
+    </div>
+  </div>
+</body>
+</html>`;
+}
+
 /**
  * Utilitário de Geração de Documentos Oficiais em PDF (Client-side com jsPDF)
- * Produz documentos autênticos com o timbre oficial da República de Angola e da Administração Municipal de Cacuaco.
+ * Produz documentos textuais limpos, com identidades visuais distintas por canal,
+ * cabeçalho/rodapé unificados, tabela invisível com linhas finas e zero anexos/imagens.
  */
 export function gerarPdfOficialProtocolo(dados: PdfDocumentOptions): jsPDF {
   const doc = new jsPDF({
@@ -81,9 +435,13 @@ export function gerarPdfOficialProtocolo(dados: PdfDocumentOptions): jsPDF {
     format: 'a4'
   });
 
+  const tema = resolverTemaCanalPdf(dados);
+  const numProt = dados.numeroProtocolo || 'PROT-2026-000000';
+  const dataSub = dados.dataSubmissao || new Date().toLocaleDateString('pt-PT');
+
   doc.setProperties({
-    title: `${dados.titulo || 'Ficha Oficial'} - ${dados.numeroProtocolo || 'PROT-2026'}`,
-    subject: dados.assunto || 'Ficha Oficial de Atendimento Municipal',
+    title: `${tema.titulo} - ${numProt}`,
+    subject: limparPrefixoAssunto(dados.assunto) || tema.titulo,
     author: 'Administração Municipal de Cacuaco',
     keywords: FICHA_KEYWORD_TAG,
     creator: FICHA_CREATOR_TAG
@@ -93,566 +451,409 @@ export function gerarPdfOficialProtocolo(dados: PdfDocumentOptions): jsPDF {
   const pageHeight = doc.internal.pageSize.getHeight();
   const margin = 18;
   const contentWidth = pageWidth - margin * 2;
-  const footerReservedHeight = 28;
+  const footerReservedHeight = 32;
   const maxContentY = pageHeight - footerReservedHeight;
 
   let y = 14;
   let paginaAtual = 1;
 
-  // Função auxiliar para verificar e criar nova página se necessário
   const assegurarEspaco = (alturaNecessaria: number): void => {
     if (y + alturaNecessaria > maxContentY) {
-      desenharRodape(doc, paginaAtual, dados.numeroProtocolo);
+      desenharRodapeUnificado(doc, paginaAtual, numProt);
       doc.addPage();
       paginaAtual++;
       y = 16;
-      desenharCabecalhoSecundario(doc, dados.numeroProtocolo);
-      y += 18;
+      desenharCabecalhoSecundario(doc, numProt, tema.corRgb);
+      y += 14;
     }
   };
 
-  // 1. CABEÇALHO OFICIAL COM A INSÍGNIA DA REPÚBLICA DE ANGOLA
+  // 1. CABEÇALHO BASE PARTILHADO (Brasão + República de Angola + Governo + Administração)
   try {
     const insigniaDataUrl = obterInsigniaAngolaDataUrl(280);
     if (insigniaDataUrl) {
-      const insW = 20;
-      const insH = 20;
+      const insW = 18;
+      const insH = 18;
       doc.addImage(insigniaDataUrl, 'PNG', (pageWidth - insW) / 2, y, insW, insH);
       y += insH + 3;
     } else {
-      desenharSeloFallbackAngola(doc, pageWidth / 2, y + 10);
-      y += 24;
+      desenharSeloFallbackAngola(doc, pageWidth / 2, y + 9);
+      y += 21;
     }
   } catch {
-    desenharSeloFallbackAngola(doc, pageWidth / 2, y + 10);
-    y += 24;
+    desenharSeloFallbackAngola(doc, pageWidth / 2, y + 9);
+    y += 21;
   }
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10.5);
-  doc.setTextColor(20, 35, 60);
+  doc.setFontSize(10);
+  doc.setTextColor(15, 23, 42);
   doc.text('REPÚBLICA DE ANGOLA', pageWidth / 2, y, { align: 'center' });
-  y += 4.5;
+  y += 4.3;
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
-  doc.setTextColor(50, 70, 95);
-  doc.text('GOVERNO DA PROVÍNCIA DE LUANDA', pageWidth / 2, y, { align: 'center' });
-  y += 4.5;
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(11);
-  doc.setTextColor(16, 84, 163); // Azul Institucional Cacuaco
-  doc.text('ADMINISTRAÇÃO MUNICIPAL DE CACUACO', pageWidth / 2, y, { align: 'center' });
-  y += 3.5;
-
-  if (dados.setorResponsavel && dados.setorResponsavel !== 'Administração Municipal de Cacuaco') {
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8);
-    doc.setTextColor(80, 100, 125);
-    doc.text(dados.setorResponsavel.toUpperCase(), pageWidth / 2, y, { align: 'center' });
-    y += 3.5;
-  }
-
-  // Linhas decorativas oficiais (Dourado e Azul)
-  doc.setDrawColor(245, 166, 35); // Dourado heráldico
-  doc.setLineWidth(0.8);
-  doc.line(margin, y, pageWidth - margin, y);
-  y += 1.2;
-
-  doc.setDrawColor(16, 84, 163); // Azul institucional
-  doc.setLineWidth(0.3);
-  doc.line(margin, y, pageWidth - margin, y);
-  y += 5.5;
-
-  // 2. CAIXA EM DESTAQUE: TÍTULO, SUBTÍTULO E NÚMERO DE PROTOCOLO
-  const numProt = dados.numeroProtocolo || 'PROT-2026-000000';
-  const statusAtual = dados.status || 'Recebido';
-
-  doc.setFillColor(245, 248, 253);
-  doc.setDrawColor(210, 225, 245);
-  doc.roundedRect(margin, y, contentWidth, 18, 2, 2, 'FD');
+  doc.setTextColor(71, 85, 105);
+  doc.text('GOVERNO PROVINCIAL DE LUANDA', pageWidth / 2, y, { align: 'center' });
+  y += 4.3;
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10.5);
-  doc.setTextColor(16, 84, 163);
-  doc.text(dados.titulo || 'FICHA OFICIAL DE REQUERIMENTO & LICENCIAMENTO', margin + 4, y + 6.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text('ADMINISTRAÇÃO MUNICIPAL DE CACUACO', pageWidth / 2, y, { align: 'center' });
+  y += 5;
 
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8);
-  doc.setTextColor(80, 95, 115);
-  doc.text(dados.subtitulo || 'Sistema Integrado de Atendimento ao Munícipe & Gestão Administrativa', margin + 4, y + 12);
+  // 2. FAIXA DE IDENTIFICAÇÃO EXCLUSIVA DO CANAL
+  const bannerHeight = 14;
+  doc.setFillColor(tema.corRgb[0], tema.corRgb[1], tema.corRgb[2]);
+  doc.rect(margin, y, contentWidth, bannerHeight, 'F');
 
-  // Badge do Protocolo à Direita
-  const badgeW = 62;
-  const badgeH = 14;
-  const badgeX = pageWidth - margin - badgeW - 2;
-  const badgeY = y + 2;
-
-  doc.setFillColor(16, 84, 163);
-  doc.roundedRect(badgeX, badgeY, badgeW, badgeH, 1.5, 1.5, 'F');
-  
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.5);
   doc.setTextColor(255, 255, 255);
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(6.5);
-  doc.text('PROTOCOLO OFICIAL REGISTADO', badgeX + badgeW / 2, badgeY + 4.5, { align: 'center' });
+  doc.text(tema.titulo, margin + 4, y + 6.2);
 
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9);
-  doc.text(numProt, badgeX + badgeW / 2, badgeY + 9.5, { align: 'center' });
-
-  doc.setFontSize(6.5);
-  doc.setTextColor(255, 230, 160);
-  doc.text(`ESTADO: ${statusAtual.toUpperCase()}`, badgeX + badgeW / 2, badgeY + 12.8, { align: 'center' });
-
-  y += 22;
-
-  // 3. SECÇÃO I: IDENTIFICAÇÃO DO REQUERENTE / MUNÍCIPE
-  desenharSecaoCabecalho(doc, 'I. DADOS DE IDENTIFICAÇÃO DO REQUERENTE / PROMOTOR', margin, y, contentWidth);
-  y += 6.5;
-
-  const reqNome = dados.cidadaoNome || 'Não especificado';
-  const reqBi = dados.cidadaoBi || 'Não informado';
-  const reqTel = dados.cidadaoTelefone || 'Não informado';
-  const reqEmail = dados.cidadaoEmail || 'Não informado';
-  const reqDistrito = dados.distrito || 'Cacuaco Sede';
-  const reqBairro = dados.bairro || 'Sede';
-
-  // Caixa em grelha limpa com dados do requerente
-  doc.setFillColor(252, 253, 255);
-  doc.setDrawColor(228, 235, 245);
-  doc.roundedRect(margin, y, contentWidth, 17, 1.5, 1.5, 'FD');
-
-  doc.setFontSize(8);
-  doc.setTextColor(90, 100, 115);
-  doc.setFont('helvetica', 'normal');
-  doc.text('Nome Completo:', margin + 3, y + 4.5);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(25, 35, 50);
-  doc.text(truncateText(doc, reqNome, 80), margin + 28, y + 4.5);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(90, 100, 115);
-  doc.text('B.I. / NIF:', margin + 110, y + 4.5);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(25, 35, 50);
-  doc.text(reqBi, margin + 128, y + 4.5);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(90, 100, 115);
-  doc.text('Contacto Telefónico:', margin + 3, y + 9.5);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(25, 35, 50);
-  doc.text(reqTel, margin + 32, y + 9.5);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(90, 100, 115);
-  doc.text('Correio Eletrónico:', margin + 110, y + 9.5);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(25, 35, 50);
-  doc.text(truncateText(doc, reqEmail, 42), margin + 138, y + 9.5);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(90, 100, 115);
-  doc.text('Distrito Urbano:', margin + 3, y + 14.5);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(25, 35, 50);
-  doc.text(reqDistrito, margin + 28, y + 14.5);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(90, 100, 115);
-  doc.text('Bairro / Zona:', margin + 110, y + 14.5);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(25, 35, 50);
-  doc.text(reqBairro, margin + 132, y + 14.5);
-
-  y += 22;
-
-  // 4. SECÇÃO II: CARACTERIZAÇÃO DA ENTIDADE / PROJETO (SE HOUVER)
-  const ent = dados.dadosCriacaoEntidade;
-  if (ent && (ent.nomeEntidade || ent.tipoEntidade || ent.nif)) {
-    assegurarEspaco(28);
-    desenharSecaoCabecalho(doc, 'II. CARACTERIZAÇÃO DA ENTIDADE / ESTABELECIMENTO A LICENCIAR', margin, y, contentWidth);
-    y += 6.5;
-
-    const fotoData = ent.foto_url || (ent.imagens && ent.imagens.length > 0 ? ent.imagens[0] : null);
-    const temFoto = Boolean(fotoData && typeof fotoData === 'string' && fotoData.startsWith('data:image'));
-    const blocoAltura = temFoto ? 32 : 21;
-
-    doc.setFillColor(252, 253, 255);
-    doc.setDrawColor(228, 235, 245);
-    doc.roundedRect(margin, y, contentWidth, blocoAltura, 1.5, 1.5, 'FD');
-
-    if (temFoto) {
-      try {
-        const fmt = fotoData.includes('png') ? 'PNG' : 'JPEG';
-        doc.addImage(fotoData, fmt, margin + contentWidth - 36, y + 2.5, 33, 22);
-        doc.setFontSize(6);
-        doc.setTextColor(100, 115, 130);
-        doc.text('Fotografia do Estabelecimento', margin + contentWidth - 36, y + 27.5);
-      } catch (err) {
-        console.warn('Não foi possível embutir imagem da entidade no PDF:', err);
-      }
-    }
-
-    const tipoGestao = ent.tipoGestao === 'publica' ? 'Pública' : ent.tipoGestao === 'comparticipada' ? 'Comparticipada' : 'Privada';
-    const categoria = ent.categoria || ent.nivelEnsinoOuEspecialidade || 'Educação / Ensino Geral';
-    const maxTextWidth = temFoto ? 80 : 120;
-
-    doc.setFontSize(8);
-    doc.setFont('helvetica', 'normal');
-    doc.setTextColor(90, 100, 115);
-    doc.text('Denominação Oficial:', margin + 3, y + 4.5);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(25, 35, 50);
-    doc.text(truncateText(doc, ent.nomeEntidade || 'Não informada', temFoto ? 65 : 90), margin + 36, y + 4.5);
-
-    if (!temFoto) {
-      doc.setFont('helvetica', 'normal');
-      doc.setTextColor(90, 100, 115);
-      doc.text('NIF / Registo:', margin + 120, y + 4.5);
-      doc.setFont('helvetica', 'bold');
-      doc.setTextColor(25, 35, 50);
-      doc.text(ent.nif || reqBi, margin + 142, y + 4.5);
-    }
-
-    doc.setFont('helvetica', 'normal');
-    doc.setTextColor(90, 100, 115);
-    doc.text('Regime de Gestão:', margin + 3, y + 9.5);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(25, 35, 50);
-    doc.text(tipoGestao, margin + 32, y + 9.5);
-
-    doc.setFont('helvetica', 'normal');
-    doc.setTextColor(90, 100, 115);
-    doc.text('Actividade / Categoria:', margin + 75, y + 9.5);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(25, 35, 50);
-    doc.text(truncateText(doc, categoria, temFoto ? 30 : 45), margin + 110, y + 9.5);
-
-    const enderecoEntidade = `${ent.distrito || reqDistrito}, Bairro ${ent.bairro || reqBairro}${ent.rua ? ' - ' + ent.rua : ''}`;
-    doc.setFont('helvetica', 'normal');
-    doc.setTextColor(90, 100, 115);
-    doc.text('Endereço da Sede:', margin + 3, y + 14.5);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(25, 35, 50);
-    doc.text(truncateText(doc, enderecoEntidade, maxTextWidth), margin + 32, y + 14.5);
-
-    if (ent.capacidadeQtd) {
-      doc.setFont('helvetica', 'normal');
-      doc.setTextColor(90, 100, 115);
-      doc.text('Capacidade Prevista:', margin + 3, y + 19);
-      doc.setFont('helvetica', 'bold');
-      doc.setTextColor(25, 35, 50);
-      doc.text(`${ent.capacidadeQtd} Utentes / Alunos / Postos`, margin + 35, y + 19);
-    }
-
-    y += blocoAltura + 5;
-  }
-
-  // 5. SECÇÃO III: OBJETO DO REQUERIMENTO & CONTEÚDO ENVIADO
-  assegurarEspaco(35);
-  desenharSecaoCabecalho(doc, 'III. OBJETO DO REQUERIMENTO & CONTEÚDO SUBMETIDO', margin, y, contentWidth);
-  y += 6.5;
-
-  doc.setFontSize(8);
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(90, 100, 115);
-  doc.text('Assunto:', margin + 2, y + 3.5);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(20, 35, 60);
-  doc.text(truncateText(doc, dados.assunto || 'Requerimento Geral de Munícipe', 110), margin + 16, y + 3.5);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(90, 100, 115);
-  doc.text('Data de Submissão:', margin + 125, y + 3.5);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(20, 35, 60);
-  doc.text(dados.dataSubmissao || new Date().toLocaleDateString('pt-PT'), margin + 155, y + 3.5);
-  y += 6.5;
-
-  // Limpeza de texto: remove barras e emojis da mensagem para formatação límpida no PDF
-  const textoLimpo = limparTextoParaPdf(dados.mensagem || 'Submissão de processo administrativo para apreciação e despacho municipal.');
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
-  doc.setTextColor(40, 50, 65);
+  doc.setTextColor(241, 245, 249);
+  doc.text(`Protocolo: ${numProt}   |   Data: ${dataSub}`, margin + 4, y + 10.8);
 
-  const linhasTexto = doc.splitTextToSize(textoLimpo, contentWidth - 8);
-  const alturaCaixaTexto = Math.max(14, Math.min(linhasTexto.length * 3.8 + 4, 45));
+  y += bannerHeight + 8;
 
-  doc.setFillColor(250, 252, 255);
-  doc.setDrawColor(220, 230, 245);
-  doc.roundedRect(margin, y, contentWidth, alturaCaixaTexto, 1.5, 1.5, 'FD');
-
-  doc.text(linhasTexto.slice(0, 11), margin + 4, y + 4);
-  y += alturaCaixaTexto + 5;
-
-  if (dados.anexosNomes && dados.anexosNomes.length > 0) {
-    assegurarEspaco(11);
-    const listaAnexos = truncateText(
-      doc,
-      dados.anexosNomes.map(n => limparTextoParaPdf(n)).filter(Boolean).join(', '),
-      contentWidth - 62
-    );
-    doc.setFillColor(244, 248, 255);
-    doc.setDrawColor(195, 215, 242);
-    doc.roundedRect(margin, y, contentWidth, 8, 1.2, 1.2, 'FD');
-
+  // Helpers internos para desenho limpo (sem gaiolas / tabela invisível com linhas horizontais finas)
+  const desenharTituloSecao = (tituloSecao: string): void => {
+    assegurarEspaco(12);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7);
-    doc.setTextColor(16, 84, 163);
-    doc.text('Anexo(s) Integrado(s) no Processo:', margin + 3, y + 5);
+    doc.setFontSize(8.5);
+    doc.setTextColor(tema.corRgb[0], tema.corRgb[1], tema.corRgb[2]);
+    doc.text(tituloSecao.toUpperCase(), margin, y);
+    y += 2;
+    doc.setDrawColor(tema.corRgb[0], tema.corRgb[1], tema.corRgb[2]);
+    doc.setLineWidth(0.45);
+    doc.line(margin, y, margin + contentWidth, y);
+    y += 5;
+  };
+
+  const desenharTabelaInvisivel = (linhas: Array<{ label: string; valor: string }>): void => {
+    const colLabelW = 54;
+    const colValorW = contentWidth - colLabelW - 4;
+
+    for (const item of linhas) {
+      const valorTexto = (item.valor || 'Não informado').trim() || 'Não informado';
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      const linhasValor = quebrarTextoNaturalmente(doc, valorTexto, colValorW);
+      const alturaLinha = Math.max(6.5, linhasValor.length * 4.2 + 2.5);
+
+      assegurarEspaco(alturaLinha + 2);
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8);
+      doc.setTextColor(100, 116, 139); // #64748b
+      doc.text(`${item.label}:`, margin, y + 3.5);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(15, 23, 42); // #0f172a
+      doc.text(linhasValor, margin + colLabelW, y + 3.5);
+
+      y += alturaLinha;
+      doc.setDrawColor(226, 232, 240); // #e2e8f0 linha horizontal fina
+      doc.setLineWidth(0.2);
+      doc.line(margin, y, margin + contentWidth, y);
+      y += 2.2;
+    }
+    y += 4;
+  };
+
+  const desenharBlocoTextoCorrido = (subRotulo: string | null, texto: string): void => {
+    if (subRotulo) {
+      assegurarEspaco(8);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8);
+      doc.setTextColor(100, 116, 139);
+      doc.text(subRotulo, margin, y);
+      y += 4.5;
+    }
 
     doc.setFont('helvetica', 'normal');
-    doc.setTextColor(30, 41, 59);
-    doc.text(listaAnexos, margin + 54, y + 5);
-    y += 11;
+    doc.setFontSize(8.5);
+    doc.setTextColor(15, 23, 42);
+    const linhas = quebrarTextoNaturalmente(doc, texto, contentWidth);
+
+    for (const linha of linhas) {
+      assegurarEspaco(5.5);
+      if (linha === '') {
+        y += 2.5;
+      } else {
+        doc.text(linha, margin, y);
+        y += 4.3;
+      }
+    }
+    y += 4;
+  };
+
+  // Extração limpa dos dados textuais
+  const reqNome = dados.cidadaoNome || 'Não especificado';
+  const reqTel = dados.cidadaoTelefone || 'Não informado';
+  const reqBi = dados.cidadaoBi || 'Não informado';
+  const reqEmail = dados.cidadaoEmail || 'Não informado';
+  const reqDistrito = dados.distrito || 'Cacuaco Sede';
+  const reqBairro = dados.bairro || 'Não especificado';
+  const assuntoLimpo = limparPrefixoAssunto(dados.assunto) || 'Pedido Municipal';
+  const descricaoLimpa = extrairDescricaoLimpa(dados);
+
+  // 3. CORPO ESPECÍFICO DE CADA UM DOS 3 DOCUMENTOS
+  if (tema.canal === 'cmpc') {
+    desenharTituloSecao('Secção I: Dados do Denunciante');
+    desenharTabelaInvisivel([
+      { label: 'Nome', valor: reqNome },
+      { label: 'Telefone Principal', valor: reqTel }
+    ]);
+
+    desenharTituloSecao('Secção II: Localização Exata do Risco');
+    desenharTabelaInvisivel([
+      { label: 'Distrito', valor: reqDistrito },
+      { label: 'Bairro / Ponto de Referência', valor: reqBairro }
+    ]);
+
+    const tipoRisco =
+      dados.tipoRisco ||
+      extrairMetadadoMensagem(dados.mensagem, 'Tipo de Ocorrência') ||
+      assuntoLimpo;
+
+    desenharTituloSecao('Secção III: Classificação da Ocorrência');
+    desenharTabelaInvisivel([
+      { label: 'Tipo de Risco', valor: tipoRisco }
+    ]);
+
+    desenharTituloSecao('Secção IV: Descrição Detalhada do Risco');
+    desenharBlocoTextoCorrido(null, descricaoLimpa);
+
+    // Rodapé específico do canal CMPC
+    assegurarEspaco(16);
+    y += 2;
+    doc.setDrawColor(185, 28, 28);
+    doc.setLineWidth(0.35);
+    doc.line(margin, y, margin + contentWidth, y);
+    y += 5;
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(185, 28, 28);
+    doc.text('ENVIADO COM PRIORIDADE URGENTE', margin, y);
+    y += 4.2;
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(51, 65, 85);
+    doc.text('Piquete de Emergência CMPC: +244 923 456 781 | Comissão Municipal de Proteção Civil de Cacuaco', margin, y);
+    y += 6;
+  } else if (tema.canal === 'conselhos') {
+    const conselhoDestino =
+      dados.conselhoDestino ||
+      extrairMetadadoMensagem(dados.mensagem, 'CONSELHO SELECIONADO') ||
+      'Conselho Municipal de Auscultação da Comunidade';
+    const organizacao =
+      dados.organizacaoRepresentada ||
+      extrairMetadadoMensagem(dados.mensagem, 'ORGANIZAÇÃO / REPRESENTAÇÃO') ||
+      reqBairro;
+
+    desenharTituloSecao('Secção I: Conselho de Destino');
+    desenharTabelaInvisivel([
+      { label: 'Conselho de Destino', valor: conselhoDestino }
+    ]);
+
+    desenharTituloSecao('Secção II: Dados da Organização e Representante');
+    desenharTabelaInvisivel([
+      { label: 'Organização', valor: organizacao },
+      { label: 'Representante', valor: reqNome },
+      { label: 'Telefone Principal', valor: reqTel }
+    ]);
+
+    desenharTituloSecao('Secção III: Proposta');
+    desenharTabelaInvisivel([
+      { label: 'Título da Proposta', valor: assuntoLimpo }
+    ]);
+    desenharBlocoTextoCorrido('Detalhes do Contributo:', descricaoLimpa);
+
+    // Rodapé específico do canal Conselhos Municipais
+    assegurarEspaco(22);
+    y += 2;
+    doc.setDrawColor(4, 120, 87);
+    doc.setLineWidth(0.35);
+    doc.line(margin, y, margin + contentWidth, y);
+    y += 5;
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(4, 120, 87);
+    doc.text('Declaração de Representatividade:', margin, y);
+    y += 4;
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.8);
+    doc.setTextColor(51, 65, 85);
+    const declLinhas = quebrarTextoNaturalmente(
+      doc,
+      'Declara-se que a presente proposta representa a posição da entidade/comunidade indicada para apreciação do respetivo Conselho Municipal.',
+      contentWidth
+    );
+    doc.text(declLinhas, margin, y);
+    y += declLinhas.length * 4 + 5;
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(71, 85, 105);
+    doc.text('Assinatura / Secretariado do Conselho Municipal: __________________________________________', margin, y);
+    y += 6;
+  } else {
+    // DOCUMENTO 1: CONTACTO GERAL
+    desenharTituloSecao('Secção I: Dados do Cidadão');
+    desenharTabelaInvisivel([
+      { label: 'Nome', valor: reqNome },
+      { label: 'Telefone Principal', valor: reqTel },
+      { label: 'Bilhete de Identidade (BI)', valor: reqBi },
+      { label: 'Email', valor: reqEmail }
+    ]);
+
+    desenharTituloSecao('Secção II: Localização');
+    desenharTabelaInvisivel([
+      { label: 'Distrito', valor: reqDistrito },
+      { label: 'Bairro', valor: reqBairro }
+    ]);
+
+    desenharTituloSecao('Secção III: Objeto do Pedido');
+    desenharTabelaInvisivel([
+      { label: 'Assunto', valor: assuntoLimpo }
+    ]);
+    desenharBlocoTextoCorrido('Descrição Pormenorizada:', descricaoLimpa);
+
+    // Caracterização de entidade (se aplicável a fluxos institucionais de licenciamento), apenas texto sem imagens
+    const ent = dados.dadosCriacaoEntidade;
+    if (ent && (ent.nomeEntidade || ent.tipoEntidade || ent.nif)) {
+      desenharTituloSecao('Caracterização da Entidade');
+      const tipoGestao = ent.tipoGestao === 'publica' ? 'Pública' : ent.tipoGestao === 'comparticipada' ? 'Comparticipada' : 'Privada';
+      const categoria = ent.categoria || ent.nivelEnsinoOuEspecialidade || 'Serviço Municipal';
+      desenharTabelaInvisivel([
+        { label: 'Denominação Oficial', valor: ent.nomeEntidade || 'Não informada' },
+        { label: 'NIF / Registo', valor: ent.nif || reqBi },
+        { label: 'Regime de Gestão', valor: tipoGestao },
+        { label: 'Categoria', valor: categoria }
+      ]);
+    }
+
+    // Rodapé específico do Balcão Único
+    assegurarEspaco(16);
+    y += 2;
+    doc.setDrawColor(30, 58, 138);
+    doc.setLineWidth(0.35);
+    doc.line(margin, y, margin + contentWidth, y);
+    y += 5;
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(30, 58, 138);
+    doc.text('Balcão Único de Atendimento ao Munícipe', margin, y);
+    y += 4;
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.8);
+    doc.setTextColor(51, 65, 85);
+    doc.text('Telefone: +244 923 456 781 | Email: contacto@administracaocacuaco.gov.ao', margin, y);
+    y += 4;
+
+    doc.setTextColor(100, 116, 139);
+    doc.text(`Espaço para Validação Digital — Protocolo ${numProt}`, margin, y);
+    y += 6;
   }
 
-  // 6. SECÇÃO IV: NOTIFICAÇÃO SMS TRANSMITIDA & TELEMETRIA OPERACIONAL
-  // Destaque claro com operadora, contacto e mensagem enviada
-  assegurarEspaco(26);
-  desenharSecaoCabecalho(doc, 'IV. NOTIFICAÇÃO SMS OFICIAL & TELEMETRIA DE COMUNICAÇÃO', margin, y, contentWidth);
-  y += 6.5;
-
-  const telDestino = dados.smsNotification?.telefone || reqTel;
-  const operadoraDestino = dados.smsNotification?.operadora || inferirOperadora(telDestino);
-  const dataEnvioSms = dados.smsNotification?.dataEnvio || dados.dataSubmissao || new Date().toLocaleDateString('pt-PT');
-  
-  const smsTextoCorpo = dados.smsNotification?.mensagem || 
-    `ADM. CACUACO: Prezado(a) ${reqNome}, o seu protocolo (${numProt}) referente a "${dados.assunto || 'Requerimento'}" foi registado com sucesso no Balcão Único. Acompanhe a tramitação pelo portal.`;
-
-  doc.setFillColor(243, 248, 255);
-  doc.setDrawColor(180, 210, 245);
-  doc.roundedRect(margin, y, contentWidth, 18, 1.5, 1.5, 'FD');
-
-  // Ícone / Indicador SMS
-  doc.setFillColor(16, 84, 163);
-  doc.roundedRect(margin + 3, y + 3, 16, 12, 1, 1, 'F');
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(7);
-  doc.setTextColor(255, 255, 255);
-  doc.text('SMS', margin + 11, y + 7.5, { align: 'center' });
-  doc.setFontSize(5.5);
-  doc.text('GSM', margin + 11, y + 11.5, { align: 'center' });
-
-  // Metadados do SMS
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7);
-  doc.setTextColor(90, 105, 125);
-  doc.text(`Destinatário: `, margin + 22, y + 4.5);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(16, 84, 163);
-  doc.text(telDestino, margin + 38, y + 4.5);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(90, 105, 125);
-  doc.text(`Operadora: `, margin + 78, y + 4.5);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(30, 40, 55);
-  doc.text(operadoraDestino, margin + 93, y + 4.5);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(90, 105, 125);
-  doc.text(`Transmissão: `, margin + 122, y + 4.5);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(16, 140, 70); // Verde de confirmação
-  doc.text(`Entregue (${dataEnvioSms})`, margin + 140, y + 4.5);
-
-  // Texto claro do SMS em caixa
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7);
-  doc.setTextColor(40, 50, 65);
-  const splitSms = doc.splitTextToSize(`"${smsTextoCorpo}"`, contentWidth - 26);
-  doc.text(splitSms.slice(0, 2), margin + 22, y + 9.5);
-
-  y += 23;
-
-  // 7. SECÇÃO V: CONVOCATÓRIA PRESENCIAL OU DESPACHO OFICIAL (SE HOUVER)
+  // Despacho oficial ou convocatória presencial (apenas texto limpo, se existir)
   const conv = dados.dadosConvocatoria;
   const desp = dados.despachoOficial;
 
   if (conv && conv.dataComparência) {
-    assegurarEspaco(32);
-    // Banner de Convocatória Presencial
-    doc.setFillColor(236, 253, 245); // Fundo verde suave
-    doc.setDrawColor(52, 211, 153); // Borda verde esmeralda
-    doc.roundedRect(margin, y, contentWidth, 26, 2, 2, 'FD');
-
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9);
-    doc.setTextColor(6, 95, 70);
-    doc.text('CONVOCATÓRIA OFICIAL: COMPARECÊNCIA PRESENCIAL PARA ASSINATURA', margin + 4, y + 5.5);
-
-    doc.setFontSize(7.5);
-    doc.setFont('helvetica', 'normal');
-    doc.setTextColor(20, 80, 60);
-
-    doc.text('Data Marcada:', margin + 4, y + 10.5);
-    doc.setFont('helvetica', 'bold');
-    doc.text(conv.dataComparência, margin + 24, y + 10.5);
-
-    doc.setFont('helvetica', 'normal');
-    doc.text('Horário Oficial:', margin + 65, y + 10.5);
-    doc.setFont('helvetica', 'bold');
-    doc.text(conv.horario || '09:00', margin + 84, y + 10.5);
-
-    doc.setFont('helvetica', 'normal');
-    doc.text('Local / Gabinete:', margin + 4, y + 15);
-    doc.setFont('helvetica', 'bold');
-    doc.text(truncateText(doc, conv.localGabinete || 'Gabinete de Atendimento – Edifício Sede da Administração Municipal de Cacuaco', 130), margin + 26, y + 15);
-
-    const docsTexto = Array.isArray(conv.documentosNecessarios) 
-      ? conv.documentosNecessarios.join('; ') 
-      : (conv.documentosNecessarios || 'B.I. original do promotor, Cópia do NIF, Parecer técnico e comprovativo de taxas.');
-    
-    doc.setFont('helvetica', 'normal');
-    doc.text('Documentos a Apresentar:', margin + 4, y + 19.5);
-    doc.setFont('helvetica', 'bold');
-    const docsSplit = doc.splitTextToSize(docsTexto, contentWidth - 42);
-    doc.text(docsSplit.slice(0, 2), margin + 40, y + 19.5);
-
-    y += 30;
+    desenharTituloSecao('Convocatória Presencial Oficial');
+    const docsTexto = Array.isArray(conv.documentosNecessarios)
+      ? conv.documentosNecessarios.join('; ')
+      : (conv.documentosNecessarios || 'B.I. original e documentos comprovativos.');
+    desenharTabelaInvisivel([
+      { label: 'Data e Horário', valor: `${conv.dataComparência} às ${conv.horario || '09:00'}` },
+      { label: 'Local / Gabinete', valor: conv.localGabinete || 'Edifício Sede da Administração Municipal de Cacuaco' },
+      { label: 'Documentos a Apresentar', valor: docsTexto }
+    ]);
   } else if (desp && desp.texto) {
-    assegurarEspaco(22);
-    desenharSecaoCabecalho(doc, 'V. DESPACHO DA ADMINISTRAÇÃO MUNICIPAL', margin, y, contentWidth);
-    y += 6.5;
-
-    doc.setFillColor(250, 251, 254);
-    doc.setDrawColor(215, 225, 240);
-    doc.roundedRect(margin, y, contentWidth, 16, 1.5, 1.5, 'FD');
-
-    doc.setFontSize(8);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(16, 84, 163);
-    doc.text(`Estado da Decisão: ${dados.status || 'Despachado'}`, margin + 4, y + 4.5);
-
-    doc.setFont('helvetica', 'normal');
-    doc.setTextColor(40, 50, 65);
-    doc.text(`Despacho Oficial: "${truncateText(doc, desp.texto, 120)}"`, margin + 4, y + 9);
-    doc.text(`Responsável: ${desp.responsavel || 'Administração'} (${desp.cargo || 'Direção Competente'}) em ${desp.data || new Date().toLocaleDateString('pt-PT')}`, margin + 4, y + 13);
-
-    y += 20;
+    desenharTituloSecao('Despacho da Administração Municipal');
+    desenharTabelaInvisivel([
+      { label: 'Estado', valor: dados.status || 'Despachado' },
+      { label: 'Responsável', valor: `${desp.responsavel || 'Administração'} (${desp.data || dataSub})` }
+    ]);
+    desenharBlocoTextoCorrido('Parecer / Despacho:', desp.texto);
   }
 
-  // 8. RODAPÉ DE VALIDAÇÃO DIGITAL E CARIMBO OFICIAL
-  desenharRodape(doc, paginaAtual, numProt);
+  // 4. RODAPÉ OFICIAL UNIFICADO (Igual nos 3 canais)
+  desenharRodapeUnificado(doc, paginaAtual, numProt);
 
   return doc;
 }
 
-/**
- * Desenha o cabeçalho padronizado para as páginas subsequentes
- */
-function desenharCabecalhoSecundario(doc: jsPDF, numProt = 'PROT-2026'): void {
+function desenharCabecalhoSecundario(doc: jsPDF, numProt = 'PROT-2026', corRgb: [number, number, number] = [30, 58, 138]): void {
   const pageWidth = doc.internal.pageSize.getWidth();
   const margin = 18;
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8);
-  doc.setTextColor(16, 84, 163);
+  doc.setTextColor(corRgb[0], corRgb[1], corRgb[2]);
   doc.text('ADMINISTRAÇÃO MUNICIPAL DE CACUACO — CONTINUAÇÃO', margin, 14);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
-  doc.setTextColor(100, 115, 130);
-  doc.text(`Protocolo Oficial: ${numProt}`, pageWidth - margin, 14, { align: 'right' });
+  doc.setTextColor(100, 116, 139);
+  doc.text(`Protocolo: ${numProt}`, pageWidth - margin, 14, { align: 'right' });
 
-  doc.setDrawColor(220, 230, 245);
+  doc.setDrawColor(226, 232, 240);
   doc.setLineWidth(0.3);
   doc.line(margin, 16, pageWidth - margin, 16);
 }
 
 /**
- * Desenha o rodapé institucional oficial com chave SHA e selo municipal
+ * Rodapé institucional comum mantido em todos os 3 canais
  */
-function desenharRodape(doc: jsPDF, paginaAtual: number, numProt = 'PROT-2026'): void {
+function desenharRodapeUnificado(doc: jsPDF, paginaAtual: number, numProt = 'PROT-2026'): void {
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
   const margin = 18;
-  const footerY = pageHeight - 16;
+  const footerY = pageHeight - 15;
 
-  doc.setDrawColor(215, 225, 240);
+  doc.setDrawColor(203, 213, 225);
   doc.setLineWidth(0.3);
   doc.line(margin, footerY - 4, pageWidth - margin, footerY - 4);
 
-  doc.setFontSize(6.5);
+  doc.setFontSize(7);
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(15, 23, 42);
+  doc.text('República de Angola • Governo Provincial de Luanda • Administração Municipal de Cacuaco', margin, footerY);
+
   doc.setFont('helvetica', 'normal');
-  doc.setTextColor(110, 125, 140);
-  doc.text('Documento gerado pelo Portal Oficial da Administração Municipal de Cacuaco (Governo da Província de Luanda).', margin, footerY);
-  doc.text(`Autenticação Digital: SHA-${numProt.replace(/[^0-9]/g, '') || '2026'}-${Date.now().toString(36).toUpperCase()} • Página ${paginaAtual}`, margin, footerY + 3.5);
-  doc.text('Edifício Sede: Rua Direita de Cacuaco, Luanda, Angola • contacto@cacuaco.gov.ao', margin, footerY + 7);
-
-  // Selo Digital de Validação Oficial
-  const seloW = 44;
-  const seloH = 12;
-  const seloX = pageWidth - margin - seloW;
-  const seloY = footerY - 3;
-
-  doc.setDrawColor(16, 84, 163);
-  doc.setLineWidth(0.6);
-  doc.roundedRect(seloX, seloY, seloW, seloH, 1, 1, 'D');
+  doc.setFontSize(6.5);
+  doc.setTextColor(100, 116, 139);
+  doc.text(`Portal Oficial de Atendimento ao Munícipe • Protocolo ${numProt}`, margin, footerY + 3.5);
+  doc.text(`Rua Direita de Cacuaco, Luanda, Angola • Página ${paginaAtual}`, margin, footerY + 7);
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(6);
-  doc.setTextColor(16, 84, 163);
-  doc.text('REPÚBLICA DE ANGOLA', seloX + seloW / 2, seloY + 3.5, { align: 'center' });
-  doc.setFontSize(5);
-  doc.setTextColor(80, 95, 115);
-  doc.text('GOVERNO LOCAL DE CACUACO', seloX + seloW / 2, seloY + 6.5, { align: 'center' });
-  doc.setFontSize(5.5);
-  doc.setTextColor(245, 166, 35);
-  doc.text('VALIDAÇÃO OFICIAL DIGITAL', seloX + seloW / 2, seloY + 10, { align: 'center' });
-}
-
-function desenharSecaoCabecalho(doc: jsPDF, titulo: string, x: number, y: number, width: number): void {
-  doc.setFillColor(16, 84, 163);
-  doc.rect(x, y, 2.5, 4.5, 'F');
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8);
-  doc.setTextColor(16, 84, 163);
-  doc.text(titulo, x + 4.5, y + 3.5);
-  doc.setDrawColor(225, 235, 248);
-  doc.setLineWidth(0.3);
-  doc.line(x, y + 5.5, x + width, y + 5.5);
+  doc.setFontSize(6.5);
+  doc.setTextColor(100, 116, 139);
+  doc.text(`Registo Digital: ${numProt}`, pageWidth - margin, footerY, { align: 'right' });
 }
 
 function desenharSeloFallbackAngola(doc: jsPDF, cx: number, cy: number): void {
-  doc.setDrawColor(245, 166, 35);
-  doc.setFillColor(254, 249, 235);
-  doc.circle(cx, cy, 9, 'FD');
+  doc.setDrawColor(203, 213, 225);
+  doc.setFillColor(248, 250, 252);
+  doc.circle(cx, cy, 8, 'FD');
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(6.5);
-  doc.setTextColor(16, 84, 163);
+  doc.setFontSize(6);
+  doc.setTextColor(15, 23, 42);
   doc.text('ANGOLA', cx, cy + 1, { align: 'center' });
-}
-
-function truncateText(doc: jsPDF, text: string, maxMm: number): string {
-  if (!text) return '';
-  if (doc.getTextWidth(text) <= maxMm) return text;
-  let t = text;
-  while (t.length > 4 && doc.getTextWidth(t + '...') > maxMm) {
-    t = t.slice(0, -1);
-  }
-  return t + '...';
-}
-
-function limparTextoParaPdf(texto: string): string {
-  if (!texto) return '';
-  return texto
-    .replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\u2600-\u27BF]/g, '')
-    .replace(/[━─═_-]{4,}/g, '')
-    .replace(/\n\s*\n\s*\n/g, '\n\n')
-    .trim();
-}
-
-function inferirOperadora(telefone?: string): string {
-  if (!telefone) return 'Unitel';
-  const clean = telefone.replace(/[^0-9]/g, '');
-  if (clean.includes('92') || clean.includes('93') || clean.includes('94')) return 'Unitel';
-  if (clean.includes('95') || clean.includes('96')) return 'Africell';
-  if (clean.includes('91') || clean.includes('99')) return 'Movicel';
-  return 'Unitel';
 }
 
 /**
@@ -673,32 +874,35 @@ export function gerarPdfDataUrl(dados: PdfDocumentOptions): string {
  */
 export function converterProtocoloParaPdfOptions(prot: CitizenProtocol): PdfDocumentOptions {
   const ent = prot.dadosCriacaoEntidade;
-  const isConvocado = prot.status === 'Convocado para Assinatura' || Boolean(prot.dadosConvocatoria?.dataComparência);
+  const isConselho =
+    prot.canalOrigem === 'conselhos' ||
+    Boolean(prot.conselhoAlvo) ||
+    (prot.assunto || '').toUpperCase().includes('CONSELHO') ||
+    (prot.mensagem || '').toUpperCase().includes('CONSELHO MUNICIPAL');
+  const isCmpc =
+    !isConselho &&
+    (prot.canalOrigem === 'cmpc' ||
+      (prot.assunto || '').toUpperCase().includes('CMPC') ||
+      (prot.tipoPedido || '').toUpperCase().includes('PROTEÇÃO CIVIL'));
 
-  const isConselho = prot.canalOrigem === 'conselhos' || Boolean(prot.conselhoAlvo) || (prot.assunto || '').includes('CONSELHO') || (prot.mensagem || '').includes('CONSELHO MUNICIPAL');
-  const isCmpc = prot.canalOrigem === 'cmpc' || (prot.assunto || '').includes('CMPC') || (prot.assunto || '').includes('DENÚNCIA') || (prot.tipoPedido || '').includes('Proteção Civil');
-
+  let canalOrigem: 'contacto_geral' | 'cmpc' | 'conselhos' = 'contacto_geral';
   let titulo = 'FICHA OFICIAL DE ATENDIMENTO AO MUNÍCIPE';
-  let subtitulo = 'Balcão Único de Atendimento ao Munícipe de Cacuaco';
 
   if (isConselho) {
-    const nomeConselho = prot.nomeConselhoAlvo || (prot.conselhoAlvo ? `Conselho Municipal (${prot.conselhoAlvo})` : 'Conselho Municipal de Auscultação da Comunidade');
-    titulo = `FICHA DE SUBMISSÃO - ${nomeConselho.toUpperCase()}`;
-    subtitulo = `Órgão Consultivo: ${nomeConselho} | Representação: ${prot.organizacaoRepresentada || prot.bairro || 'Munícipe'}`;
+    canalOrigem = 'conselhos';
+    titulo = 'SUBMISSÃO DE PROPOSTA - CONSELHO MUNICIPAL';
   } else if (isCmpc) {
-    titulo = 'FICHA DE OCORRÊNCIA & DENÚNCIA - PROTEÇÃO CIVIL (CMPC)';
-    subtitulo = 'Comissão Municipal de Proteção Civil de Cacuaco | Piquete de Ocorrências e Denúncias';
-  } else if (ent) {
-    titulo = isConvocado ? 'FICHA & CONVOCATÓRIA OFICIAL DE LICENCIAMENTO' : 'FICHA OFICIAL DE REQUERIMENTO & LICENCIAMENTO';
-    subtitulo = isConvocado ? 'Convocatória Presencial para Assinatura e Levantamento da Licença' : 'Direção Municipal de Promoção do Desenvolvimento Económico Integrado';
-  } else {
-    titulo = 'FICHA OFICIAL DE ATENDIMENTO & REQUERIMENTO';
-    subtitulo = `Sistema Integrado de Atendimento | ${prot.tipoPedido || 'Requerimento Geral'}`;
+    canalOrigem = 'cmpc';
+    titulo = 'AUTO DE DENÚNCIA / COMUNICAÇÃO DE RISCO - CMPC';
   }
+
+  const conselhoDestino =
+    prot.nomeConselhoAlvo ||
+    (prot.conselhoAlvo ? `Conselho Municipal (${prot.conselhoAlvo})` : undefined);
 
   return {
     titulo,
-    subtitulo,
+    canalOrigem,
     numeroProtocolo: prot.protocolo,
     cidadaoNome: prot.cidadaoNome,
     cidadaoBi: prot.bi,
@@ -706,24 +910,23 @@ export function converterProtocoloParaPdfOptions(prot: CitizenProtocol): PdfDocu
     cidadaoEmail: prot.cidadaoEmail,
     distrito: prot.distrito,
     bairro: prot.bairro,
+    tipoRisco: isCmpc ? limparPrefixoAssunto(prot.assunto) : undefined,
+    conselhoDestino,
+    organizacaoRepresentada: prot.organizacaoRepresentada || prot.bairro,
     assunto: prot.assunto,
     mensagem: prot.mensagem,
     dataSubmissao: prot.dataSubmissao,
     setorResponsavel: prot.setorResponsavel,
     status: prot.status,
     dadosCriacaoEntidade: ent,
-    despachoOficial: prot.respostaOficial ? {
-      texto: prot.respostaOficial,
-      responsavel: prot.respondidoPor,
-      data: prot.dataResposta
-    } : undefined,
-    dadosConvocatoria: prot.dadosConvocatoria,
-    smsNotification: {
-      telefone: prot.cidadaoTelefone,
-      operadora: inferirOperadora(prot.cidadaoTelefone),
-      dataEnvio: prot.dataSubmissao,
-      mensagem: prot.dadosConvocatoria?.smsTexto || `ADM. CACUACO: Prezado(a) ${prot.cidadaoNome}, o seu protocolo (${prot.protocolo}) foi registado com sucesso no Balcão Único. Estado: ${prot.status}.`
-    }
+    despachoOficial: prot.respostaOficial
+      ? {
+          texto: prot.respostaOficial,
+          responsavel: prot.respondidoPor,
+          data: prot.dataResposta
+        }
+      : undefined,
+    dadosConvocatoria: prot.dadosConvocatoria
   };
 }
 
@@ -735,8 +938,9 @@ export function converterComunicadoParaPdfOptions(
   setorPadrao = 'Secretaria Geral'
 ): PdfDocumentOptions {
   return {
-    titulo: 'FICHA OFICIAL DE EXPEDIENTE & COMUNICAÇÃO',
+    titulo: 'FICHA OFICIAL DE ATENDIMENTO AO MUNÍCIPE',
     subtitulo: c.tipoComunicado || 'Sistema Integrado de Tramitação Administrativa',
+    canalOrigem: 'contacto_geral',
     numeroProtocolo: c.protocolo || c.numeroOficio || c.id,
     cidadaoNome: c.cidadaoNome || c.remetenteNome || 'Instituição / Remetente',
     cidadaoTelefone: c.cidadaoTelefone || c.remetenteTelefone || '+244 923 000 000',
@@ -748,18 +952,14 @@ export function converterComunicadoParaPdfOptions(
     dataSubmissao: c.dataEnvio || new Date().toLocaleDateString('pt-PT'),
     setorResponsavel: c.direcaoDestinoNome || c.destinatarioNome || setorPadrao,
     status: c.status || 'Recebido',
-    despachoOficial: c.despachoOficial ? {
-      texto: c.despachoOficial.despachoTexto || c.despachoOficial.texto,
-      responsavel: c.despachoOficial.despachadoPor || c.despachoOficial.responsavel,
-      cargo: c.despachoOficial.cargoDespachante,
-      data: c.despachoOficial.dataDespacho || c.despachoOficial.data
-    } : undefined,
-    smsNotification: c.smsEntregue || c.smsNumeroDestino ? {
-      telefone: c.smsNumeroDestino || c.cidadaoTelefone || c.remetenteTelefone,
-      operadora: c.smsOperadora || inferirOperadora(c.smsNumeroDestino || c.cidadaoTelefone || c.remetenteTelefone),
-      dataEnvio: c.smsDataEntrega || c.dataEnvio,
-      mensagem: c.mensagem
-    } : undefined
+    despachoOficial: c.despachoOficial
+      ? {
+          texto: c.despachoOficial.despachoTexto || c.despachoOficial.texto,
+          responsavel: c.despachoOficial.despachadoPor || c.despachoOficial.responsavel,
+          cargo: c.despachoOficial.cargoDespachante,
+          data: c.despachoOficial.dataDespacho || c.despachoOficial.data
+        }
+      : undefined
   };
 }
 
@@ -890,11 +1090,8 @@ function detectMimeType(anexo: PdfAttachmentInput, dataUrl: string, bytes?: Uint
   const mime = (anexo.tipoMime || '').toLowerCase();
 
   if (bytes && bytes.length >= 4) {
-    // %PDF
     if (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) return 'pdf';
-    // PNG
     if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47) return 'png';
-    // JPEG
     if (bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF) return 'jpg';
   }
 
@@ -961,10 +1158,6 @@ async function adicionarPaginaAvisoAnexo(
   page.drawText(sanitizarParaWinAnsi(motivo), { x: 48, y: 695, size: 9.5, font: fontRegular, color: rgb(0.35, 0.42, 0.52) });
 }
 
-/**
- * Gera os bytes de um ÚNICO ficheiro PDF contendo sempre a Ficha Oficial com a Insígnia
- * seguida de todos os documentos anexados pelo munícipe (PDFs ou imagens).
- */
 export async function gerarPdfUnificadoBytes(
   dados: PdfDocumentOptions,
   anexos: PdfAttachmentInput[] = []
@@ -1002,27 +1195,20 @@ export async function gerarPdfUnificadoBytes(
     if (kind === 'pdf') {
       try {
         const candidatePdf = await PDFDocument.load(bytes, { ignoreEncryption: true });
-        // Evita duplicar uma Ficha Oficial já gerada anteriormente
         if (isPdfGeneratedFichaOficial(candidatePdf)) {
           continue;
         }
         preloadedPdf = candidatePdf;
       } catch {
-        // Mantém sem preloadedPdf para tentar fallback amigável na fusão
+        // Mantém sem preloadedPdf
       }
     }
 
     resolvedAttachments.push({ anexo: anx, dataUrl: url, bytes, kind, preloadedPdf });
   }
 
-  const anexosNomes = resolvedAttachments
-    .map(r => r.anexo.nome || 'Documento Anexo')
-    .filter(Boolean);
-
-  const fichaDoc = gerarPdfOficialProtocolo({
-    ...dados,
-    anexosNomes: dados.anexosNomes && dados.anexosNomes.length > 0 ? dados.anexosNomes : anexosNomes
-  });
+  // Gera a Ficha Oficial exclusivamente textual (sem anexosNomes no texto)
+  const fichaDoc = gerarPdfOficialProtocolo(dados);
   const fichaBuffer = fichaDoc.output('arraybuffer');
 
   if (resolvedAttachments.length === 0) {
@@ -1080,7 +1266,6 @@ export async function gerarPdfUnificadoBytes(
           const fontBold = await mergedPdf.embedFont(StandardFonts.HelveticaBold);
           const fontRegular = await mergedPdf.embedFont(StandardFonts.Helvetica);
 
-          // Faixa institucional do anexo de imagem
           page.drawRectangle({
             x: margin,
             y: pageHeight - margin - 42,
@@ -1121,7 +1306,7 @@ export async function gerarPdfUnificadoBytes(
           });
 
           page.drawText(
-            sanitizarParaWinAnsi(`Anexo integrado à Ficha Oficial (${numProt}) — Administração Municipal de Cacuaco`),
+            sanitizarParaWinAnsi(`Anexo integrado (${numProt}) — Administração Municipal de Cacuaco`),
             {
               x: margin,
               y: margin + 10,
@@ -1163,9 +1348,6 @@ function bytesToPdfDataUrl(bytes: Uint8Array): string {
   return `data:application/pdf;base64,${btoa(binary)}`;
 }
 
-/**
- * Gera Data URL do PDF unificado (Ficha Oficial + Anexos) para pré-visualização em modal
- */
 export async function gerarPdfUnificadoDataUrl(
   dados: PdfDocumentOptions,
   anexos: PdfAttachmentInput[] = []
@@ -1192,9 +1374,6 @@ function descarregarBytesPdf(bytes: Uint8Array, nomeArquivo: string): void {
   setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
 }
 
-/**
- * Descarrega um único PDF contendo a Ficha Oficial com Insígnia + todos os anexos do munícipe
- */
 export async function descarregarPdfUnificado(
   dados: PdfDocumentOptions,
   anexos: PdfAttachmentInput[] = [],
@@ -1215,7 +1394,7 @@ export async function descarregarPdfUnificado(
 }
 
 /**
- * Descarrega o PDF oficial no navegador
+ * Descarrega o PDF oficial puramente textual no navegador
  */
 export function descarregarPdfProtocolo(dados: PdfDocumentOptions, nomeArquivo?: string): void {
   try {
@@ -1229,8 +1408,8 @@ export function descarregarPdfProtocolo(dados: PdfDocumentOptions, nomeArquivo?:
 }
 
 /**
- * Descarrega o PDF ou Imagem de forma segura via Blob, garantindo inclusão da Ficha Oficial
- * quando `dadosFallback` for fornecido e unificando com anexos reais.
+ * Descarrega a Ficha Oficial (apenas texto, sem fundir anexos) quando `dadosFallback` for fornecido,
+ * ou descarrega um ficheiro/anexo direto quando chamado apenas com nome + dataUrl.
  */
 export function descarregarPdfSeguro(
   nomeArquivo: string,
@@ -1246,26 +1425,16 @@ export function descarregarPdfSeguro(
 
     const defaultExt = isImage && !dadosFallback ? '.png' : '.pdf';
     const safeName = nomeArquivo.includes('.') ? nomeArquivo : `${nomeArquivo}${defaultExt}`;
-    const isPlaceholder = isPlaceholderPdfDataUrl(dataUrl);
 
-    // 1. Se temos dados da Ficha Oficial e um anexo real (PDF ou imagem), unifica tudo num único PDF
+    // Para a Ficha Oficial do cidadão: gera exclusivamente o documento textual, sem anexos nem imagens
     if (dadosFallback) {
-      if (!isPlaceholder && dataUrl) {
-        const pdfUnifiedName = safeName.toLowerCase().endsWith('.pdf')
-          ? safeName
-          : `${safeName.replace(/\.[^.]+$/, '')}.pdf`;
-        void descarregarPdfUnificado(
-          dadosFallback,
-          [{ nome: safeName, dataUrl }],
-          pdfUnifiedName
-        );
-        return;
-      }
-      descarregarPdfProtocolo(dadosFallback, safeName.toLowerCase().endsWith('.pdf') ? safeName : `${safeName}.pdf`);
+      const pdfName = safeName.toLowerCase().endsWith('.pdf')
+        ? safeName
+        : `${safeName.replace(/\.[^.]+$/, '')}.pdf`;
+      descarregarPdfProtocolo(dadosFallback, pdfName);
       return;
     }
 
-    // 2. Suporte para Blob URLs diretas
     if (dataUrl && dataUrl.startsWith('blob:')) {
       const link = document.createElement('a');
       link.href = dataUrl;
@@ -1276,7 +1445,6 @@ export function descarregarPdfSeguro(
       return;
     }
 
-    // 3. Tratamento para Imagens isoladas (PNG/JPG/WebP)
     if (isImage && dataUrl && dataUrl.startsWith('data:image/')) {
       try {
         const parts = dataUrl.split(',');
@@ -1298,7 +1466,6 @@ export function descarregarPdfSeguro(
       }
     }
 
-    // 4. Se tem dataUrl válido base64 (documento PDF real carregado)
     if (dataUrl && dataUrl.startsWith('data:application/pdf;base64,')) {
       try {
         const base64Data = dataUrl.split(',')[1];
@@ -1318,7 +1485,6 @@ export function descarregarPdfSeguro(
       }
     }
 
-    // 5. Fallback genérico para dataUrl existente
     if (dataUrl && dataUrl.length > 50) {
       const link = document.createElement('a');
       link.href = dataUrl;
@@ -1337,9 +1503,6 @@ export function descarregarPdfSeguro(
   }
 }
 
-/**
- * Abre o PDF em nova aba ou visualizador
- */
 export function abrirPdfProtocoloEmNovaAba(dados: PdfDocumentOptions): void {
   try {
     const doc = gerarPdfOficialProtocolo(dados);

@@ -3018,13 +3018,13 @@ export const createNewProtocol = (data: {
 
     if (isConselho) {
       const nomeC = data.nomeConselhoAlvo || (data.conselhoAlvo ? `Conselho Municipal (${data.conselhoAlvo})` : 'Conselho Municipal de Auscultação da Comunidade');
-      tituloPdf = `FICHA DE SUBMISSÃO - ${nomeC.toUpperCase()}`;
-      subtituloPdf = `Órgão Consultivo: ${nomeC} | Representação: ${data.organizacaoRepresentada || data.bairro || 'Munícipe'}`;
-      prefixoPdf = `Ficha_Conselho_${(data.conselhoAlvo || 'CM').replace(/[^a-zA-Z0-9]/g, '')}`;
+      tituloPdf = 'SUBMISSÃO DE PROPOSTA - CONSELHO MUNICIPAL';
+      subtituloPdf = `${nomeC}`;
+      prefixoPdf = `Submissao_Conselho_${(data.conselhoAlvo || 'CM').replace(/[^a-zA-Z0-9]/g, '')}`;
     } else if (isCmpc) {
-      tituloPdf = 'FICHA DE OCORRÊNCIA & DENÚNCIA - PROTEÇÃO CIVIL (CMPC)';
+      tituloPdf = 'AUTO DE DENÚNCIA / COMUNICAÇÃO DE RISCO - CMPC';
       subtituloPdf = 'Comissão Municipal de Proteção Civil | Canal de Denúncia';
-      prefixoPdf = 'Ficha_Denuncia_CMPC';
+      prefixoPdf = 'Auto_Denuncia_CMPC';
     } else if (data.dadosCriacaoEntidade) {
       tituloPdf = 'FICHA OFICIAL DE REQUERIMENTO & LICENCIAMENTO';
       subtituloPdf = 'Direção Municipal de Promoção do Desenvolvimento Económico Integrado';
@@ -3035,6 +3035,7 @@ export const createNewProtocol = (data: {
       titulo: tituloPdf,
       subtitulo: subtituloPdf,
       numeroProtocolo: numProtocolo,
+      canalOrigem: data.canalOrigem,
       cidadaoNome: data.cidadaoNome.trim(),
       cidadaoBi: data.bi?.trim(),
       cidadaoTelefone: data.cidadaoTelefone.trim(),
@@ -3042,6 +3043,9 @@ export const createNewProtocol = (data: {
       distrito: data.distrito,
       bairro: data.bairro,
       assunto: data.assunto.trim(),
+      tipoRisco: isCmpc ? data.assunto.trim() : undefined,
+      conselhoDestino: isConselho ? (data.nomeConselhoAlvo || data.conselhoAlvo) : undefined,
+      organizacaoRepresentada: isConselho ? (data.organizacaoRepresentada || data.bairro) : undefined,
       mensagem: mensagemCompleta,
       dataSubmissao: nowStr,
       setorResponsavel: destInfo.nome,
@@ -3160,7 +3164,6 @@ export const createNewProtocol = (data: {
       cidadaoBairro: data.bairro || 'Cacuaco',
       protocoloOriginal: numProtocolo,
       smsEntregue: true,
-      smsOperadora: 'Unitel',
       smsNumeroDestino: data.cidadaoTelefone.trim(),
       lido: false
     });
@@ -3384,7 +3387,6 @@ export const addProtocolo = (params: AddProtocoloParams): CitizenProtocol => {
       cidadaoBairro: params.bairro || 'Cacuaco',
       protocoloOriginal: numProtocolo,
       smsEntregue: true,
-      smsOperadora: 'Unitel',
       smsNumeroDestino: params.cidadaoTelefone.trim()
     });
   } catch {}
