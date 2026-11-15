@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { 
   HeartPulse, 
   MapPin, 
@@ -276,6 +276,7 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
   const isAdmin = userRole === 'admin_geral' || userRole === 'admin_auxiliar';
 
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
   // Regra de Permissões:
   // - Cadastro exclusivo do Gestor de Direção de Saúde
@@ -288,6 +289,27 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
   const [activeType, setActiveType] = useState<'todos' | 'hospitais' | 'centros' | 'publica' | 'privada'>('todos');
   const [selectedFacility, setSelectedFacility] = useState<HealthFacility | null>(null);
   const [activeTab, setActiveTab] = useState<'loc' | 'ser' | 'med' | 'cap' | 'est' | 'con'>('loc');
+  const handledInstParamRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const instIdParam = searchParams.get('instId');
+    const qParam = searchParams.get('q');
+    const key = `${instIdParam || ''}|${qParam || ''}`;
+    if ((!instIdParam && !qParam) || handledInstParamRef.current === key) return;
+    handledInstParamRef.current = key;
+
+    if (qParam) {
+      setSearchQuery(qParam);
+    }
+    if (instIdParam) {
+      const found = facilities.find(f => f.id === instIdParam) ||
+        (qParam ? facilities.find(f => f.name.toLowerCase() === qParam.toLowerCase()) : undefined);
+      if (found) {
+        setSelectedFacility(found);
+        setActiveTab('loc');
+      }
+    }
+  }, [searchParams, facilities]);
 
   useEffect(() => {
     const handleHealthChanged = () => {

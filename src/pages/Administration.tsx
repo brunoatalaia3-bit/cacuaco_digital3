@@ -64,7 +64,23 @@ export const Administration: React.FC = () => {
 
   // Determine active primary tab: 'direcao' | 'tecnico' | 'desconcentrados'
   const getInitialPrimaryTab = (param: string): 'direcao' | 'tecnico' | 'desconcentrados' => {
-    if (param === 'desconcentrados' || param === 'direcoes' || param === 'educacao' || param === 'saude' || param === 'promocao' || param === 'transportes' || param === 'comercio' || param === 'cadastramento' || param === 'energia' || param === 'fiscalizacao' || param === 'agricultura' || param === 'social') {
+    if (
+      param === 'desconcentrados' ||
+      param === 'direcoes' ||
+      param === 'educacao' ||
+      param === 'saude' ||
+      param === 'promocao' ||
+      param === 'transportes' ||
+      param === 'transporte' ||
+      param === 'comercio' ||
+      param === 'cadastramento' ||
+      param === 'energia' ||
+      param === 'fiscalizacao' ||
+      param === 'agricultura' ||
+      param === 'social' ||
+      param === 'cultura' ||
+      param === 'infraestruturas'
+    ) {
       return 'desconcentrados';
     }
     if (param === 'tecnico' || param === 'gepe' || param === 'juridico' || param === 'imprensa' || param === 'secretaria') {
@@ -93,24 +109,25 @@ export const Administration: React.FC = () => {
     const matchedTab = getInitialPrimaryTab(rawTab);
     setActiveTab(matchedTab);
 
-    // If specific sub-targets are passed in URL
+    let targetDir: string | null = null;
     if (rawTab === 'cadastramento' || rawTab === 'comercio' || rawTab === 'promocao') {
-      setOpenDirecaoId('promocao');
+      targetDir = 'promocao';
       setPromocaoSubTab('ficha');
     } else if (rawTab === 'transportes' || rawTab === 'transporte') {
-      setOpenDirecaoId('transportes');
-    } else if (rawTab === 'educacao') {
-      setOpenDirecaoId('educacao');
-    } else if (rawTab === 'saude') {
-      setOpenDirecaoId('saude');
-    } else if (rawTab === 'fiscalizacao') {
-      setOpenDirecaoId('fiscalizacao');
-    } else if (rawTab === 'agricultura') {
-      setOpenDirecaoId('agricultura');
-    } else if (rawTab === 'social') {
-      setOpenDirecaoId('social');
+      targetDir = 'transportes';
+    } else if (
+      ['educacao', 'saude', 'fiscalizacao', 'agricultura', 'social', 'cultura', 'energia', 'infraestruturas'].includes(rawTab)
+    ) {
+      targetDir = rawTab;
     } else if (rawTab === 'gepe' || rawTab === 'juridico' || rawTab === 'imprensa' || rawTab === 'secretaria') {
       setOpenSupportId(rawTab);
+    }
+
+    if (targetDir) {
+      setOpenDirecaoId(targetDir);
+      setTimeout(() => {
+        document.getElementById(`direcao-card-${targetDir}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 120);
     }
   }, [rawTab]);
 
@@ -830,7 +847,8 @@ export const Administration: React.FC = () => {
 
                 return (
                   <div 
-                    key={dir.id} 
+                    key={dir.id}
+                    id={`direcao-card-${dir.id}`}
                     className={`direcao-card-item scroll-mt-24 bg-white border rounded-xl overflow-hidden transition-all shadow-2xs ${
                       isExpanded ? 'border-[#0F52BA] ring-1 ring-[#0F52BA]/20' : 'border-slate-200 hover:border-slate-300'
                     }`}

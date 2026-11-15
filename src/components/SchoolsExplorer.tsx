@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { 
   GraduationCap, 
   Search, 
@@ -337,6 +337,7 @@ const ESCOLAS_INICIAIS: Escola[] = [
 
 export const SchoolsExplorer: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [escolas, setEscolas] = useState<Escola[]>(() => getStoredSchools());
 
   useEffect(() => {
@@ -355,6 +356,27 @@ export const SchoolsExplorer: React.FC = () => {
   const [nivelAtivo, setNivelAtivo] = useState<'todos' | 'primario' | 'secundario' | 'medio'>('todos');
   const [escolaSelecionada, setEscolaSelecionada] = useState<Escola | null>(null);
   const [abaAtiva, setAbaAtiva] = useState<'loc' | 'mat' | 'dir' | 'cur' | 'inf' | 'est'>('loc');
+  const handledInstParamRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const instIdParam = searchParams.get('instId');
+    const qParam = searchParams.get('q');
+    const key = `${instIdParam || ''}|${qParam || ''}`;
+    if ((!instIdParam && !qParam) || handledInstParamRef.current === key) return;
+    handledInstParamRef.current = key;
+
+    if (qParam) {
+      setTermoPesquisa(qParam);
+    }
+    if (instIdParam) {
+      const found = escolas.find(e => e.id === instIdParam) ||
+        (qParam ? escolas.find(e => e.nome.toLowerCase() === qParam.toLowerCase()) : undefined);
+      if (found) {
+        setEscolaSelecionada(found);
+        setAbaAtiva('loc');
+      }
+    }
+  }, [searchParams, escolas]);
   
   // Estado do requerimento de licenciamento & protocolo
   const [exibirModalAdicionar, setExibirModalAdicionar] = useState(false);

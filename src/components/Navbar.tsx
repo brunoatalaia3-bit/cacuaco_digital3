@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Menu, X, ChevronDown, Search, ArrowRight, User, Users, Landmark, Megaphone, FileText, GraduationCap, HeartPulse, Sparkles, Building2, HardHat, Droplet, Leaf, Store, Sprout, Compass, Music, Laptop, Flame, Shield, ShieldAlert, HelpCircle, MessageSquare, Award, HeartHandshake, Settings } from 'lucide-react';
+import { Menu, ChevronDown, Search } from 'lucide-react';
 import { CacuacoLogo } from './CacuacoLogo';
 
 interface NavbarProps {
@@ -65,9 +65,9 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenSearch }) => {
       name: "Administração Municipal",
       id: "administracao",
       items: [
-        { label: "1. Órgãos de Direção", path: "/administracao?tab=direcao", icon: Award },
-        { label: "2. Serviços de Apoio Técnico", path: "/administracao?tab=tecnico", icon: Settings },
-        { label: "3. Serviços Executivos Desconcentrados", path: "/administracao?tab=desconcentrados", icon: Building2 }
+        { label: "1. Órgãos de Direção", path: "/administracao?tab=direcao" },
+        { label: "2. Serviços de Apoio Técnico", path: "/administracao?tab=tecnico" },
+        { label: "3. Serviços Executivos Desconcentrados", path: "/administracao?tab=desconcentrados" }
       ]
     }
   ];
@@ -145,20 +145,16 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenSearch }) => {
                     <div className="px-3 py-1.5 mb-1 text-[10px] font-bold text-[#5C677D] tracking-wider uppercase bg-slate-50 border-b border-slate-100">
                       {menu.name}
                     </div>
-                    {menu.items.map((item, idx) => {
-                      const IconComponent = item.icon;
-                      return (
+                    {menu.items.map((item, idx) => (
                         <button
                           id={`dropdown-item-${menu.id}-${idx}`}
                           key={item.label}
                           onClick={() => handleNavigate(item.path)}
-                          className="w-full text-left flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-[#212529] hover:bg-[#1054A3]/5 hover:text-[#1054A3] transition-colors cursor-pointer"
+                          className="w-full text-left flex items-center px-4 py-2.5 text-sm font-medium text-[#212529] hover:bg-[#1054A3]/5 hover:text-[#1054A3] transition-colors cursor-pointer"
                         >
-                          <IconComponent className="w-4 h-4 text-[#5C677D]" />
                           <span>{item.label}</span>
                         </button>
-                      );
-                    })}
+                      ))}
                   </div>
                 )}
               </div>
@@ -174,12 +170,14 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenSearch }) => {
 
           </nav>
 
-          {/* Quick Action Icons on Right Side for Mobile Viewports */}
-          <div className="flex lg:hidden items-center gap-1.5 shrink-0">
+          {/* Search Button (Desktop and Mobile) */}
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
+              id="nav-search-btn"
+              type="button"
               onClick={onOpenSearch}
               className="p-2 text-slate-700 hover:text-[#1054A3] hover:bg-slate-100 rounded-xl transition-all cursor-pointer"
-              title="Pesquisar no Portal"
+              title="Pesquisar instituições e serviços no portal"
               aria-label="Pesquisar"
             >
               <Search className="w-5 h-5" />
@@ -244,20 +242,16 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenSearch }) => {
 
                     {activeDropdown === menu.id && (
                       <div className="pl-1 pt-1.5 pb-2.5 space-y-1.5 bg-slate-50/50 rounded-xl border border-slate-100 mt-1">
-                        {menu.items.map((item, idx) => {
-                          const IconComponent = item.icon;
-                          return (
+                        {menu.items.map((item, idx) => (
                             <button
                               id={`mobile-item-${menu.id}-${idx}`}
                               key={item.label}
                               onClick={() => handleNavigate(item.path)}
-                              className="w-full text-left flex items-center gap-3 py-2 px-3 text-sm text-[#212529] hover:text-[#1054A3] hover:bg-slate-100 rounded-lg transition-colors font-semibold cursor-pointer"
+                              className="w-full text-left flex items-center py-2 px-3 text-sm text-[#212529] hover:text-[#1054A3] hover:bg-slate-100 rounded-lg transition-colors font-semibold cursor-pointer"
                             >
-                              <IconComponent className="w-4 h-4 text-[#1054A3]" />
                               <span>{item.label}</span>
                             </button>
-                          );
-                        })}
+                          ))}
                       </div>
                     )}
                   </div>

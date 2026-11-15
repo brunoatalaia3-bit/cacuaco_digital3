@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { 
   Search, Plus, MapPin, Phone, 
   CheckCircle2, X, FileText, ChevronRight,
@@ -74,6 +74,27 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
   const [selectedEntidade, setSelectedEntidade] = useState<DirecaoEntidade | null>(null);
 
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const handledInstParamRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const instIdParam = searchParams.get('instId');
+    const qParam = searchParams.get('q');
+    const key = `${config.dirId}|${instIdParam || ''}|${qParam || ''}`;
+    if ((!instIdParam && !qParam) || handledInstParamRef.current === key) return;
+    handledInstParamRef.current = key;
+
+    if (qParam) {
+      setSearchQuery(qParam);
+    }
+    if (instIdParam) {
+      const found = entidades.find(e => e.id === instIdParam) ||
+        (qParam ? entidades.find(e => e.nome.toLowerCase() === qParam.toLowerCase()) : undefined);
+      if (found) {
+        setSelectedEntidade(found);
+      }
+    }
+  }, [searchParams, entidades, config.dirId]);
 
   // Modal de Cadastro / Edição e Estados de Confirmação
   const [showAddModal, setShowAddModal] = useState(false);
