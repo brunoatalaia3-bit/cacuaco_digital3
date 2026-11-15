@@ -328,33 +328,44 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
   const [observacoesRequerimento, setObservacoesRequerimento] = useState('');
   const [fotoFachadaSaude, setFotoFachadaSaude] = useState('');
 
-  // Anexo PDF (Opcional)
-  const [pdfAnexo, setPdfAnexo] = useState<{ nome: string; tamanho: string; dataUrl: string } | null>(null);
+  // Anexos PDF (Opcional — suporta um ou mais ficheiros)
+  const [pdfAnexos, setPdfAnexos] = useState<Array<{ id: string; nome: string; tamanho: string; dataUrl: string }>>([]);
   const [pdfErro, setPdfErro] = useState<string | null>(null);
 
-  const handleFilePdfSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFilePdfSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     setPdfErro(null);
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const files = e.target.files ? Array.from(e.target.files) : [];
+    if (files.length === 0) return;
 
-    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
-      setPdfErro('Apenas ficheiros no formato PDF (.pdf) são aceites.');
-      return;
-    }
+    const novosAnexos: Array<{ id: string; nome: string; tamanho: string; dataUrl: string }> = [];
 
-    if (file.size > 15 * 1024 * 1024) {
-      setPdfErro('O documento em PDF excede o tamanho limite permitido de 15 MB.');
-      return;
-    }
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+        setPdfErro('Apenas ficheiros no formato PDF (.pdf) são aceites.');
+        continue;
+      }
 
-    const reader = new FileReader();
-    reader.onload = async () => {
-      const dataUrl = reader.result as string;
+      if (file.size > 15 * 1024 * 1024) {
+        setPdfErro(`O documento "${file.name}" excede o tamanho limite permitido de 15 MB.`);
+        continue;
+      }
+
+      const dataUrl = await new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => resolve('');
+        reader.readAsDataURL(file);
+      });
+      if (!dataUrl) continue;
+
       const tamanhoFormatado = file.size > 1024 * 1024
         ? `${(file.size / (1024 * 1024)).toFixed(2)} MB`
         : `${(file.size / 1024).toFixed(1)} KB`;
+      const anexoId = `saude-anx-${Date.now()}-${i}-${Math.floor(Math.random() * 10000)}`;
 
-      setPdfAnexo({
+      novosAnexos.push({
+        id: anexoId,
         nome: file.name,
         tamanho: tamanhoFormatado,
         dataUrl
@@ -363,7 +374,7 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
       try {
         const { salvarAnexoNoStorage } = await import('../utils/attachmentStorage');
         await salvarAnexoNoStorage({
-          id: `saude-anx-${Date.now()}`,
+          id: anexoId,
           nome: file.name,
           tamanho: tamanhoFormatado,
           tamanhoBytes: file.size,
@@ -372,11 +383,15 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
           dataUpload: new Date().toLocaleDateString('pt-PT'),
           origem: 'saude_explorer'
         });
-      } catch (e) {
-        console.warn('Aviso ao armazenar anexo de saúde:', e);
+      } catch (errStorage) {
+        console.warn('Aviso ao armazenar anexo de saúde:', errStorage);
       }
-    };
-    reader.readAsDataURL(file);
+    }
+
+    if (novosAnexos.length > 0) {
+      setPdfAnexos(prev => [...prev, ...novosAnexos]);
+    }
+    e.target.value = '';
   };
 
   const handleSubmitRequerimentoSaude = (e: React.FormEvent) => {
@@ -392,13 +407,14 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
       return;
     }
 
-    const anexosList = pdfAnexo ? [{
-      id: 'anexo-' + Date.now(),
-      nomeOriginal: pdfAnexo.nome,
-      tamanhoFormatado: pdfAnexo.tamanho,
-      urlPreview: pdfAnexo.dataUrl,
+    const anexosList = pdfAnexos.map(anx => ({
+      id: anx.id,
+      nomeOriginal: anx.nome,
+      tamanhoFormatado: anx.tamanho,
+      urlPreview: anx.dataUrl,
       tipoMime: 'application/pdf'
-    }] : [];
+    }));
+    const firstAnexo = pdfAnexos[0];
 
     // Criar o Protocolo Oficial na base municipal
     const novoProt = addProtocolo({
@@ -413,7 +429,7 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
       direcaoDestino: 'saude',
       prioridade: 'Média',
       assunto: `Requerimento para Licenciamento e Abertura: ${newName.trim()}`,
-      mensagem: `Solicitação formal de abertura e licenciamento da unidade de saúde "${newName.trim()}" (${newCategory}, regime ${newType === 'publica' ? 'Público' : 'Privado'}), no Bairro ${newNeighborhood.trim() || 'Vila Sede'}, Distrito de ${newDistrict}. Promotor responsável: ${promotorNome.trim()} (${promotorTelefone.trim()}). ${observacoesRequerimento ? 'Observações: ' + observacoesRequerimento : ''}${pdfAnexo ? ' [Documento PDF Anexado: ' + pdfAnexo.nome + ']' : ''}`,
+      mensagem: `Solicitação formal de abertura e licenciamento da unidade de saúde "${newName.trim()}" (${newCategory}, regime ${newType === 'publica' ? 'Público' : 'Privado'}), no Bairro ${newNeighborhood.trim() || 'Vila Sede'}, Distrito de ${newDistrict}. Promotor responsável: ${promotorNome.trim()} (${promotorTelefone.trim()}). ${observacoesRequerimento ? 'Observações: ' + observacoesRequerimento : ''}${pdfAnexos.length > 0 ? ' [Documento(s) PDF Anexado(s): ' + pdfAnexos.map(a => a.nome).join(', ') + ']' : ''}`,
       anexos: anexosList,
       dadosCriacaoEntidade: {
         tipoEntidade: newCategory.toLowerCase().includes('posto') ? 'centro_saude' : newCategory.toLowerCase().includes('centro') ? 'centro_saude' : 'hospital',
@@ -434,10 +450,11 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
         foto_url: fotoFachadaSaude || undefined,
         imagens: fotoFachadaSaude ? [fotoFachadaSaude] : undefined,
         observacoes: observacoesRequerimento,
-        documentoPdf: pdfAnexo ? {
-          nome: pdfAnexo.nome,
-          tamanho: pdfAnexo.tamanho,
-          dataUrl: pdfAnexo.dataUrl
+        documentoPdf: firstAnexo ? {
+          id: firstAnexo.id,
+          nome: firstAnexo.nome,
+          tamanho: firstAnexo.tamanho,
+          dataUrl: firstAnexo.dataUrl
         } : undefined
       }
     });
@@ -485,7 +502,7 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
     setShowAddModal(false);
 
     // Limpar estados
-    setPdfAnexo(null);
+    setPdfAnexos([]);
     setPdfErro(null);
 
     // Reset Form
@@ -1684,61 +1701,66 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
                   </div>
                 )}
 
-                {!pdfAnexo ? (
-                  <label className="border-2 border-dashed border-slate-300 hover:border-rose-600 hover:bg-white transition-all rounded-xl p-4 flex flex-col items-center justify-center text-center cursor-pointer group bg-white/60">
-                    <input 
-                      type="file" 
-                      accept=".pdf,application/pdf"
-                      onChange={handleFilePdfSelect}
-                      className="hidden" 
-                    />
-                    <Upload className="w-6 h-6 text-slate-400 group-hover:text-rose-600 transition-colors mb-1.5" />
-                    <span className="text-xs font-bold text-slate-700 group-hover:text-rose-600">
-                      Clique para selecionar um documento PDF ou arraste aqui
-                    </span>
-                    <span className="text-[11px] text-slate-400 mt-0.5">
-                      Submissão opcional — O pedido pode ser submetido sem documento anexo.
-                    </span>
-                  </label>
-                ) : (
-                  <div className="bg-white border border-emerald-200 rounded-xl p-3 flex items-center justify-between gap-3 shadow-xs">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 bg-emerald-100 text-emerald-800 rounded-lg flex items-center justify-center shrink-0">
-                        <FileText className="w-5 h-5 text-emerald-700" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <p className="text-xs font-extrabold text-slate-900 truncate" title={pdfAnexo.nome}>
-                            {pdfAnexo.nome}
-                          </p>
-                          <span className="text-[9px] font-black uppercase px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 shrink-0">
-                            PDF Anexado
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-slate-500 font-mono mt-0.5">
-                          Tamanho: {pdfAnexo.tamanho}
-                        </p>
-                      </div>
-                    </div>
+                <label className="border-2 border-dashed border-slate-300 hover:border-rose-600 hover:bg-white transition-all rounded-xl p-4 flex flex-col items-center justify-center text-center cursor-pointer group bg-white/60">
+                  <input 
+                    type="file" 
+                    accept=".pdf,application/pdf"
+                    multiple
+                    onChange={handleFilePdfSelect}
+                    className="hidden" 
+                  />
+                  <Upload className="w-6 h-6 text-slate-400 group-hover:text-rose-600 transition-colors mb-1.5" />
+                  <span className="text-xs font-bold text-slate-700 group-hover:text-rose-600">
+                    {pdfAnexos.length > 0 ? 'Clique para adicionar mais documentos PDF' : 'Clique para selecionar um ou mais documentos PDF'}
+                  </span>
+                  <span className="text-[11px] text-slate-400 mt-0.5">
+                    Submissão opcional — Pode anexar mais de um documento (.PDF, até 15 MB cada).
+                  </span>
+                </label>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <a
-                        href={pdfAnexo.dataUrl}
-                        download={pdfAnexo.nome}
-                        className="p-1.5 text-slate-600 hover:text-rose-600 hover:bg-slate-100 rounded-lg transition-colors"
-                        title="Ver / Descarregar documento"
-                      >
-                        <FileDown className="w-4 h-4" />
-                      </a>
-                      <button
-                        type="button"
-                        onClick={() => setPdfAnexo(null)}
-                        className="p-1.5 text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                        title="Remover ficheiro PDF"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
+                {pdfAnexos.length > 0 && (
+                  <div className="space-y-2">
+                    {pdfAnexos.map((anx) => (
+                      <div key={anx.id} className="bg-white border border-emerald-200 rounded-xl p-3 flex items-center justify-between gap-3 shadow-xs">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-10 h-10 bg-emerald-100 text-emerald-800 rounded-lg flex items-center justify-center shrink-0">
+                            <FileText className="w-5 h-5 text-emerald-700" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <p className="text-xs font-extrabold text-slate-900 truncate" title={anx.nome}>
+                                {anx.nome}
+                              </p>
+                              <span className="text-[9px] font-black uppercase px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 shrink-0">
+                                PDF Anexado
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-500 font-mono mt-0.5">
+                              Tamanho: {anx.tamanho}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <a
+                            href={anx.dataUrl}
+                            download={anx.nome}
+                            className="p-1.5 text-slate-600 hover:text-rose-600 hover:bg-slate-100 rounded-lg transition-colors"
+                            title="Ver / Descarregar documento"
+                          >
+                            <FileDown className="w-4 h-4" />
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => setPdfAnexos(prev => prev.filter(item => item.id !== anx.id))}
+                            className="p-1.5 text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                            title="Remover ficheiro PDF"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>
@@ -1860,7 +1882,7 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
                     <span className="text-[#5C677D] block text-[10px] font-bold uppercase">Data de Entrada:</span>
                     <span>{protocoloGerado.dataSubmissao}</span>
                   </div>
-                  {(protocoloGerado.dadosCriacaoEntidade?.documentoPdf || protocoloGerado.documentoPdf) && (
+                  {(protocoloGerado.fichaOficialPdf || protocoloGerado.documentoPdf) && (
                     <div className="sm:col-span-2 flex flex-wrap items-center justify-between border-t border-slate-200 pt-2 bg-emerald-50/80 -mx-4 px-4 py-2 rounded-b-lg gap-2">
                       <span className="text-emerald-800 font-bold flex items-center gap-1.5 text-xs">
                         <Paperclip className="w-3.5 h-3.5 text-emerald-700" />
@@ -1870,8 +1892,7 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
                         type="button"
                         onClick={() => {
                           const opts = converterProtocoloParaPdfOptions(protocoloGerado);
-                          const doc = protocoloGerado.dadosCriacaoEntidade?.documentoPdf || protocoloGerado.documentoPdf;
-                          descarregarPdfSeguro(doc?.nome || `Ficha_Oficial_${protocoloGerado.protocolo}.pdf`, doc?.dataUrl, opts);
+                          descarregarPdfSeguro(`Ficha_Oficial_${protocoloGerado.protocolo}.pdf`, undefined, opts);
                         }}
                         className="font-bold text-white bg-emerald-700 hover:bg-emerald-800 px-3 py-1.5 rounded-lg flex items-center gap-1 text-xs cursor-pointer shadow-xs transition-colors"
                       >

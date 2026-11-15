@@ -148,7 +148,14 @@ export interface FirestoreProtocolo {
   anexos?: any[];
   direcaoDestinoId?: string;
   encaminhadoPorAtendente?: boolean;
+  canalOrigem?: string;
+  conselhoAlvo?: string;
+  nomeConselhoAlvo?: string;
+  organizacaoRepresentada?: string;
   documentoPdf?: any;
+  documentoAnexo?: any;
+  fichaOficialPdf?: any;
+  fotoUrl?: string;
   dadosCriacaoEntidade?: any;
   createdAt?: any;
   updatedAt?: any;
@@ -340,20 +347,52 @@ export function fsSubscreverProtocolos(callback: (protocolos: FirestoreProtocolo
   });
 }
 
+export function extrairChavesBuscaProtocolo(rawQuery: string): {
+  trimmed: string;
+  extractedCode: string;
+  codeLower: string;
+  codeNoSpecial: string;
+  rawLower: string;
+  rawNoSpecial: string;
+  digits: string;
+  phoneTail: string;
+} {
+  const trimmed = (rawQuery || '').trim();
+  const matchProtocol = trimmed.match(/\b(?:PROT|CMPC|CONS|PROC|DOC|OF|SMS)[-\s_/]*(?:[A-Z]{2,6}[-\s_/]*)?\d{4}[-\s_/]*\d{2,8}(?:\/\d+)?\b/i);
+  const extractedCode = matchProtocol ? matchProtocol[0].replace(/\s+/g, '').toUpperCase() : trimmed;
+  const codeLower = extractedCode.toLowerCase();
+  const codeNoSpecial = codeLower.replace(/[^a-z0-9]/g, '');
+  const rawLower = trimmed.toLowerCase();
+  const rawNoSpecial = rawLower.replace(/[^a-z0-9]/g, '');
+  const digits = trimmed.replace(/[^0-9]/g, '');
+  const phoneTail = digits.length >= 9 ? digits.slice(-9) : digits;
+
+  return {
+    trimmed,
+    extractedCode,
+    codeLower,
+    codeNoSpecial,
+    rawLower,
+    rawNoSpecial,
+    digits,
+    phoneTail
+  };
+}
+
 export async function fsBuscarProtocoloPorNumeroOuBi(queryStr: string): Promise<FirestoreProtocolo | null> {
-  const trimmed = queryStr.trim();
-  if (!trimmed) return null;
-  const clean = trimmed.toLowerCase();
-  const cleanNoDash = clean.replace(/[^a-z0-9]/g, '');
+  const keys = extrairChavesBuscaProtocolo(queryStr);
+  if (!keys.trimmed) return null;
+
+  const { trimmed, extractedCode, codeLower, codeNoSpecial, rawLower, digits, phoneTail } = keys;
 
   // 1. Verificações em paralelo por Doc ID direto (PROT, CMPC ou ID direto)
   const candidateIds = Array.from(new Set([
+    extractedCode,
+    extractedCode.toUpperCase(),
     trimmed,
     trimmed.toUpperCase(),
-    `PROT-2026-${cleanNoDash}`,
-    `CMPC-2026-${cleanNoDash}`,
-    `prot-${cleanNoDash}`
-  ]));
+    ...(digits.length >= 4 && digits.length <= 8 ? [`PROT-2026-${digits}`, `CMPC-2026-${digits}`, `prot-${digits}`] : [])
+  ].filter(Boolean)));
 
   try {
     const docSnaps = await Promise.all(
@@ -366,26 +405,19 @@ export async function fsBuscarProtocoloPorNumeroOuBi(queryStr: string): Promise<
     }
   } catch {}
 
-  // 2. Query direta por campo 'protocolo', 'bi' ou telefone via Firestore
+  // 2. Query direta por campo 'protocolo' ou 'bi' via Firestore
   try {
     const col = collection(db, 'protocolos');
-    const qProt = query(col, where('protocolo', '==', trimmed));
-    const snapProt = await withFirestoreTimeout(getDocs(qProt), 2000, null).catch(() => null);
-    if (snapProt && !snapProt.empty) {
-      const d = snapProt.docs[0];
-      return { id: d.id, ...d.data() } as FirestoreProtocolo;
-    }
-
-    if (trimmed.toUpperCase() !== trimmed) {
-      const qProtUpper = query(col, where('protocolo', '==', trimmed.toUpperCase()));
-      const snapProtUpper = await withFirestoreTimeout(getDocs(qProtUpper), 2000, null).catch(() => null);
-      if (snapProtUpper && !snapProtUpper.empty) {
-        const d = snapProtUpper.docs[0];
+    for (const candidate of Array.from(new Set([extractedCode, extractedCode.toUpperCase(), trimmed]))) {
+      const qProt = query(col, where('protocolo', '==', candidate));
+      const snapProt = await withFirestoreTimeout(getDocs(qProt), 2000, null).catch(() => null);
+      if (snapProt && !snapProt.empty) {
+        const d = snapProt.docs[0];
         return { id: d.id, ...d.data() } as FirestoreProtocolo;
       }
     }
 
-    if (cleanNoDash.length >= 6) {
+    if (codeNoSpecial.length >= 6 && !extractedCode.includes('PROT') && !extractedCode.includes('CMPC')) {
       const qBi = query(col, where('bi', '==', trimmed));
       const snapBi = await withFirestoreTimeout(getDocs(qBi), 2000, null).catch(() => null);
       if (snapBi && !snapBi.empty) {
@@ -395,7 +427,7 @@ export async function fsBuscarProtocoloPorNumeroOuBi(queryStr: string): Promise<
     }
   } catch {}
 
-  // 3. Busca em memória em toda a lista como último recurso
+  // 3. Busca em memória em toda a lista de protocolos do Firestore
   try {
     const all = await fsListarProtocolos();
     const found = all.find(p => {
@@ -404,24 +436,76 @@ export async function fsBuscarProtocoloPorNumeroOuBi(queryStr: string): Promise<
       const pBi = (p.bi || '').toLowerCase();
       const pBiNoDash = pBi.replace(/[^a-z0-9]/g, '');
       const pTel = (p.cidadaoTelefone || '').toLowerCase().replace(/[^0-9]/g, '');
-      const qTel = clean.replace(/[^0-9]/g, '');
+      const pTelTail = pTel.length >= 9 ? pTel.slice(-9) : pTel;
       const pNome = (p.cidadaoNome || '').toLowerCase();
       const pAssunto = (p.assunto || '').toLowerCase();
       const pMsg = (p.mensagem || '').toLowerCase();
 
       return (
-        pNum === clean ||
-        (cleanNoDash.length >= 3 && pNumNoDash.includes(cleanNoDash)) ||
-        pBi === clean ||
-        (cleanNoDash.length >= 5 && pBiNoDash.includes(cleanNoDash)) ||
-        (qTel.length >= 6 && pTel.includes(qTel)) ||
-        (clean.length >= 3 && (pNome.includes(clean) || pAssunto.includes(clean) || pMsg.includes(clean)))
+        pNum === codeLower ||
+        pNum === rawLower ||
+        (codeNoSpecial.length >= 4 && pNumNoDash.includes(codeNoSpecial)) ||
+        (pNumNoDash.length >= 6 && keys.rawNoSpecial.includes(pNumNoDash)) ||
+        pBi === rawLower ||
+        (codeNoSpecial.length >= 5 && pBiNoDash.includes(codeNoSpecial)) ||
+        (phoneTail.length >= 7 && (pTel.includes(phoneTail) || pTelTail === phoneTail)) ||
+        (rawLower.length >= 4 && (pNome.includes(rawLower) || pAssunto.includes(rawLower) || pMsg.includes(rawLower)))
       );
     });
-    return found || null;
-  } catch {
-    return null;
-  }
+    if (found) return found;
+  } catch {}
+
+  // 4. Fallback: pesquisa em comunicados_institucionais (ex.: SMS-ATE-2026/012 ou alertas CMPC/Conselhos)
+  try {
+    const coms = await fsListarComunicados();
+    const matchedCom: any = coms.find((c: any) => {
+      const cProt = (c.protocoloOriginal || c.protocolo || c.numeroOficio || '').toLowerCase();
+      const cProtNoDash = cProt.replace(/[^a-z0-9]/g, '');
+      const cOficio = (c.numeroOficio || '').toLowerCase();
+      const cOficioNoDash = cOficio.replace(/[^a-z0-9]/g, '');
+      const cTel = (c.cidadaoTelefone || c.remetenteTelefone || '').replace(/[^0-9]/g, '');
+      const cTelTail = cTel.length >= 9 ? cTel.slice(-9) : cTel;
+      const cAssunto = (c.assunto || '').toLowerCase();
+      const cMsg = (c.mensagem || '').toLowerCase();
+
+      return (
+        cProt === codeLower ||
+        cOficio === codeLower ||
+        (codeNoSpecial.length >= 4 && (cProtNoDash.includes(codeNoSpecial) || cOficioNoDash.includes(codeNoSpecial))) ||
+        (cAssunto.includes(codeLower) && codeLower.length >= 6) ||
+        (cMsg.includes(codeLower) && codeLower.length >= 6) ||
+        (phoneTail.length >= 7 && (cTel.includes(phoneTail) || cTelTail === phoneTail))
+      );
+    });
+
+    if (matchedCom) {
+      const origProt = matchedCom.protocoloOriginal || extractedCode;
+      return {
+        id: matchedCom.id || origProt,
+        protocolo: origProt,
+        cidadaoNome: matchedCom.cidadaoNome || matchedCom.remetenteNome || 'Munícipe',
+        cidadaoEmail: matchedCom.remetenteEmail || '',
+        cidadaoTelefone: matchedCom.cidadaoTelefone || matchedCom.remetenteTelefone || '',
+        distrito: 'Cacuaco',
+        bairro: matchedCom.cidadaoBairro || 'Vila Sede',
+        tipoPedido: matchedCom.tipoComunicado || 'Comunicação Municipal',
+        categoria: matchedCom.direcaoDestinoNome || 'Atendimento Geral',
+        prioridade: matchedCom.urgencia || 'Normal',
+        assunto: matchedCom.assunto || `Registo ${origProt}`,
+        mensagem: matchedCom.mensagem || '',
+        setorResponsavel: matchedCom.direcaoDestinoNome || matchedCom.destinatarioNome || 'Balcão Único de Atendimento',
+        status: matchedCom.status || 'Recebido',
+        dataSubmissao: matchedCom.dataEnvio || new Date().toLocaleDateString('pt-PT'),
+        canalOrigem: (matchedCom.assunto || '').toUpperCase().includes('CMPC')
+          ? 'cmpc'
+          : (matchedCom.assunto || '').toUpperCase().includes('CONSELHO')
+            ? 'conselhos'
+            : 'contacto_geral'
+      };
+    }
+  } catch {}
+
+  return null;
 }
 
 export async function fsCriarProtocolo(data: Omit<FirestoreProtocolo, 'id'> & { id?: string }): Promise<FirestoreProtocolo> {

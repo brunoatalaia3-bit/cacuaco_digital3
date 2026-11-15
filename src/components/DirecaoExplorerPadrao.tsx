@@ -4,7 +4,7 @@ import {
   CheckCircle2, X, FileText, ChevronRight,
   Sparkles, AlertCircle, Copy, Check,
   Upload, Paperclip, Trash2, FileDown,
-  Camera, Image as ImageIcon, User, Building2
+  Camera, User, Edit3
 } from 'lucide-react';
 import { 
   DirecaoConfig, 
@@ -16,7 +16,16 @@ import {
   getDefaultDirectorPhoto,
   getDefaultDirecaoPhotos
 } from '../data/direcoesEntidadesData';
-import { addProtocolo, CitizenProtocol } from '../data/municipalStore';
+import { 
+  addProtocolo, 
+  CitizenProtocol, 
+  TipoEntidadeCriacao,
+  getStoredInstituicoes,
+  saveInstituicoesList,
+  logAuditEvent,
+  addNotification
+} from '../data/municipalStore';
+import { InstituicaoMunicipal } from '../types';
 import { descarregarPdfSeguro, converterProtocoloParaPdfOptions } from '../utils/pdfDocumentGenerator';
 import { comprimirArquivoParaDataUrl } from '../utils/imageOptimizer';
 import { apiData } from '../services/apiData';
@@ -28,13 +37,19 @@ interface DirecaoExplorerPadraoProps {
   userRole?: string;
   isReadOnly?: boolean;
   isPainelAdmin?: boolean;
+  userInstituicoesIds?: string[];
+  userInstituicaoDesignada?: string;
+  onShowFeedback?: (msg: string) => void;
 }
 
 export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
   config,
   userRole = 'publico',
   isReadOnly = false,
-  isPainelAdmin = false
+  isPainelAdmin = false,
+  userInstituicoesIds = [],
+  userInstituicaoDesignada,
+  onShowFeedback
 }) => {
   const [entidades, setEntidades] = useState<DirecaoEntidade[]>(() => 
     getStoredDirecaoEntidades(config.dirId)
@@ -45,10 +60,52 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
   const [selectedEntidade, setSelectedEntidade] = useState<DirecaoEntidade | null>(null);
   const [detailTab, setDetailTab] = useState<'geral' | 'localizacao' | 'servicos' | 'contatos'>('geral');
 
-  // Modal de Cadastro
+  // Modal de Cadastro / Edição e Estados de Confirmação
   const [showAddModal, setShowAddModal] = useState(false);
+  const [editingEntidade, setEditingEntidade] = useState<DirecaoEntidade | null>(null);
+  const [entidadeToDelete, setEntidadeToDelete] = useState<{ id: string; nome: string } | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
   const [protocoloGerado, setProtocoloGerado] = useState<CitizenProtocol | null>(null);
   const [protocoloCopiado, setProtocoloCopiado] = useState(false);
+
+  // RBAC e Permissões de Gestão / Coordenação
+  const isManager = isPainelAdmin && !isReadOnly && (
+    userRole === 'gestor_direcao' ||
+    userRole === 'gestor_institucional' ||
+    userRole === 'admin_geral' ||
+    userRole === 'admin_auxiliar'
+  );
+  const isCoordinator = isPainelAdmin && !isReadOnly && (
+    userRole === 'coordenador_instituicao' ||
+    userRole === 'gestor_instituicao' ||
+    userRole === 'operador_institucional' ||
+    userRole === 'operador' ||
+    userRole === 'director'
+  );
+
+  const isAssignedToUser = (entidade: DirecaoEntidade): boolean => {
+    const ids = (userInstituicoesIds || []).map(i => i.toLowerCase().trim());
+    const designada = (userInstituicaoDesignada || '').toLowerCase().trim();
+    const entId = entidade.id.toLowerCase().trim();
+    const entNome = entidade.nome.toLowerCase().trim();
+    if (ids.includes(entId) || ids.includes(entNome)) return true;
+    if (designada && (entId === designada || entNome === designada || entNome.includes(designada) || designada.includes(entNome))) return true;
+    return false;
+  };
+
+  const canEditEntidade = (entidade: DirecaoEntidade): boolean => {
+    if (isManager) return true;
+    if (isCoordinator) return isAssignedToUser(entidade);
+    return false;
+  };
+
+  const canCreate = !isReadOnly && (!isPainelAdmin || isManager);
+
+  const ctaButtonLabel = !isPainelAdmin
+    ? config.btnCadastrarLabel
+        .replace(/^Cadastrar /i, 'Pedir Registo de ')
+        .replace(/^Registar /i, 'Pedir Registo de ')
+    : config.btnCadastrarLabel;
 
   // Form Fields de Cadastro
   const [novoNome, setNovoNome] = useState('');
@@ -78,33 +135,44 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
   const [novoNifOuAlvara, setNovoNifOuAlvara] = useState('');
   const [novosDetalhes, setNovosDetalhes] = useState('');
 
-  // Anexo PDF Oficial (Opcional)
-  const [pdfAnexo, setPdfAnexo] = useState<{ nome: string; tamanho: string; dataUrl: string } | null>(null);
+  // Anexos PDF Oficiais (Opcional — suporta um ou mais ficheiros)
+  const [pdfAnexos, setPdfAnexos] = useState<Array<{ id: string; nome: string; tamanho: string; dataUrl: string }>>([]);
   const [pdfErro, setPdfErro] = useState<string | null>(null);
 
-  const handleFilePdfSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFilePdfSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     setPdfErro(null);
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const files = e.target.files ? Array.from(e.target.files) : [];
+    if (files.length === 0) return;
 
-    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
-      setPdfErro('Apenas ficheiros no formato PDF (.pdf) são aceites.');
-      return;
-    }
+    const novosAnexos: Array<{ id: string; nome: string; tamanho: string; dataUrl: string }> = [];
 
-    if (file.size > 15 * 1024 * 1024) {
-      setPdfErro('O documento excede o tamanho limite permitido de 15 MB.');
-      return;
-    }
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+        setPdfErro('Apenas ficheiros no formato PDF (.pdf) são aceites.');
+        continue;
+      }
 
-    const reader = new FileReader();
-    reader.onload = async () => {
-      const dataUrl = reader.result as string;
+      if (file.size > 15 * 1024 * 1024) {
+        setPdfErro(`O documento "${file.name}" excede o tamanho limite permitido de 15 MB.`);
+        continue;
+      }
+
+      const dataUrl = await new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => resolve('');
+        reader.readAsDataURL(file);
+      });
+      if (!dataUrl) continue;
+
       const tamanhoFormatado = file.size > 1024 * 1024
         ? `${(file.size / (1024 * 1024)).toFixed(2)} MB`
         : `${(file.size / 1024).toFixed(1)} KB`;
+      const anexoId = `dir-anx-${config.dirId}-${Date.now()}-${i}-${Math.floor(Math.random() * 10000)}`;
 
-      setPdfAnexo({
+      novosAnexos.push({
+        id: anexoId,
         nome: file.name,
         tamanho: tamanhoFormatado,
         dataUrl
@@ -113,7 +181,7 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
       try {
         const { salvarAnexoNoStorage } = await import('../utils/attachmentStorage');
         await salvarAnexoNoStorage({
-          id: `dir-anx-${config.dirId}-${Date.now()}`,
+          id: anexoId,
           nome: file.name,
           tamanho: tamanhoFormatado,
           tamanhoBytes: file.size,
@@ -122,11 +190,15 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
           dataUpload: new Date().toLocaleDateString('pt-PT'),
           origem: config.dirId
         });
-      } catch (e) {
-        console.warn('Aviso ao guardar anexo na direção:', e);
+      } catch (errStorage) {
+        console.warn('Aviso ao guardar anexo na direção:', errStorage);
       }
-    };
-    reader.readAsDataURL(file);
+    }
+
+    if (novosAnexos.length > 0) {
+      setPdfAnexos(prev => [...prev, ...novosAnexos]);
+    }
+    e.target.value = '';
   };
 
   // Sincronizar dados quando a direção mudar ou houver evento de alteração
@@ -136,7 +208,7 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
     setSelectedEntidade(null);
     setShowAddModal(false);
     setProtocoloGerado(null);
-    setPdfAnexo(null);
+    setPdfAnexos([]);
     setPdfErro(null);
   }, [config.dirId]);
 
@@ -151,35 +223,47 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
     return () => window.removeEventListener('cacuaco_direcao_entidades_changed', handleStorageChange);
   }, [config.dirId]);
 
+  // Filtragem base (Público só vê entidades ativas; Coordenador vê sua instituição)
+  const entidadesVisiveis = useMemo(() => {
+    let base = entidades;
+    if (!isPainelAdmin) {
+      base = base.filter(e => e.status !== 'Inativa' && (e.status as string) !== 'Inativo');
+    } else if (isCoordinator && ((userInstituicoesIds && userInstituicoesIds.length > 0) || userInstituicaoDesignada)) {
+      const assigned = base.filter(isAssignedToUser);
+      if (assigned.length > 0) base = assigned;
+    }
+    return base;
+  }, [entidades, isPainelAdmin, isCoordinator, userInstituicoesIds, userInstituicaoDesignada]);
+
   // Cálculos do Dashboard (Quantidades e Categorias)
-  const totalGeral = entidades.length;
+  const totalGeral = entidadesVisiveis.length;
 
   const card2Count = useMemo(() => {
-    return entidades.filter(e => config.card2CategoriaFiltro.includes(e.categoria)).length;
-  }, [entidades, config.card2CategoriaFiltro]);
+    return entidadesVisiveis.filter(e => config.card2CategoriaFiltro.includes(e.categoria)).length;
+  }, [entidadesVisiveis, config.card2CategoriaFiltro]);
 
   const card3Count = useMemo(() => {
-    return entidades.filter(e => config.card3CategoriaFiltro.includes(e.categoria)).length;
-  }, [entidades, config.card3CategoriaFiltro]);
+    return entidadesVisiveis.filter(e => config.card3CategoriaFiltro.includes(e.categoria)).length;
+  }, [entidadesVisiveis, config.card3CategoriaFiltro]);
 
   const card4Count = useMemo(() => {
-    return entidades.filter(e => config.card4CategoriaFiltro.includes(e.categoria)).length;
-  }, [entidades, config.card4CategoriaFiltro]);
+    return entidadesVisiveis.filter(e => config.card4CategoriaFiltro.includes(e.categoria)).length;
+  }, [entidadesVisiveis, config.card4CategoriaFiltro]);
 
   // Contagem por categoria
   const contagemPorCategoria = useMemo(() => {
     const map: Record<string, number> = { todos: totalGeral };
     config.categorias.forEach(cat => {
       if (cat.id !== 'todos') {
-        map[cat.id] = entidades.filter(e => e.categoria === cat.id).length;
+        map[cat.id] = entidadesVisiveis.filter(e => e.categoria === cat.id).length;
       }
     });
     return map;
-  }, [entidades, config.categorias, totalGeral]);
+  }, [entidadesVisiveis, config.categorias, totalGeral]);
 
   // Filtragem da Lista
   const filteredEntidades = useMemo(() => {
-    return entidades.filter(entidade => {
+    return entidadesVisiveis.filter(entidade => {
       const q = searchQuery.toLowerCase().trim();
       const matchesSearch = !q || 
         entidade.nome.toLowerCase().includes(q) ||
@@ -193,7 +277,7 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
 
       return matchesSearch && matchesCategoria;
     });
-  }, [entidades, searchQuery, activeCategoria]);
+  }, [entidadesVisiveis, searchQuery, activeCategoria]);
 
   const {
     currentPage,
@@ -207,16 +291,107 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
     endIndex
   } = usePagination(filteredEntidades, { initialPageSize: 8 });
 
+  const syncToInstituicaoMunicipal = (ent: DirecaoEntidade) => {
+    try {
+      const insts = getStoredInstituicoes();
+      const idx = insts.findIndex(i => i.id === ent.id || i.nome.toLowerCase().trim() === ent.nome.toLowerCase().trim());
+
+      const catMap: Record<string, InstituicaoMunicipal['categoria']> = {
+        promocao: (ent.categoria === 'mercado' || ent.categoria === 'cantina' || ent.categoria === 'armazem' || ent.categoria === 'loja' || ent.categoria === 'igreja') ? ent.categoria as any : 'loja',
+        social: 'social',
+        transportes: 'transporte',
+        cultura: 'cultura',
+        energia: 'energia',
+        infraestruturas: 'infraestruturas',
+        agricultura: ent.categoria === 'pesca' ? 'pesca' : 'cooperativa',
+        fiscalizacao: 'fiscalizacao'
+      };
+
+      const areaMap: Record<string, InstituicaoMunicipal['area_setorial']> = {
+        promocao: 'Serviços Municipais',
+        social: 'Comunidade e Cultura',
+        transportes: 'Serviços Municipais',
+        cultura: 'Comunidade e Cultura',
+        energia: 'Energia e Águas',
+        infraestruturas: 'Infraestruturas',
+        agricultura: ent.categoria === 'pesca' ? 'Pescas e Recursos Marinhos' : 'Serviços Municipais',
+        fiscalizacao: 'Serviços Municipais'
+      };
+
+      const directorObj = {
+        nome: ent.director?.nome || ent.responsavelNome || 'Responsável',
+        cargo: ent.director?.cargo || ent.responsavelCargo || 'Director',
+        fotoUrl: ent.director?.fotoUrl || ent.responsavelFoto || ent.fotoUrl,
+        foto: ent.director?.foto || ent.responsavelFoto || ent.fotoUrl
+      };
+
+      const mapped: InstituicaoMunicipal = {
+        ...(idx !== -1 ? insts[idx] : {}),
+        id: ent.id,
+        categoria: catMap[config.dirId] || 'outra',
+        nome: ent.nome,
+        tipo_gestao: (ent.tipoGestao as any) || 'privada',
+        nivel_ensino_ou_especialidade: ent.categoriaLabel,
+        area_setorial: areaMap[config.dirId] || 'Serviços Municipais',
+        direcao_id: config.dirId,
+        direcao_nome: config.nomeDirecao,
+        localizacao: {
+          distrito: ent.distrito,
+          bairro: ent.bairro,
+          rua: ent.rua || 'Via Principal'
+        },
+        coordenadores: [
+          {
+            cargo: directorObj.cargo,
+            nome: directorObj.nome,
+            estado: 'Em Exercício de Funções',
+            foto: directorObj.fotoUrl
+          }
+        ],
+        director: directorObj,
+        responsavelNome: directorObj.nome,
+        responsavelCargo: directorObj.cargo,
+        fotoUrl: directorObj.fotoUrl,
+        cursos_ou_servicos: ent.servicos || [],
+        infraestruturas: ent.infraestruturas || [],
+        estatisticas: {
+          utentes_alunos_qtd: Number(String(ent.indicadorPrincipal?.valor || '50').replace(/\D/g, '')) || 50,
+          funcionarios_qtd: 10,
+          salas_ou_leitos_qtd: 4
+        },
+        contactos: {
+          telefone: ent.telefone || '+244 923 000 000',
+          email: ent.email || 'geral@cacuaco.gov.ao',
+          horario_atendimento: ent.horario || '08:00 - 17:00'
+        },
+        foto_url: ent.imagens?.[0] || ent.foto_url || directorObj.fotoUrl,
+        imagens: ent.imagens || ent.infrastructurePhotos || [],
+        status_operacional: (ent.status === 'Inativa' || (ent.status as string) === 'Inativo') ? 'Inativa' : 'Ativa',
+        approval_status: 'Publicado',
+        data_ultima_modificacao: new Date().toLocaleString('pt-PT')
+      };
+
+      const nextList = idx !== -1
+        ? insts.map((item, i) => i === idx ? mapped : item)
+        : [mapped, ...insts];
+      saveInstituicoesList(nextList);
+      apiData.saveInstituicao(mapped).catch(() => {});
+    } catch (err) {
+      console.warn('Aviso na sincronização de InstituicaoMunicipal:', err);
+    }
+  };
+
   const handleInfraFotoUpload = async (slot: 1 | 2 | 3, e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
+      setFormError(null);
       const { dataUrl } = await comprimirArquivoParaDataUrl(file, 850, 550, 0.70);
       if (slot === 1) setNovaInfraFoto1(dataUrl);
       else if (slot === 2) setNovaInfraFoto2(dataUrl);
       else setNovaInfraFoto3(dataUrl);
     } catch {
-      alert('Erro ao processar ficheiro de imagem.');
+      setFormError('Erro ao processar o ficheiro de imagem selecionado.');
     }
   };
 
@@ -246,53 +421,121 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
     setNovaInfraFoto3(defaultInfraPhotos[2] || '');
   };
 
-  const handleDeleteEntidade = async (id: string, nome: string, e: React.MouseEvent) => {
+  const handleOpenEdit = (entidade: DirecaoEntidade, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    setFormError(null);
+    setProtocoloGerado(null);
+    setEditingEntidade(entidade);
+    setNovoNome(entidade.nome || '');
+    setNovaCategoria(entidade.categoria || config.categorias.find(c => c.id !== 'todos')?.id || 'outro');
+    setNovoTipoGestao(entidade.tipoGestao || 'privada');
+    setNovoDistrito(entidade.distrito || 'Cacuaco Sede');
+    setNovoBairro(entidade.bairro || '');
+    setNovaRua(entidade.rua || '');
+    setNovoResponsavelNome(entidade.director?.nome || entidade.responsavelNome || '');
+    setNovoResponsavelCargo(entidade.director?.cargo || entidade.responsavelCargo || 'Director');
+    setNovoDirectorFoto(entidade.director?.fotoUrl || entidade.responsavelFoto || entidade.fotoUrl || '');
+    const imgs = (entidade.imagens && entidade.imagens.length > 0) ? entidade.imagens : (entidade.infrastructurePhotos || []);
+    setNovaInfraFoto1(imgs[0] || '');
+    setNovaInfraFoto2(imgs[1] || '');
+    setNovaInfraFoto3(imgs[2] || '');
+    setNovoTelefone(entidade.telefone || '');
+    setNovoEmail(entidade.email || '');
+    setNovoHorario(entidade.horario || '08:00 - 17:00 (Segunda a Sexta)');
+    setNovoIndicadorValor(String(entidade.indicadorPrincipal?.valor ?? '10'));
+    setNovoIndicadorRotulo(entidade.indicadorPrincipal?.rotulo || 'Capacidade / Utentes');
+    setNovosServicos((entidade.servicos || []).join('\n'));
+    setNovasInfraestruturas((entidade.infraestruturas || []).join('\n'));
+    setNovoNifOuAlvara(entidade.nifOuAlvara || '');
+    setNovosDetalhes(entidade.detalhesTexto || '');
+    setPdfAnexos([]);
+    setPdfErro(null);
+    setSelectedEntidade(null);
+    setShowAddModal(true);
+  };
+
+  const handleDeleteEntidade = (id: string, nome: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (confirm(`Tem a certeza que deseja eliminar definitivamente a instituição "${nome}"?`)) {
-      deleteDirecaoEntidade(config.dirId, id);
-      const updated = entidades.filter(item => item.id !== id);
-      setEntidades(updated);
-      try {
-        await apiData.deleteInstituicao(id);
-      } catch (err) {
-        console.warn('Erro ao eliminar instituição via apiData:', err);
-      }
-      if (selectedEntidade?.id === id) {
-        setSelectedEntidade(null);
-      }
+    setEntidadeToDelete({ id, nome });
+  };
+
+  const confirmDeleteEntidade = async () => {
+    if (!entidadeToDelete) return;
+    const { id, nome } = entidadeToDelete;
+    deleteDirecaoEntidade(config.dirId, id);
+    const updated = entidades.filter(item => item.id !== id);
+    setEntidades(updated);
+
+    const insts = getStoredInstituicoes();
+    if (insts.some(i => i.id === id)) {
+      saveInstituicoesList(insts.filter(i => i.id !== id));
     }
+
+    try {
+      await apiData.deleteInstituicao(id);
+    } catch (err) {
+      console.warn('Erro ao eliminar instituição via apiData:', err);
+    }
+
+    logAuditEvent({
+      utilizadorNome: 'Gestor da Direção',
+      utilizadorEmail: 'direcao@cacuaco.gov.ao',
+      cargo: config.nomeDirecao,
+      acao: 'Eliminação de Instituição',
+      modulo: config.nomeDirecao,
+      detalhes: `Instituição "${nome}" (${id}) eliminada do catálogo da ${config.nomeDirecao}.`
+    });
+
+    if (selectedEntidade?.id === id) {
+      setSelectedEntidade(null);
+    }
+    setEntidadeToDelete(null);
+    onShowFeedback?.(`Instituição "${nome}" eliminada do catálogo municipal.`);
   };
 
   const handleToggleStatusEntidade = async (entidade: DirecaoEntidade, e: React.MouseEvent) => {
     e.stopPropagation();
     const isInactive = entidade.status === 'Inativa' || (entidade.status as string) === 'Inativo';
-    const novoStatus = isInactive ? 'Ativo' : 'Inativo';
+    const novoStatus = isInactive ? 'Ativo' : 'Inativa';
     const updated = entidades.map(item => item.id === entidade.id ? { ...item, status: novoStatus as any } : item);
     setEntidades(updated);
     saveDirecaoEntidades(config.dirId, updated);
-    try {
-      await apiData.saveInstituicao({
-        id: entidade.id,
-        nome: entidade.nome,
-        categoria: entidade.categoria as any,
-        status_operacional: novoStatus as any,
-      } as any);
-    } catch (err) {
-      console.warn('Erro ao atualizar status via apiData:', err);
-    }
+    syncToInstituicaoMunicipal({ ...entidade, status: novoStatus as any });
+    onShowFeedback?.(`Estado de "${entidade.nome}" atualizado para ${novoStatus}.`);
   };
 
-  // Submissão do Formulário de Cadastro
+  const mapCategoriaParaTipoCriacao = (): TipoEntidadeCriacao => {
+    const allowed: TipoEntidadeCriacao[] = [
+      'escola', 'hospital', 'centro_saude', 'mercado', 'loja', 'cantina', 'armazem',
+      'restaurante', 'empresa', 'igreja', 'transporte', 'paragem', 'terminal', 'rota',
+      'transportadora', 'taxi', 'cooperativa', 'fazenda', 'produtor', 'pesca', 'pecuaria',
+      'social', 'orfanato', 'lar', 'centro_apoio', 'caridade', 'associacao', 'abrigo',
+      'cultura', 'clube', 'campo', 'centro_cultural', 'turismo', 'centro_juvenil',
+      'energia', 'chafariz', 'furo', 'reservatorio', 'infraestruturas', 'obra',
+      'habitacao', 'espaco_verde', 'saneamento', 'equipamento_urbano', 'fiscalizacao',
+      'estabelecimento', 'processo', 'agricultura'
+    ];
+    if (allowed.includes(novaCategoria as TipoEntidadeCriacao)) {
+      return novaCategoria as TipoEntidadeCriacao;
+    }
+    if (allowed.includes(config.dirId as TipoEntidadeCriacao)) {
+      return config.dirId as TipoEntidadeCriacao;
+    }
+    return 'outro';
+  };
+
+  // Submissão do Formulário de Registo / Edição / Pedido Público
   const handleCadastrarSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
 
     if (!novoNome.trim()) {
-      alert('Por favor, informe a Denominação / Nome Oficial da Entidade.');
+      setFormError('Por favor, informe a Denominação / Nome Oficial da Entidade.');
       return;
     }
 
     if (!novoResponsavelNome.trim() || !novoTelefone.trim()) {
-      alert('Por favor, informe o Nome do Responsável e o Contacto Telefónico.');
+      setFormError('Por favor, informe o Nome do Responsável e o Telefone Principal.');
       return;
     }
 
@@ -309,7 +552,6 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
       .map(s => s.trim())
       .filter(Boolean);
 
-    // Salvar entidade na Direção com objeto Director e Fotos de Infraestrutura
     const defaultDirectorImg = getDefaultDirectorPhoto(Date.now() % 6);
     const directorFotoFinal = novoDirectorFoto.trim() || defaultDirectorImg;
     const defaultInfraPhotos = getDefaultDirecaoPhotos(novaCategoria, config.dirId);
@@ -319,10 +561,119 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
       novaInfraFoto3.trim() || defaultInfraPhotos[2] || defaultInfraPhotos[0]
     ];
 
-    const cargoFormatado = novoResponsavelCargo.trim().toLowerCase().startsWith('director')
-      ? novoResponsavelCargo.trim()
-      : `Director de ${catLabel}`;
+    const cargoFormatado = novoResponsavelCargo.trim() || `Director de ${catLabel}`;
 
+    // MODO EDIÇÃO (Gestor ou Coordenador autorizado)
+    if (editingEntidade) {
+      const atualizada: DirecaoEntidade = {
+        ...editingEntidade,
+        nome: novoNome.trim(),
+        categoria: novaCategoria,
+        categoriaLabel: catLabel,
+        tipoGestao: novoTipoGestao,
+        distrito: novoDistrito,
+        bairro: novoBairro.trim() || 'Vila Sede',
+        rua: novaRua.trim() || undefined,
+        responsavelNome: novoResponsavelNome.trim(),
+        responsavelCargo: cargoFormatado,
+        responsavelFoto: directorFotoFinal,
+        fotoUrl: directorFotoFinal,
+        director: {
+          nome: novoResponsavelNome.trim(),
+          cargo: cargoFormatado,
+          fotoUrl: directorFotoFinal,
+          foto: directorFotoFinal
+        },
+        telefone: novoTelefone.trim(),
+        email: novoEmail.trim() || undefined,
+        horario: novoHorario.trim() || '08:00 - 17:00',
+        indicadorPrincipal: {
+          valor: novoIndicadorValor.trim() || editingEntidade.indicadorPrincipal.valor || 'Ativo',
+          rotulo: novoIndicadorRotulo.trim() || editingEntidade.indicadorPrincipal.rotulo || 'Capacidade'
+        },
+        servicos: servicosArray.length > 0 ? servicosArray : editingEntidade.servicos,
+        infraestruturas: infraArray.length > 0 ? infraArray : editingEntidade.infraestruturas,
+        infrastructurePhotos: infraPhotosFinal,
+        imagens: infraPhotosFinal,
+        detalhesTexto: novosDetalhes.trim() || editingEntidade.detalhesTexto,
+        nifOuAlvara: novoNifOuAlvara.trim() || editingEntidade.nifOuAlvara
+      };
+
+      const updated = entidades.map(item => item.id === editingEntidade.id ? atualizada : item);
+      setEntidades(updated);
+      saveDirecaoEntidades(config.dirId, updated);
+      syncToInstituicaoMunicipal(atualizada);
+
+      logAuditEvent({
+        utilizadorNome: novoResponsavelNome.trim(),
+        utilizadorEmail: novoEmail.trim() || 'direcao@cacuaco.gov.ao',
+        cargo: cargoFormatado,
+        acao: 'Atualização de Ficha Institucional',
+        modulo: config.nomeDirecao,
+        detalhes: `Ficha da entidade "${atualizada.nome}" (${atualizada.id}) atualizada na ${config.nomeDirecao}.`
+      });
+
+      onShowFeedback?.(`Ficha de "${atualizada.nome}" atualizada com sucesso.`);
+      resetForm();
+      return;
+    }
+
+    const anexosList = pdfAnexos.map(anx => ({
+      id: anx.id,
+      nomeOriginal: anx.nome,
+      tamanhoFormatado: anx.tamanho,
+      urlPreview: anx.dataUrl,
+      tipoMime: 'application/pdf'
+    }));
+    const firstAnexo = pdfAnexos[0];
+
+    // FLUXO PÚBLICO (Cidadão / Promotor): Submete APENAS Pedido de Registo e Licenciamento (Protocolo)
+    // A entidade só entra no catálogo público após homologação pelo Gestor da Direção.
+    if (!isPainelAdmin || userRole === 'publico') {
+      const prot = addProtocolo({
+        cidadaoNome: novoResponsavelNome.trim(),
+        cidadaoEmail: novoEmail.trim(),
+        cidadaoTelefone: novoTelefone.trim(),
+        distrito: novoDistrito,
+        bairro: novoBairro.trim() || 'Vila Sede',
+        tipoPedido: 'Requerimento de Criação de Entidade',
+        categoria: config.nomeDirecao,
+        direcaoDestino: config.dirId,
+        prioridade: 'Média',
+        assunto: `Pedido de Registo e Licenciamento: ${novoNome.trim()} (${catLabel})`,
+        mensagem: `Pedido de registo e licenciamento da entidade "${novoNome.trim()}" (${catLabel}) no Bairro ${novoBairro.trim() || 'Vila Sede'}, Distrito de ${novoDistrito}. Responsável: ${novoResponsavelNome.trim()} (${novoTelefone.trim()}). Alvará/NIF: ${novoNifOuAlvara.trim() || 'Em instrução'}.${novosDetalhes.trim() ? ' Observações: ' + novosDetalhes.trim() : ''}${pdfAnexos.length > 0 ? ' [Documento(s) PDF Anexado(s): ' + pdfAnexos.map(a => a.nome).join(', ') + ']' : ''}`,
+        anexos: anexosList,
+        dadosCriacaoEntidade: {
+          tipoEntidade: mapCategoriaParaTipoCriacao(),
+          nomeEntidade: novoNome.trim(),
+          distrito: novoDistrito,
+          bairro: novoBairro.trim() || 'Vila Sede',
+          rua: novaRua.trim() || 'Avenida Principal',
+          responsavelNome: novoResponsavelNome.trim(),
+          responsavelCargo: cargoFormatado,
+          telefone: novoTelefone.trim(),
+          email: novoEmail.trim(),
+          capacidadeQtd: parseInt(novoIndicadorValor, 10) || undefined,
+          tipoGestao: novoTipoGestao === 'comunitaria' ? 'privada' : novoTipoGestao,
+          nivelEnsinoOuEspecialidade: catLabel,
+          turnosOuHorario: [novoHorario.trim() || '08:00 - 17:00'],
+          cursosOuServicos: servicosArray.length > 0 ? servicosArray : ['Atendimento Local'],
+          infraestruturas: infraArray.length > 0 ? infraArray : ['Instalações Funcionais'],
+          observacoesTecnicas: novosDetalhes.trim() || undefined,
+          documentoPdf: firstAnexo ? {
+            id: firstAnexo.id,
+            nome: firstAnexo.nome,
+            tamanho: firstAnexo.tamanho,
+            dataUrl: firstAnexo.dataUrl
+          } : undefined
+        }
+      });
+
+      setProtocoloGerado(prot);
+      return;
+    }
+
+    // FLUXO ADMINISTRATIVO (Gestor da Direção / Admin): Cadastro Direto no Catálogo Municipal
     const criada = addDirecaoEntidade(config.dirId, {
       dirId: config.dirId,
       nome: novoNome.trim(),
@@ -358,46 +709,23 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
       nifOuAlvara: novoNifOuAlvara.trim() || `CAD-${config.dirId.toUpperCase().slice(0, 4)}-${Date.now().toString().slice(-4)}`
     });
 
-    const anexosList = pdfAnexo ? [{
-      id: 'anexo-' + Date.now(),
-      nomeOriginal: pdfAnexo.nome,
-      tamanhoFormatado: pdfAnexo.tamanho,
-      urlPreview: pdfAnexo.dataUrl,
-      tipoMime: 'application/pdf'
-    }] : [];
-
-    // Registar protocolo oficial no sistema municipal
-    const prot = addProtocolo({
-      cidadaoNome: novoResponsavelNome.trim(),
-      cidadaoEmail: novoEmail.trim(),
-      cidadaoTelefone: novoTelefone.trim(),
-      distrito: novoDistrito,
-      bairro: novoBairro.trim() || 'Vila Sede',
-      tipoPedido: 'Requerimento de Criação de Entidade',
-      categoria: config.nomeDirecao,
-      direcaoDestino: config.dirId,
-      prioridade: 'Média',
-      assunto: `Registo / Cadastro Oficial: ${criada.nome}`,
-      mensagem: `Cadastro oficial da entidade "${criada.nome}" (${catLabel}) no Bairro ${criada.bairro}, Distrito de ${criada.distrito}. Director: ${criada.director?.nome || criada.responsavelNome} (${criada.telefone}). Alvará/NIF: ${criada.nifOuAlvara || 'N/A'}.${pdfAnexo ? ' [Documento PDF Anexado: ' + pdfAnexo.nome + ']' : ''}`,
-      anexos: anexosList,
-      dadosCriacaoEntidade: {
-        tipoEntidade: config.dirId === 'transportes' ? 'transporte' : config.dirId === 'obras' ? 'armazem' : 'outro',
-        nomeEntidade: criada.nome,
-        distrito: criada.distrito,
-        bairro: criada.bairro,
-        responsavelNome: criada.director?.nome || criada.responsavelNome,
-        telefone: criada.telefone,
-        email: criada.email,
-        documentoPdf: pdfAnexo ? {
-          nome: pdfAnexo.nome,
-          tamanho: pdfAnexo.tamanho,
-          dataUrl: pdfAnexo.dataUrl
-        } : undefined
-      }
+    syncToInstituicaoMunicipal(criada);
+    logAuditEvent({
+      utilizadorNome: 'Gestor da Direção',
+      utilizadorEmail: 'direcao@cacuaco.gov.ao',
+      cargo: config.nomeDirecao,
+      acao: 'Cadastro Direto de Instituição',
+      modulo: config.nomeDirecao,
+      detalhes: `Entidade "${criada.nome}" (${catLabel}) cadastrada diretamente na ${config.nomeDirecao}.`
     });
-
-    setProtocoloGerado(prot);
+    addNotification({
+      titulo: `Nova Instituição em ${config.nomeDirecao}`,
+      mensagem: `A entidade "${criada.nome}" foi registada e publicada no catálogo municipal.`,
+      tipo: 'geral'
+    });
+    onShowFeedback?.(`Entidade "${criada.nome}" cadastrada com sucesso no catálogo.`);
     setEntidades(getStoredDirecaoEntidades(config.dirId));
+    resetForm();
   };
 
   const handleCopiarProtocolo = () => {
@@ -408,6 +736,8 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
   };
 
   const resetForm = () => {
+    setEditingEntidade(null);
+    setFormError(null);
     setNovoNome('');
     setNovoBairro('');
     setNovaRua('');
@@ -416,13 +746,14 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
     setNovoDirectorFoto('');
     setNovaInfraFoto1('');
     setNovaInfraFoto2('');
+    setNovaInfraFoto3('');
     setNovoTelefone('');
     setNovoEmail('');
     setNovosServicos('');
     setNovasInfraestruturas('');
     setNovoNifOuAlvara('');
     setNovosDetalhes('');
-    setPdfAnexo(null);
+    setPdfAnexos([]);
     setPdfErro(null);
     setProtocoloGerado(null);
     setShowAddModal(false);
@@ -440,14 +771,15 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
           </p>
         </div>
 
-        {!isReadOnly && (
+        {canCreate && (
           <div className="flex items-center gap-2 shrink-0 xl:self-center self-start">
             <button
               id={`btn-cadastrar-${config.dirId}`}
               onClick={() => { resetForm(); setShowAddModal(true); }}
               className={`px-4 py-2.5 ${config.btnBgColor} ${config.btnHoverColor} text-white text-xs font-bold uppercase tracking-wider rounded-lg transition-all flex items-center gap-2 shadow-xs cursor-pointer shrink-0`}
             >
-              <span>{config.btnCadastrarLabel}</span>
+              <Plus className="w-4 h-4" />
+              <span>{ctaButtonLabel}</span>
             </button>
           </div>
         )}
@@ -653,29 +985,44 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
                       <ChevronRight className="w-3 h-3" />
                     </button>
 
-                    {(isPainelAdmin && !isReadOnly && (userRole === 'gestor_direcao' || userRole === 'gestor_institucional')) && (
+                    {(canEditEntidade(entidade) || isManager) && (
                       <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
-                        <button
-                          type="button"
-                          onClick={(e) => handleToggleStatusEntidade(entidade, e)}
-                          className={`px-2 py-1 text-[10px] font-bold rounded-lg transition-colors cursor-pointer ${
-                            entidade.status === 'Inativa' || (entidade.status as string) === 'Inativo'
-                              ? 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800' 
-                              : 'bg-amber-100 hover:bg-amber-200 text-amber-900'
-                          }`}
-                          title={entidade.status === 'Inativa' || (entidade.status as string) === 'Inativo' ? 'Reativar no Portal' : 'Desativar (Ocultar do Público)'}
-                        >
-                          {entidade.status === 'Inativa' || (entidade.status as string) === 'Inativo' ? 'Ativar' : 'Desativar'}
-                        </button>
+                        {canEditEntidade(entidade) && (
+                          <button
+                            type="button"
+                            onClick={(e) => handleOpenEdit(entidade, e)}
+                            className="p-1.5 bg-blue-50 hover:bg-blue-100 text-[#1054A3] rounded-lg transition-colors cursor-pointer"
+                            title="Editar Ficha da Instituição"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
 
-                        <button
-                          type="button"
-                          onClick={(e) => handleDeleteEntidade(entidade.id, entidade.nome, e)}
-                          className="p-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg transition-colors cursor-pointer"
-                          title="Eliminar Instituição Definitivamente"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        {isManager && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={(e) => handleToggleStatusEntidade(entidade, e)}
+                              className={`px-2 py-1 text-[10px] font-bold rounded-lg transition-colors cursor-pointer ${
+                                entidade.status === 'Inativa' || (entidade.status as string) === 'Inativo'
+                                  ? 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800' 
+                                  : 'bg-amber-100 hover:bg-amber-200 text-amber-900'
+                              }`}
+                              title={entidade.status === 'Inativa' || (entidade.status as string) === 'Inativo' ? 'Reativar no Portal' : 'Desativar (Ocultar do Público)'}
+                            >
+                              {entidade.status === 'Inativa' || (entidade.status as string) === 'Inativo' ? 'Ativar' : 'Desativar'}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={(e) => handleDeleteEntidade(entidade.id, entidade.nome, e)}
+                              className="p-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg transition-colors cursor-pointer"
+                              title="Eliminar Instituição Definitivamente"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        )}
                       </div>
                     )}
                   </div>
@@ -689,12 +1036,12 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
             <p className="text-xs text-[#5C677D] max-w-md mx-auto">
               Não foram encontrados registos correspondentes à pesquisa ou categoria selecionada.
             </p>
-            {!isReadOnly && (
+            {canCreate && (
               <button
                 onClick={() => { resetForm(); setShowAddModal(true); }}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 ${config.btnBgColor} text-white text-xs font-bold rounded-lg shadow-xs cursor-pointer`}
               >
-                {config.btnCadastrarLabel}
+                {ctaButtonLabel}
               </button>
             )}
           </div>
@@ -905,7 +1252,7 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
                       <div className="flex items-center gap-2 p-3 bg-slate-50 rounded-lg border border-slate-200">
                         <Phone className="w-4 h-4 text-[#1054A3]" />
                         <div>
-                          <span className="text-[10px] text-slate-500 block">Telefone Directo</span>
+                          <span className="text-[10px] text-slate-500 block">Telefone Principal</span>
                           <strong className="text-slate-800">{selectedEntidade.telefone}</strong>
                         </div>
                       </div>
@@ -946,10 +1293,22 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
             </div>
 
             {/* Rodapé do Modal */}
-            <div className="bg-slate-50 px-5 py-3 border-t border-slate-200 flex justify-end">
+            <div className="bg-slate-50 px-5 py-3 border-t border-slate-200 flex items-center justify-between gap-2">
+              <div>
+                {canEditEntidade(selectedEntidade) && (
+                  <button
+                    type="button"
+                    onClick={() => handleOpenEdit(selectedEntidade)}
+                    className="px-4 py-2 bg-[#1054A3] hover:bg-blue-800 text-white font-bold rounded-lg cursor-pointer flex items-center gap-1.5 text-xs"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>Editar Ficha da Instituição</span>
+                  </button>
+                )}
+              </div>
               <button
                 onClick={() => setSelectedEntidade(null)}
-                className="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-lg cursor-pointer"
+                className="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-lg cursor-pointer text-xs"
               >
                 Fechar Ficha
               </button>
@@ -958,7 +1317,42 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
         </div>
       )}
 
-      {/* 6. CADASTRO (MODAL DE CADASTRAMENTO DA DIREÇÃO) */}
+      {/* Modal de Confirmação de Eliminação */}
+      {entidadeToDelete && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-xl p-5 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-sm font-black text-slate-900">Confirmar Eliminação</h3>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Tem a certeza que deseja eliminar definitivamente a instituição <strong>{entidadeToDelete.nome}</strong> do catálogo da {config.nomeDirecao}?
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setEntidadeToDelete(null)}
+                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={confirmDeleteEntidade}
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-lg cursor-pointer"
+              >
+                Eliminar Definitivamente
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 6. CADASTRO / EDIÇÃO / PEDIDO DE LICENCIAMENTO */}
       {showAddModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-200">
           <div className="bg-white rounded-2xl max-w-2xl w-full border border-slate-200 shadow-xl overflow-hidden flex flex-col my-8">
@@ -967,22 +1361,24 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
             <div className="bg-[#1054A3] p-5 text-white flex items-start justify-between gap-4">
               <div className="space-y-1">
                 <span className="text-[10px] font-black uppercase tracking-wider bg-white/20 px-2 py-0.5 rounded inline-block">
-                  Registo Oficial Municipal
+                  {editingEntidade ? 'Atualização de Registo Municipal' : !isPainelAdmin ? 'Requerimento Oficial ao Munícipe' : 'Registo Oficial Municipal'}
                 </span>
-                <h2 className="text-lg font-black">{config.btnCadastrarLabel}</h2>
+                <h2 className="text-lg font-black">
+                  {editingEntidade ? `Editar Ficha: ${editingEntidade.nome}` : ctaButtonLabel}
+                </h2>
                 <p className="text-xs text-blue-100">
                   {config.nomeDirecao}
                 </p>
               </div>
               <button
-                onClick={() => { setShowAddModal(false); setProtocoloGerado(null); }}
+                onClick={resetForm}
                 className="text-white/80 hover:text-white p-1 hover:bg-white/10 rounded-lg cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            {/* Sucesso com Protocolo Emitido */}
+            {/* Sucesso com Protocolo Emitido (Fluxo Público) */}
             {protocoloGerado ? (
               <div className="p-6 space-y-5 text-center">
                 <div className="w-12 h-12 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto">
@@ -990,9 +1386,9 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
                 </div>
                 
                 <div className="space-y-1">
-                  <h3 className="text-base font-black text-slate-800">Entidade Registada com Sucesso!</h3>
+                  <h3 className="text-base font-black text-slate-800">Pedido de Registo e Licenciamento Submetido!</h3>
                   <p className="text-xs text-slate-500 max-w-md mx-auto">
-                    O registo foi integrado no catálogo municipal e um processo formal foi encaminhado para a {config.nomeDirecao}.
+                    O seu requerimento foi registado e encaminhado para análise e homologação pela {config.nomeDirecao}.
                   </p>
                 </div>
 
@@ -1022,7 +1418,7 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
                     <FileText className="w-4 h-4 text-emerald-700 shrink-0" />
                     <div className="min-w-0">
                       <p className="text-xs font-bold text-slate-900 truncate">
-                        {protocoloGerado.documentoPdf?.nome || `Ficha_Oficial_${protocoloGerado.protocolo}.pdf`}
+                        {`Comprovativo_Oficial_${protocoloGerado.protocolo}.pdf`}
                       </p>
                       <p className="text-[10px] text-emerald-700 font-mono">
                         Ficha Oficial Emitida (PDF)
@@ -1033,9 +1429,7 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
                     type="button"
                     onClick={() => {
                       const opts = converterProtocoloParaPdfOptions(protocoloGerado);
-                      const nome = protocoloGerado.dadosCriacaoEntidade?.documentoPdf?.nome || protocoloGerado.documentoPdf?.nome || `Ficha_Oficial_${protocoloGerado.protocolo}.pdf`;
-                      const dataUrl = protocoloGerado.dadosCriacaoEntidade?.documentoPdf?.dataUrl || protocoloGerado.documentoPdf?.dataUrl;
-                      descarregarPdfSeguro(nome, dataUrl, opts);
+                      descarregarPdfSeguro(`Comprovativo_Oficial_${protocoloGerado.protocolo}.pdf`, undefined, opts);
                     }}
                     className="p-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-md transition-colors cursor-pointer flex items-center gap-1 text-[11px] font-bold"
                     title="Descarregar Ficha Oficial em PDF"
@@ -1047,20 +1441,31 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
 
                 <div className="pt-2">
                   <button
-                    onClick={() => { setShowAddModal(false); setProtocoloGerado(null); }}
+                    onClick={resetForm}
                     className="px-5 py-2.5 bg-[#1054A3] text-white font-bold text-xs rounded-lg hover:bg-blue-700 transition-colors cursor-pointer"
                   >
-                    Concluir e Ver no Catálogo
+                    Concluir
                   </button>
                 </div>
               </div>
             ) : (
-              /* Formulário de Cadastro */
+              /* Formulário de Cadastro / Edição */
               <form onSubmit={handleCadastrarSubmit} className="p-5 space-y-4 text-xs overflow-y-auto max-h-[75vh]">
+                {formError && (
+                  <div className="bg-rose-50 border border-rose-200 text-rose-700 p-3 rounded-xl flex items-center gap-2 text-xs font-bold">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{formError}</span>
+                  </div>
+                )}
+
                 <div className="bg-blue-50/60 p-3 rounded-xl border border-blue-100 flex items-start gap-2.5">
                   <AlertCircle className="w-4 h-4 text-[#1054A3] shrink-0 mt-0.5" />
                   <p className="text-slate-600 text-[11px] leading-relaxed">
-                    Preencha os dados do estabelecimento ou instituição. O registo ficará visível imediatamente na lista e alimentará o painel estatístico oficial de Cacuaco.
+                    {editingEntidade
+                      ? 'Atualize os dados operacionais e de contacto da instituição. As alterações serão sincronizadas no catálogo municipal.'
+                      : !isPainelAdmin
+                      ? 'Preencha os dados da instituição ou atividade. O seu pedido será formalizado com número de protocolo oficial e encaminhado para homologação da Direção.'
+                      : 'Preencha os dados da instituição. O registo ficará visível imediatamente no catálogo oficial e alimentará os indicadores municipais.'}
                   </p>
                 </div>
 
@@ -1196,7 +1601,7 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
                     </div>
 
                     <div className="space-y-1">
-                      <label className="font-bold text-slate-700">Telefone Directo *</label>
+                      <label className="font-bold text-slate-700">Telefone Principal *</label>
                       <input
                         type="tel"
                         required
@@ -1431,61 +1836,66 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
                     </div>
                   )}
 
-                  {!pdfAnexo ? (
-                    <label className="border-2 border-dashed border-slate-300 hover:border-blue-500 hover:bg-white transition-all rounded-xl p-3 flex flex-col items-center justify-center text-center cursor-pointer group bg-white/50">
-                      <input 
-                        type="file" 
-                        accept=".pdf,application/pdf"
-                        onChange={handleFilePdfSelect}
-                        className="hidden" 
-                      />
-                      <Upload className="w-5 h-5 text-slate-400 group-hover:text-[#1054A3] transition-colors mb-1" />
-                      <span className="text-xs font-bold text-slate-700 group-hover:text-[#1054A3]">
-                        Clique para anexar ficheiro PDF (Opcional)
-                      </span>
-                      <span className="text-[10px] text-slate-400 mt-0.5">
-                        Apenas formato PDF (.pdf) até 15 MB
-                      </span>
-                    </label>
-                  ) : (
-                    <div className="bg-white border border-emerald-200 rounded-xl p-2.5 flex items-center justify-between gap-2 shadow-xs">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-8 h-8 bg-emerald-100 text-emerald-800 rounded-lg flex items-center justify-center shrink-0">
-                          <FileText className="w-4 h-4 text-emerald-700" />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1">
-                            <p className="text-xs font-extrabold text-slate-900 truncate" title={pdfAnexo.nome}>
-                              {pdfAnexo.nome}
-                            </p>
-                            <span className="text-[9px] font-black uppercase px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 shrink-0">
-                              PDF Anexado
-                            </span>
-                          </div>
-                          <p className="text-[10px] text-slate-500 font-mono mt-0.5">
-                            Tamanho: {pdfAnexo.tamanho}
-                          </p>
-                        </div>
-                      </div>
+                  <label className="border-2 border-dashed border-slate-300 hover:border-blue-500 hover:bg-white transition-all rounded-xl p-2.5 max-h-[100px] flex flex-col items-center justify-center text-center cursor-pointer group bg-white/50">
+                    <input 
+                      type="file" 
+                      accept=".pdf,application/pdf"
+                      multiple
+                      onChange={handleFilePdfSelect}
+                      className="hidden" 
+                    />
+                    <Upload className="w-4 h-4 text-slate-400 group-hover:text-[#1054A3] transition-colors mb-0.5" />
+                    <span className="text-[11px] font-bold text-slate-700 group-hover:text-[#1054A3]">
+                      {pdfAnexos.length > 0 ? 'Clique para adicionar mais documentos PDF' : 'Clique para anexar um ou mais ficheiros PDF (Opcional)'}
+                    </span>
+                    <span className="text-[10px] text-slate-400">
+                      Formato PDF (.pdf) até 15 MB cada
+                    </span>
+                  </label>
 
-                      <div className="flex items-center gap-1 shrink-0">
-                        <a
-                          href={pdfAnexo.dataUrl}
-                          download={pdfAnexo.nome}
-                          className="p-1.5 text-slate-600 hover:text-blue-600 hover:bg-slate-100 rounded-lg transition-colors"
-                          title="Descarregar ficheiro"
-                        >
-                          <FileDown className="w-3.5 h-3.5" />
-                        </a>
-                        <button
-                          type="button"
-                          onClick={() => setPdfAnexo(null)}
-                          className="p-1.5 text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                          title="Remover anexo"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
+                  {pdfAnexos.length > 0 && (
+                    <div className="space-y-1.5">
+                      {pdfAnexos.map((anx) => (
+                        <div key={anx.id} className="bg-white border border-emerald-200 rounded-xl p-2.5 flex items-center justify-between gap-2 shadow-xs">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-8 h-8 bg-emerald-100 text-emerald-800 rounded-lg flex items-center justify-center shrink-0">
+                              <FileText className="w-4 h-4 text-emerald-700" />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1">
+                                <p className="text-xs font-extrabold text-slate-900 truncate" title={anx.nome}>
+                                  {anx.nome}
+                                </p>
+                                <span className="text-[9px] font-black uppercase px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 shrink-0">
+                                  PDF Anexado
+                                </span>
+                              </div>
+                              <p className="text-[10px] text-slate-500 font-mono mt-0.5">
+                                Tamanho: {anx.tamanho}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            <a
+                              href={anx.dataUrl}
+                              download={anx.nome}
+                              className="p-1.5 text-slate-600 hover:text-blue-600 hover:bg-slate-100 rounded-lg transition-colors"
+                              title="Descarregar ficheiro"
+                            >
+                              <FileDown className="w-3.5 h-3.5" />
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => setPdfAnexos(prev => prev.filter(item => item.id !== anx.id))}
+                              className="p-1.5 text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                              title="Remover anexo"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   )}
                 </div>
@@ -1494,7 +1904,7 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
                 <div className="pt-3 border-t border-slate-200 flex items-center justify-end gap-3">
                   <button
                     type="button"
-                    onClick={() => setShowAddModal(false)}
+                    onClick={resetForm}
                     className="px-4 py-2 border border-slate-300 text-slate-700 font-bold rounded-lg hover:bg-slate-100 cursor-pointer"
                   >
                     Cancelar
@@ -1503,8 +1913,14 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
                     type="submit"
                     className={`px-5 py-2 ${config.btnBgColor} ${config.btnHoverColor} text-white font-bold rounded-lg shadow-xs cursor-pointer flex items-center gap-1.5`}
                   >
-                    <Plus className="w-4 h-4" />
-                    <span>Concluir Cadastro</span>
+                    {editingEntidade ? <Edit3 className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+                    <span>
+                      {editingEntidade
+                        ? 'Guardar Alterações'
+                        : !isPainelAdmin
+                        ? 'Submeter Pedido de Registo'
+                        : 'Concluir Cadastro'}
+                    </span>
                   </button>
                 </div>
               </form>

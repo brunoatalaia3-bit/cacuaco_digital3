@@ -19,7 +19,11 @@ import {
   isModuleAllowed, 
   LISTA_DIRECOES_MUNICIPAIS,
   filterDirectionsByScope,
-  filterInstitutionsByScope
+  filterInstitutionsByScope,
+  isMatchingDirecaoId,
+  normalizeDirecaoId,
+  resolveDirecaoConfigKey,
+  matchesProtocolToDirecao
 } from '../../utils/rbac';
 import { AdminEventos } from '../../components/admin/AdminEventos';
 import { AdminGaleria } from '../../components/admin/AdminGaleria';
@@ -38,11 +42,13 @@ import { AdminAgriculturaSection } from '../../components/admin/AdminAgricultura
 import { AdminAcaoSocialSection } from '../../components/admin/AdminAcaoSocialSection';
 import { AdminComunicacoesSMS } from '../../components/admin/AdminComunicacoesSMS';
 import { AdminAtendenteBalcao } from '../../components/admin/AdminAtendenteBalcao';
+import { AdminProtocolosDirecao } from '../../components/admin/AdminProtocolosDirecao';
+import { DirecaoExplorerPadrao } from '../../components/DirecaoExplorerPadrao';
+import { DIRECAO_CONFIGS } from '../../data/direcoesEntidadesData';
 import { HealthExplorer } from '../../components/HealthExplorer';
 import { DIRECOES_MUNICIPAIS_DATA } from '../../data/direcoesData';
 import { getStoredNews, authenticateUser, UserAccountItem, getStoredUsers, saveStoredUsers, getStoredProtocols, getStoredComunicadosInstitucionais, markAllSmsAsRead } from '../../data/municipalStore';
 import { apiLoginAdmin, USE_PHP_BACKEND } from '../../services/apiConfig';
-import { matchesProtocolToDirecao } from '../../utils/rbac';
 import { AdminPerfilModal } from '../../components/admin/AdminPerfilModal';
 import { AdminExecutiveOverview } from '../../components/admin/AdminExecutiveOverview';
 import { AdminDirecoesExecutivas } from '../../components/admin/AdminDirecoesExecutivas';
@@ -235,9 +241,11 @@ export const AdminPage: React.FC = () => {
   // SUB-ABAS DE NAVEGAÇÃO INTERNA
   const [comunicacaoSubTab, setComunicacaoSubTab] = useState<'noticias' | 'carrossel' | 'eventos' | 'galeria' | 'faq'>('noticias');
   const [servicosSubTab, setServicosSubTab] = useState<'servicos_guias' | 'protocolos_direcao' | 'comunicados_direcao' | 'mensagens' | 'contactos'>('servicos_guias');
-  const [estruturaSubTab, setEstruturaSubTab] = useState<'direcoes' | 'escolas' | 'hospitais' | 'transportes' | 'promocao'>('direcoes');
+  const [estruturaSubTab, setEstruturaSubTab] = useState<
+    'direcoes' | 'escolas' | 'hospitais' | 'transportes' | 'promocao' | 'social' | 'cultura' | 'energia' | 'infraestruturas' | 'agricultura' | 'fiscalizacao' | 'ambiente'
+  >('direcoes');
   const [utilizadoresSubTab, setUtilizadoresSubTab] = useState<'utilizadores_contas'>('utilizadores_contas');
-  const [gestorDirecaoTab, setGestorDirecaoTab] = useState<'supervisao' | 'protocolos' | 'comunicados'>('supervisao');
+  const [gestorDirecaoTab, setGestorDirecaoTab] = useState<'instituicoes' | 'ferramentas' | 'protocolos'>('instituicoes');
 
 
   // Identificação de Admin Geral / Admin Adjunto
@@ -262,7 +270,8 @@ export const AdminPage: React.FC = () => {
         c.remetenteNome?.toLowerCase().includes('direção') ||
         c.remetenteNome?.toLowerCase().includes('admin') ||
         c.remetenteNome?.toLowerCase().includes('atendente') ||
-        c.destinatarioTipo === 'admin_adjunto'
+        c.destinatarioTipo === 'admin_adjunto' ||
+        c.direcaoDestinoId === 'admin_auxiliar'
       ).length;
     }
 
@@ -272,22 +281,38 @@ export const AdminPage: React.FC = () => {
         c.destinatarioTipo === 'admin_plataforma' ||
         (c.destinatarioTipo as string) === 'gestor_conteudo' ||
         c.direcaoDestinoId === 'conteudo' ||
+        c.direcaoDestinoId === 'admin_plataforma' ||
         c.assunto?.toLowerCase().includes('publicação') ||
         c.assunto?.toLowerCase().includes('notícia')
       ).length;
     }
 
-    // N3/N4 - Direção/Coordenador: só da sua direção
+    // N3/N4 - Direção/Coordenador: só da sua direção ou instituição
     if (userSession.nivel === 'gestor_institucional' || 
         userSession.nivel === 'gestor_direcao' ||
         userSession.nivel === 'coordenador_instituicao') {
+      const myDir = normalizeDirecaoId(userSession.direcaoId || '');
       return naoLidas.filter(c =>
-        c.direcaoDestinoId === userSession.direcaoId ||
-        c.direcaoDestinoNome?.toLowerCase().includes(userSession.direcaoId || '')
+        isMatchingDirecaoId(c.direcaoDestinoId, myDir) ||
+        isMatchingDirecaoId(c.direcaoDestinoNome, myDir) ||
+        c.direcaoDestinoId === `todas_${myDir}` ||
+        (userSession.instituicoesIds || []).some(id => c.direcaoDestinoId === id) ||
+        (userSession.instituicaoDesignada && c.destinatarioNome?.toLowerCase().includes(userSession.instituicaoDesignada.toLowerCase()))
       ).length;
     }
 
-    // N6 - Atendente: todas as não lidas
+    // Atendente Setorial: só da sua direção ou encaminhados para o atendente setorial
+    if ((userSession.nivel === 'atendimento_municipe' || (userSession.nivel as string) === 'atendente' || userSession.nivel === 'secretaria_geral') &&
+        userSession.direcaoId && userSession.direcaoId !== 'geral' && userSession.direcaoId !== 'todos') {
+      const myDir = normalizeDirecaoId(userSession.direcaoId);
+      return naoLidas.filter(c =>
+        c.direcaoDestinoId === `atendente_setorial_${myDir}` ||
+        isMatchingDirecaoId(c.direcaoDestinoId, myDir) ||
+        isMatchingDirecaoId(c.direcaoDestinoNome, myDir)
+      ).length;
+    }
+
+    // N6 - Atendente Geral: todas as não lidas
     return naoLidas.length;
   };
 
@@ -424,12 +449,21 @@ export const AdminPage: React.FC = () => {
     }
 
     if (activeMainTab === 'estrutura') {
-      const allowedEst: ('direcoes' | 'escolas' | 'hospitais' | 'transportes' | 'promocao')[] = [];
+      const allowedEst: (
+        'direcoes' | 'escolas' | 'hospitais' | 'transportes' | 'promocao' | 'social' | 'cultura' | 'energia' | 'infraestruturas' | 'agricultura' | 'fiscalizacao' | 'ambiente'
+      )[] = [];
       if (hasPermission('direcoes')) allowedEst.push('direcoes');
       if (hasPermission('escolas')) allowedEst.push('escolas');
       if (hasPermission('hospitais')) allowedEst.push('hospitais');
       if (hasPermission('transportes')) allowedEst.push('transportes');
       if (hasPermission('promocao')) allowedEst.push('promocao');
+      if (hasPermission('social')) allowedEst.push('social');
+      if (hasPermission('cultura')) allowedEst.push('cultura');
+      if (hasPermission('energia')) allowedEst.push('energia');
+      if (hasPermission('infraestruturas') || hasPermission('obras')) allowedEst.push('infraestruturas');
+      if (hasPermission('agricultura')) allowedEst.push('agricultura');
+      if (hasPermission('fiscalizacao')) allowedEst.push('fiscalizacao');
+      if (hasPermission('ambiente')) allowedEst.push('ambiente');
       if (allowedEst.length > 0 && !allowedEst.includes(estruturaSubTab)) {
         setEstruturaSubTab(allowedEst[0]);
       }
@@ -1301,8 +1335,8 @@ export const AdminPage: React.FC = () => {
             <div className="flex items-center gap-2 min-w-0">
               <FileText className={`w-3.5 h-3.5 shrink-0 ${activeMainTab === 'servicos' ? 'text-white' : 'text-[#1054A3]'}`} />
               <span className="truncate">
-                {(userSession.nivel === 'atendimento_municipe' || userSession.nivel === 'atendente')
-                  ? 'Documentos'
+                {(userSession.nivel === 'atendimento_municipe' || userSession.nivel === 'atendente' || userSession.nivel === 'secretaria_geral')
+                  ? 'Documentos & Atendimento'
                   : (userSession.nivel === 'admin_plataforma' || (userSession.nivel as string) === 'gestor_conteudo')
                   ? 'Envio Direto'
                   : 'Documentos & Protocolos'}
@@ -1320,7 +1354,7 @@ export const AdminPage: React.FC = () => {
       )}
 
       {/* ÓRGÃOS MUNICIPAIS / MINHA INSTITUIÇÃO (N2, N3, N4, N8 - SEM N1, N6, N7) */}
-      {(['admin_auxiliar', 'gestor_institucional', 'gestor_direcao', 'coordenador_instituicao', 'visualizador'].includes(userSession.nivel as string)) && hasAnyPermissionInGroup(['escolas', 'hospitais', 'direcoes', 'transportes', 'promocao']) && (
+      {(['admin_auxiliar', 'gestor_institucional', 'gestor_direcao', 'coordenador_instituicao', 'visualizador'].includes(userSession.nivel as string)) && hasAnyPermissionInGroup(['escolas', 'hospitais', 'direcoes', 'transportes', 'promocao', 'social', 'cultura', 'energia', 'infraestruturas', 'obras', 'agricultura', 'fiscalizacao', 'ambiente']) && (
         <div className="space-y-0.5">
           <button
             onClick={() => {
@@ -1415,41 +1449,37 @@ export const AdminPage: React.FC = () => {
                 </button>
               )}
 
-              {hasPermission('transportes') && (
-                <button
-                  onClick={() => {
-                    setActiveMainTab('estrutura');
-                    setEstruturaSubTab('transportes');
-                    if (isMobile) setMobileMenuOpen(false);
-                  }}
-                  className={`w-full flex items-center gap-1.5 px-2 py-1.5 rounded-md text-[11px] transition-all cursor-pointer ${
-                    activeMainTab === 'estrutura' && estruturaSubTab === 'transportes'
-                      ? 'bg-blue-50 text-[#1054A3] font-bold'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-medium'
-                  }`}
-                >
-                  <Truck className="w-3 h-3 shrink-0 text-slate-500" />
-                  <span className="truncate">Transportes & Mobilidade</span>
-                </button>
-              )}
-
-              {hasPermission('promocao') && (
-                <button
-                  onClick={() => {
-                    setActiveMainTab('estrutura');
-                    setEstruturaSubTab('promocao');
-                    if (isMobile) setMobileMenuOpen(false);
-                  }}
-                  className={`w-full flex items-center gap-1.5 px-2 py-1.5 rounded-md text-[11px] transition-all cursor-pointer ${
-                    activeMainTab === 'estrutura' && estruturaSubTab === 'promocao'
-                      ? 'bg-blue-50 text-[#1054A3] font-bold'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-medium'
-                  }`}
-                >
-                  <Store className="w-3 h-3 shrink-0 text-slate-500" />
-                  <span className="truncate">Promoção Económica</span>
-                </button>
-              )}
+              {[
+                { key: 'transportes' as const, label: 'Transportes & Mobilidade', Icon: Truck },
+                { key: 'promocao' as const, label: 'Promoção Económica', Icon: Store },
+                { key: 'social' as const, label: 'Ação Social', Icon: Users },
+                { key: 'cultura' as const, label: 'Cultura & Desporto', Icon: Bookmark },
+                { key: 'energia' as const, label: 'Energia & Águas', Icon: Activity },
+                { key: 'infraestruturas' as const, label: 'Infraestruturas & Obras', Icon: Layers },
+                { key: 'agricultura' as const, label: 'Agricultura & Pescas', Icon: Globe },
+                { key: 'fiscalizacao' as const, label: 'Fiscalização', Icon: ShieldCheck }
+              ].map(({ key, label, Icon }) => {
+                const permAllowed = key === 'infraestruturas' ? (hasPermission('infraestruturas') || hasPermission('obras')) : hasPermission(key);
+                if (!permAllowed) return null;
+                return (
+                  <button
+                    key={key}
+                    onClick={() => {
+                      setActiveMainTab('estrutura');
+                      setEstruturaSubTab(key);
+                      if (isMobile) setMobileMenuOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-1.5 px-2 py-1.5 rounded-md text-[11px] transition-all cursor-pointer ${
+                      activeMainTab === 'estrutura' && estruturaSubTab === key
+                        ? 'bg-blue-50 text-[#1054A3] font-bold'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-medium'
+                    }`}
+                  >
+                    <Icon className="w-3 h-3 shrink-0 text-slate-500" />
+                    <span className="truncate">{label}</span>
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>
@@ -1852,18 +1882,36 @@ export const AdminPage: React.FC = () => {
                   {/* CASO 1: COORDENADOR DE INSTITUIÇÃO -> VISÃO DA SUA INSTITUIÇÃO DE ACORDO COM A SUA DIREÇÃO */}
                   {((userSession.nivel as string) === 'coordenador_instituicao' || (userSession.nivel as string) === 'gestor_instituicao' || (userSession.nivel as string) === 'operador_institucional' || (userSession.nivel as string) === 'operador' || userSession.ambitoTipo === 'instituicao') ? (
                     (() => {
-                      const dir = (userSession.direcaoId || userSession.areaSetorial || '').toLowerCase();
+                      const rawDir = userSession.direcaoId || userSession.areaSetorial || '';
                       const instIds = (userSession.instituicoesIds || []).join(' ').toLowerCase();
                       const instDes = (userSession.instituicaoDesignada || '').toLowerCase();
-                      const isEduca = dir.includes('educa') || dir === 'dme' || dir === 'dmed' || instIds.includes('escola') || instIds.includes('itttic') || instDes.includes('escola');
-                      const isSaude = dir.includes('saud') || dir === 'dms' || instIds.includes('hosp') || instIds.includes('centro') || instIds.includes('posto') || instDes.includes('hosp');
-                      const isPromocao = dir.includes('promoc') || dir.includes('comerc') || dir === 'dmpdei' || instIds.includes('mercado') || instIds.includes('feira');
-                      const isTransportes = dir.includes('transp') || dir === 'dmttm' || instIds.includes('terminal') || instIds.includes('paragem');
-                      const isFiscalizacao = dir.includes('fiscal') || dir === 'dmf' || instIds.includes('fiscal');
-                      const isAgri = dir.includes('agri') || dir.includes('pesca') || dir === 'dmapp' || instIds.includes('coop');
-                      const isSocial = dir.includes('social') || dir.includes('cultur') || dir === 'dmasctjd';
+                      const combinedCoord = `${rawDir} ${instIds} ${instDes}`.toLowerCase();
 
-                      if (isEduca) {
+                      const canonicalCoordDir = rawDir
+                        ? normalizeDirecaoId(rawDir)
+                        : combinedCoord.includes('escola') || combinedCoord.includes('itttic') || combinedCoord.includes('educa')
+                        ? 'educacao'
+                        : combinedCoord.includes('hosp') || combinedCoord.includes('centro') || combinedCoord.includes('posto') || combinedCoord.includes('saud')
+                        ? 'saude'
+                        : combinedCoord.includes('mercado') || combinedCoord.includes('feira') || combinedCoord.includes('cantina') || combinedCoord.includes('loja') || combinedCoord.includes('promoc')
+                        ? 'promocao'
+                        : combinedCoord.includes('transp') || combinedCoord.includes('terminal') || combinedCoord.includes('paragem')
+                        ? 'transportes'
+                        : combinedCoord.includes('fiscal')
+                        ? 'fiscalizacao'
+                        : combinedCoord.includes('agri') || combinedCoord.includes('pesca') || combinedCoord.includes('coop')
+                        ? 'agricultura'
+                        : combinedCoord.includes('cultur') || combinedCoord.includes('clube') || combinedCoord.includes('turismo')
+                        ? 'cultura'
+                        : combinedCoord.includes('social') || combinedCoord.includes('orfan') || combinedCoord.includes('lar')
+                        ? 'social'
+                        : combinedCoord.includes('energ') || combinedCoord.includes('agua') || combinedCoord.includes('água') || combinedCoord.includes('chafariz')
+                        ? 'energia'
+                        : combinedCoord.includes('obra') || combinedCoord.includes('infraest') || combinedCoord.includes('habit')
+                        ? 'infraestruturas'
+                        : 'saude';
+
+                      if (canonicalCoordDir === 'educacao') {
                         return (
                           <AdminEscolas 
                             onShowFeedback={showFeedback} 
@@ -1876,94 +1924,29 @@ export const AdminPage: React.FC = () => {
                         );
                       }
 
-                      if (isPromocao) {
+                      const coordConfigKey = resolveDirecaoConfigKey(canonicalCoordDir);
+                      if (coordConfigKey && DIRECAO_CONFIGS[coordConfigKey]) {
                         return (
-                          <div className="space-y-4">
-                            <AdminInstituicoes 
-                              onShowFeedback={showFeedback}
-                              userRole={userSession.nivel}
-                              userEmail={userSession.email}
-                              userDirecaoId="promocao"
-                              userAreaSetorial="Comércio, Mercados e Promoção Económica"
-                              userInstituicoesIds={userSession.instituicoesIds}
-                              userInstituicaoDesignada={userSession.instituicaoDesignada}
-                            />
-                          </div>
+                          <DirecaoExplorerPadrao
+                            config={DIRECAO_CONFIGS[coordConfigKey]}
+                            isPainelAdmin={true}
+                            isReadOnly={false}
+                            userRole={userSession.nivel}
+                            userInstituicoesIds={userSession.instituicoesIds}
+                            userInstituicaoDesignada={userSession.instituicaoDesignada}
+                            onShowFeedback={showFeedback}
+                          />
                         );
                       }
 
-                      if (isTransportes) {
-                        return (
-                          <div className="space-y-4">
-                            <AdminInstituicoes 
-                              onShowFeedback={showFeedback}
-                              userRole={userSession.nivel}
-                              userEmail={userSession.email}
-                              userDirecaoId="transportes"
-                              userAreaSetorial="Transportes, Tráfego e Mobilidade Urbana"
-                              userInstituicoesIds={userSession.instituicoesIds}
-                              userInstituicaoDesignada={userSession.instituicaoDesignada}
-                            />
-                          </div>
-                        );
-                      }
-
-                      if (isFiscalizacao) {
-                        return (
-                          <div className="space-y-4">
-                            <AdminInstituicoes 
-                              onShowFeedback={showFeedback}
-                              userRole={userSession.nivel}
-                              userEmail={userSession.email}
-                              userDirecaoId="fiscalizacao"
-                              userAreaSetorial="Fiscalização Municipal e Posturas"
-                              userInstituicoesIds={userSession.instituicoesIds}
-                              userInstituicaoDesignada={userSession.instituicaoDesignada}
-                            />
-                          </div>
-                        );
-                      }
-
-                      if (isAgri) {
-                        return (
-                          <div className="space-y-4">
-                            <AdminInstituicoes 
-                              onShowFeedback={showFeedback}
-                              userRole={userSession.nivel}
-                              userEmail={userSession.email}
-                              userDirecaoId="agricultura"
-                              userAreaSetorial="Agricultura, Pecuária e Pescas"
-                              userInstituicoesIds={userSession.instituicoesIds}
-                              userInstituicaoDesignada={userSession.instituicaoDesignada}
-                            />
-                          </div>
-                        );
-                      }
-
-                      if (isSocial) {
-                        return (
-                          <div className="space-y-4">
-                            <AdminInstituicoes 
-                              onShowFeedback={showFeedback}
-                              userRole={userSession.nivel}
-                              userEmail={userSession.email}
-                              userDirecaoId="social"
-                              userAreaSetorial="Ação Social, Cultura, Turismo, Juventude e Desportos"
-                              userInstituicoesIds={userSession.instituicoesIds}
-                              userInstituicaoDesignada={userSession.instituicaoDesignada}
-                            />
-                          </div>
-                        );
-                      }
-
-                      // Padrão (Saúde ou Unidade Genérica):
+                      // Saúde ou Unidade Genérica
                       return (
                         <div className="space-y-4">
                           <AdminInstituicoes 
                             onShowFeedback={showFeedback}
                             userRole={userSession.nivel}
                             userEmail={userSession.email}
-                            userDirecaoId={userSession.direcaoId || 'saude'}
+                            userDirecaoId={canonicalCoordDir || 'saude'}
                             userAreaSetorial={userSession.areaSetorial || 'Saúde'}
                             userInstituicoesIds={userSession.instituicoesIds}
                             userInstituicaoDesignada={userSession.instituicaoDesignada}
@@ -1972,103 +1955,182 @@ export const AdminPage: React.FC = () => {
                       );
                     })()
                   ) : (userSession.nivel === 'gestor_direcao' || (userSession.ambitoTipo === 'direcao' && userSession.nivel === 'gestor_institucional')) ? (
-                    /* CASO 2: GESTOR DE DIREÇÃO (VISUALIZAÇÃO DIRETA DA SUA DIREÇÃO SEM ELEMENTOS REDUNDANTES) */
+                    /* CASO 2: GESTOR DE DIREÇÃO (PACOTE COMPLETO UNIFORME PARA TODAS AS DIREÇÕES) */
                     (() => {
-                      const dirId = userSession.direcaoId || 'educacao';
+                      const canonicalDirId = normalizeDirecaoId(userSession.direcaoId || 'educacao');
+                      const dirConfigKey = resolveDirecaoConfigKey(canonicalDirId);
+                      const direcaoCfg = DIRECAO_CONFIGS[dirConfigKey];
 
-                      // 1. EDUCAÇÃO
-                      if (dirId === 'educacao' || dirId === 'dme') {
+                      const renderFerramentasSetoriais = () => {
+                        if (canonicalDirId === 'transportes') {
+                          return (
+                            <AdminTransportesModule 
+                              onShowFeedback={showFeedback} 
+                              userRole={userSession.nivel} 
+                              isReadOnly={false}
+                              userInstituicoesIds={userSession.instituicoesIds} 
+                              userInstituicaoDesignada={userSession.instituicaoDesignada} 
+                            />
+                          );
+                        }
+                        if (canonicalDirId === 'promocao') {
+                          return (
+                            <AdminPromocaoEconomica 
+                              onShowFeedback={showFeedback} 
+                              isReadOnly={false} 
+                              userRole={userSession.nivel}
+                              userInstituicoesIds={userSession.instituicoesIds} 
+                              userInstituicaoDesignada={userSession.instituicaoDesignada} 
+                            />
+                          );
+                        }
+                        if (canonicalDirId === 'fiscalizacao') {
+                          return (
+                            <AdminFiscalizacaoSection 
+                              onShowFeedback={showFeedback} 
+                              isReadOnly={false} 
+                              userRole={userSession.nivel} 
+                            />
+                          );
+                        }
+                        if (canonicalDirId === 'agricultura') {
+                          return (
+                            <AdminAgriculturaSection 
+                              onShowFeedback={showFeedback} 
+                              isReadOnly={false} 
+                              userRole={userSession.nivel} 
+                            />
+                          );
+                        }
+                        if (canonicalDirId === 'social') {
+                          return (
+                            <AdminAcaoSocialSection 
+                              onShowFeedback={showFeedback} 
+                              isReadOnly={false} 
+                              userRole={userSession.nivel} 
+                            />
+                          );
+                        }
                         return (
-                          <AdminEscolas 
-                            onShowFeedback={showFeedback} 
-                            isReadOnly={false} 
-                            userRole={userSession.nivel}
-                            userInstituicoesIds={userSession.instituicoesIds}
-                            userInstituicaoDesignada={userSession.instituicaoDesignada}
-                          />
-                        );
-                      }
-
-                      // 2. SAÚDE
-                      if (dirId === 'saude' || dirId === 'dms') {
-                        return (
-                          <HealthExplorer 
-                            userRole={userSession.nivel} 
-                            isReadOnly={false} 
-                            userInstituicoesIds={userSession.instituicoesIds} 
-                            userInstituicaoDesignada={userSession.instituicaoDesignada} 
-                            onShowFeedback={showFeedback} 
-                          />
-                        );
-                      }
-
-                      // 3. TRANSPORTES
-                      if (dirId === 'transportes' || dirId === 'dmttmu') {
-                        return (
-                          <AdminTransportesModule 
-                            onShowFeedback={showFeedback} 
-                            userRole={userSession.nivel} 
-                            isReadOnly={false}
-                            userInstituicoesIds={userSession.instituicoesIds} 
-                            userInstituicaoDesignada={userSession.instituicaoDesignada} 
-                          />
-                        );
-                      }
-
-                      // 4. PROMOÇÃO ECONÓMICA
-                      if (dirId === 'promocao' || dirId === 'economia' || dirId === 'dmpdei') {
-                        return (
-                          <AdminPromocaoEconomica 
-                            onShowFeedback={showFeedback} 
-                            isReadOnly={false} 
-                            userRole={userSession.nivel}
-                            userInstituicoesIds={userSession.instituicoesIds} 
-                            userInstituicaoDesignada={userSession.instituicaoDesignada} 
-                          />
-                        );
-                      }
-
-                      // 5. FISCALIZAÇÃO
-                      if (dirId === 'fiscalizacao' || dirId === 'dmfsc') {
-                        return (
-                          <AdminFiscalizacaoSection 
-                            onShowFeedback={showFeedback} 
-                            isReadOnly={false} 
-                            userRole={userSession.nivel} 
-                          />
-                        );
-                      }
-
-                      // 6. AGRICULTURA
-                      if (dirId === 'agricultura' || dirId === 'dmapp') {
-                        return (
-                          <AdminAgriculturaSection 
+                          <AdminDirecoes 
                             onShowFeedback={showFeedback} 
                             isReadOnly={false} 
                             userRole={userSession.nivel} 
+                            userEmail={userSession.email}
+                            userDirecaoScope={canonicalDirId} 
                           />
                         );
-                      }
+                      };
 
-                      // 7. AÇÃO SOCIAL, CULTURA E DESPORTOS
-                      if (dirId === 'social' || dirId === 'dmascjd') {
+                      const renderCatalogoInstituicoes = () => {
+                        if (canonicalDirId === 'educacao') {
+                          return (
+                            <AdminEscolas 
+                              onShowFeedback={showFeedback} 
+                              isReadOnly={false} 
+                              userRole={userSession.nivel}
+                              userInstituicoesIds={userSession.instituicoesIds}
+                              userInstituicaoDesignada={userSession.instituicaoDesignada}
+                            />
+                          );
+                        }
+                        if (canonicalDirId === 'saude') {
+                          return (
+                            <HealthExplorer 
+                              userRole={userSession.nivel} 
+                              isReadOnly={false} 
+                              userInstituicoesIds={userSession.instituicoesIds} 
+                              userInstituicaoDesignada={userSession.instituicaoDesignada} 
+                              onShowFeedback={showFeedback} 
+                            />
+                          );
+                        }
+                        if (direcaoCfg) {
+                          return (
+                            <DirecaoExplorerPadrao
+                              config={direcaoCfg}
+                              isPainelAdmin={true}
+                              isReadOnly={false}
+                              userRole={userSession.nivel}
+                              userInstituicoesIds={userSession.instituicoesIds}
+                              userInstituicaoDesignada={userSession.instituicaoDesignada}
+                              onShowFeedback={showFeedback}
+                            />
+                          );
+                        }
                         return (
-                          <AdminAcaoSocialSection 
+                          <AdminDirecoes 
                             onShowFeedback={showFeedback} 
                             isReadOnly={false} 
                             userRole={userSession.nivel} 
+                            userEmail={userSession.email}
+                            userDirecaoScope={canonicalDirId} 
                           />
                         );
-                      }
+                      };
 
-                      // 8. DEMAIS DIREÇÕES (Ambiente, Infraestruturas, Energia e Águas, Comunicação, etc.)
+                      const hasFerramentasTab = canonicalDirId !== 'educacao' && canonicalDirId !== 'saude';
+
                       return (
-                        <AdminDirecoes 
-                          onShowFeedback={showFeedback} 
-                          isReadOnly={false} 
-                          userRole={userSession.nivel} 
-                          userDirecaoScope={userSession.direcaoId} 
-                        />
+                        <div className="space-y-4">
+                          <div className="bg-white p-1.5 rounded-2xl border border-slate-200 shadow-xs inline-flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setGestorDirecaoTab('instituicoes')}
+                              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+                                gestorDirecaoTab === 'instituicoes'
+                                  ? 'bg-[#1054A3] text-white shadow-xs'
+                                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                              }`}
+                            >
+                              <Building2 className="w-3.5 h-3.5" />
+                              <span>Instituições & Cadastro</span>
+                            </button>
+
+                            {hasFerramentasTab && (
+                              <button
+                                type="button"
+                                onClick={() => setGestorDirecaoTab('ferramentas')}
+                                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+                                  gestorDirecaoTab === 'ferramentas'
+                                    ? 'bg-[#1054A3] text-white shadow-xs'
+                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                                }`}
+                              >
+                                <Layers className="w-3.5 h-3.5" />
+                                <span>Gestão Setorial</span>
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() => setGestorDirecaoTab('protocolos')}
+                              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+                                gestorDirecaoTab === 'protocolos'
+                                  ? 'bg-[#1054A3] text-white shadow-xs'
+                                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                              }`}
+                            >
+                              <FileCheck2 className="w-3.5 h-3.5" />
+                              <span>Protocolos & Licenciamento</span>
+                            </button>
+                          </div>
+
+                          {gestorDirecaoTab === 'instituicoes' && renderCatalogoInstituicoes()}
+                          {gestorDirecaoTab === 'ferramentas' && hasFerramentasTab && renderFerramentasSetoriais()}
+                          {gestorDirecaoTab === 'protocolos' && (
+                            <AdminProtocolosDirecao
+                              onShowFeedback={showFeedback}
+                              userRole={userSession.nivel}
+                              userEmail={userSession.email}
+                              userName={userSession.nome}
+                              userDirecaoId={canonicalDirId}
+                              userCargo={userSession.cargo}
+                              userAmbitoTipo={userSession.ambitoTipo}
+                              onNavigateToEntidade={() => setGestorDirecaoTab('instituicoes')}
+                            />
+                          )}
+                        </div>
                       );
                     })()
                   ) : (
@@ -2248,7 +2310,7 @@ export const AdminPage: React.FC = () => {
           {/* MENU: DOCUMENTOS & PROTOCOLOS / BALCÃO ÚNICO DE ATENDIMENTO */}
           {activeMainTab === 'servicos' && (
             <div className="space-y-6 animate-in fade-in duration-200">
-              {(userSession.nivel === 'atendimento_municipe' || userSession.nivel === 'atendente') ? (
+              {(userSession.nivel === 'atendimento_municipe' || userSession.nivel === 'atendente' || userSession.nivel === 'secretaria_geral') ? (
                 <AdminAtendenteBalcao
                   userRole={userSession.nivel}
                   userEmail={userSession.email}
@@ -2335,33 +2397,33 @@ export const AdminPage: React.FC = () => {
                     </button>
                   )}
 
-                  {hasPermission('transportes') && (
-                    <button
-                      onClick={() => setEstruturaSubTab('transportes')}
-                      className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-2 shrink-0 cursor-pointer ${
-                        estruturaSubTab === 'transportes'
-                          ? 'bg-[#1054A3] text-white shadow-xs font-bold'
-                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                      }`}
-                    >
-                      <Truck className={`w-3.5 h-3.5 ${estruturaSubTab === 'transportes' ? 'text-white' : 'text-slate-500'}`} />
-                      <span>Transportes & Tráfego</span>
-                    </button>
-                  )}
-
-                  {hasPermission('promocao') && (
-                    <button
-                      onClick={() => setEstruturaSubTab('promocao')}
-                      className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-2 shrink-0 cursor-pointer ${
-                        estruturaSubTab === 'promocao'
-                          ? 'bg-[#1054A3] text-white shadow-xs font-bold'
-                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                      }`}
-                    >
-                      <Store className={`w-3.5 h-3.5 ${estruturaSubTab === 'promocao' ? 'text-white' : 'text-slate-500'}`} />
-                      <span>Promoção Económica</span>
-                    </button>
-                  )}
+                  {[
+                    { key: 'transportes' as const, label: 'Transportes & Tráfego', Icon: Truck },
+                    { key: 'promocao' as const, label: 'Promoção Económica', Icon: Store },
+                    { key: 'social' as const, label: 'Ação Social', Icon: Users },
+                    { key: 'cultura' as const, label: 'Cultura & Desporto', Icon: Bookmark },
+                    { key: 'energia' as const, label: 'Energia & Águas', Icon: Activity },
+                    { key: 'infraestruturas' as const, label: 'Infraestruturas & Obras', Icon: Layers },
+                    { key: 'agricultura' as const, label: 'Agricultura & Pescas', Icon: Globe },
+                    { key: 'fiscalizacao' as const, label: 'Fiscalização', Icon: ShieldCheck }
+                  ].map(({ key, label, Icon }) => {
+                    const permAllowed = key === 'infraestruturas' ? (hasPermission('infraestruturas') || hasPermission('obras')) : hasPermission(key);
+                    if (!permAllowed) return null;
+                    return (
+                      <button
+                        key={key}
+                        onClick={() => setEstruturaSubTab(key)}
+                        className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-2 shrink-0 cursor-pointer ${
+                          estruturaSubTab === key
+                            ? 'bg-[#1054A3] text-white shadow-xs font-bold'
+                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                        }`}
+                      >
+                        <Icon className={`w-3.5 h-3.5 ${estruturaSubTab === key ? 'text-white' : 'text-slate-500'}`} />
+                        <span>{label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               )}
 
@@ -2399,23 +2461,63 @@ export const AdminPage: React.FC = () => {
               )}
 
               {estruturaSubTab === 'transportes' && (
-                <AdminTransportesModule 
-                  onShowFeedback={showFeedback} 
-                  userRole={userSession.nivel}
-                  userInstituicoesIds={userSession.instituicoesIds}
-                  userInstituicaoDesignada={userSession.instituicaoDesignada}
-                />
+                <div className="space-y-6">
+                  <DirecaoExplorerPadrao
+                    config={DIRECAO_CONFIGS.transportes}
+                    isPainelAdmin={true}
+                    isReadOnly={userSession.nivel === 'visualizador'}
+                    userRole={userSession.nivel}
+                    userInstituicoesIds={userSession.instituicoesIds}
+                    userInstituicaoDesignada={userSession.instituicaoDesignada}
+                    onShowFeedback={showFeedback}
+                  />
+                  <AdminTransportesModule 
+                    onShowFeedback={showFeedback} 
+                    userRole={userSession.nivel}
+                    userInstituicoesIds={userSession.instituicoesIds}
+                    userInstituicaoDesignada={userSession.instituicaoDesignada}
+                  />
+                </div>
               )}
 
               {estruturaSubTab === 'promocao' && (
-                <AdminPromocaoEconomica 
-                  onShowFeedback={showFeedback} 
-                  isReadOnly={userSession.nivel === 'visualizador'} 
-                  userRole={userSession.nivel}
-                  userInstituicoesIds={userSession.instituicoesIds}
-                  userInstituicaoDesignada={userSession.instituicaoDesignada}
-                />
+                <div className="space-y-6">
+                  <DirecaoExplorerPadrao
+                    config={DIRECAO_CONFIGS.promocao}
+                    isPainelAdmin={true}
+                    isReadOnly={userSession.nivel === 'visualizador'}
+                    userRole={userSession.nivel}
+                    userInstituicoesIds={userSession.instituicoesIds}
+                    userInstituicaoDesignada={userSession.instituicaoDesignada}
+                    onShowFeedback={showFeedback}
+                  />
+                  <AdminPromocaoEconomica 
+                    onShowFeedback={showFeedback} 
+                    isReadOnly={userSession.nivel === 'visualizador'} 
+                    userRole={userSession.nivel}
+                    userInstituicoesIds={userSession.instituicoesIds}
+                    userInstituicaoDesignada={userSession.instituicaoDesignada}
+                  />
+                </div>
               )}
+
+              {(['social', 'cultura', 'energia', 'infraestruturas', 'agricultura', 'fiscalizacao', 'ambiente'] as const).includes(estruturaSubTab as any) && (() => {
+                const keyMap: Record<string, string> = { ambiente: 'infraestruturas' };
+                const resolvedCfgKey = keyMap[estruturaSubTab] || estruturaSubTab;
+                const cfg = DIRECAO_CONFIGS[resolvedCfgKey];
+                if (!cfg) return null;
+                return (
+                  <DirecaoExplorerPadrao
+                    config={cfg}
+                    isPainelAdmin={true}
+                    isReadOnly={userSession.nivel === 'visualizador'}
+                    userRole={userSession.nivel}
+                    userInstituicoesIds={userSession.instituicoesIds}
+                    userInstituicaoDesignada={userSession.instituicaoDesignada}
+                    onShowFeedback={showFeedback}
+                  />
+                );
+              })()}
 
             </div>
           )}

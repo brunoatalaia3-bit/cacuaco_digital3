@@ -12,14 +12,11 @@ import {
 } from '../../data/municipalStore';
 import { ModalEnviarComunicado } from './ModalEnviarComunicado';
 import { 
-  descarregarPdfProtocolo, 
-  descarregarPdfSeguro, 
+  descarregarSomenteFichaOficial,
+  descarregarAnexosEnviados,
   converterComunicadoParaPdfOptions,
-  extrairAnexosComunicado,
-  descarregarPdfUnificado,
-  PdfDocumentOptions 
+  obterAnexosEnviadosComunicado
 } from '../../utils/pdfDocumentGenerator';
-import { resolverDataUrlDocumento } from '../../utils/attachmentStorage';
 
 interface AdminComunicadosDirecaoProps {
   direcaoFiltroId?: string; // e.g. 'educacao', 'saude', etc. Se omitido, permite todas
@@ -127,23 +124,32 @@ export const AdminComunicadosDirecao: React.FC<AdminComunicadosDirecaoProps> = (
     setSelectedComunicado(null);
   };
 
-  const handleDownloadFichaOficialComunicado = async (item: ComunicadoInstitucional) => {
+  const handleDownloadFichaOficialComunicado = (item: ComunicadoInstitucional) => {
     const num = item.protocolo || item.numeroOficio || item.id;
     const pdfOpts = converterComunicadoParaPdfOptions(item, direcaoNome);
-    const anexos = extrairAnexosComunicado(item);
-    const fileName = `Processo_${num.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
-    await descarregarPdfUnificado(pdfOpts, anexos, fileName);
+    const fileName = `Ficha_Oficial_${num.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
+    descarregarSomenteFichaOficial(pdfOpts, fileName);
     if (onShowFeedback) {
-      onShowFeedback(
-        anexos.length > 0
-          ? `A descarregar PDF unificado (Ficha Oficial + Anexo) ${fileName}...`
-          : `A descarregar Ficha Oficial ${fileName}...`
-      );
+      onShowFeedback(`A descarregar Ficha Oficial ${fileName}...`);
     }
   };
 
   const handleDownloadPdfAnexoComunicado = async (item: ComunicadoInstitucional) => {
-    await handleDownloadFichaOficialComunicado(item);
+    const anexos = obterAnexosEnviadosComunicado(item);
+    if (anexos.length === 0 && item.documentoPdf) {
+      anexos.push(item.documentoPdf);
+    }
+    if (anexos.length === 0) {
+      onShowFeedback?.('Nenhum documento anexo disponível neste comunicado.');
+      return;
+    }
+
+    const res = await descarregarAnexosEnviados(anexos);
+    if (res.baixados > 0) {
+      onShowFeedback?.(`A descarregar documento anexado: ${res.nomes.join(', ')}...`);
+    } else {
+      onShowFeedback?.(`Aviso: o documento "${anexos[0]?.nome || 'anexo'}" não possui conteúdo disponível nesta sessão.`);
+    }
   };
 
   return (

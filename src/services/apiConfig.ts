@@ -10,6 +10,7 @@ import {
   fsAtualizarProtocolo,
   fsEliminarProtocolo,
   fsBuscarProtocoloPorNumeroOuBi,
+  extrairChavesBuscaProtocolo,
   fsSubscreverProtocolos,
   fsListarNoticias,
   fsSalvarNoticia,
@@ -347,9 +348,30 @@ export async function apiCriarProtocolo(dados: {
   assunto: string;
   descricao: string;
   dadosCriacaoEntidade?: any;
+  anexos?: any[];
+  documentoAnexo?: any;
+  fichaOficialPdf?: any;
+  fotoUrl?: string;
+  canalOrigem?: string;
+  conselhoAlvo?: string;
+  nomeConselhoAlvo?: string;
+  organizacaoRepresentada?: string;
+  setorResponsavel?: string;
 }): Promise<{ sucesso: boolean; id?: any; numeroProtocolo?: string; message?: string }> {
   try {
     const num = dados.protocolo || dados.numeroProtocolo || `PROT-2026-${Math.floor(100000 + Math.random() * 900000)}`;
+    const compactDoc = (doc: any) => {
+      if (!doc) return undefined;
+      const url = typeof doc.dataUrl === 'string' && doc.dataUrl.length <= 220000 ? doc.dataUrl : '';
+      return { ...doc, dataUrl: url };
+    };
+    const compactAnexos = Array.isArray(dados.anexos)
+      ? dados.anexos.map((a: any) => ({
+          ...a,
+          urlPreview: typeof a?.urlPreview === 'string' && a.urlPreview.length <= 220000 ? a.urlPreview : ''
+        }))
+      : undefined;
+
     const created = await fsCriarProtocolo({
       id: num,
       protocolo: num,
@@ -364,10 +386,21 @@ export async function apiCriarProtocolo(dados: {
       prioridade: dados.prioridade || 'Média',
       assunto: dados.assunto,
       mensagem: dados.descricao,
-      setorResponsavel: 'Atendimento Geral ao Munícipe',
+      canalOrigem: dados.canalOrigem,
+      conselhoAlvo: dados.conselhoAlvo,
+      nomeConselhoAlvo: dados.nomeConselhoAlvo,
+      organizacaoRepresentada: dados.organizacaoRepresentada,
+      setorResponsavel: dados.setorResponsavel || 'Atendimento Geral ao Munícipe',
       status: 'Recebido',
       dataSubmissao: new Date().toLocaleString('pt-PT'),
-      dadosCriacaoEntidade: dados.dadosCriacaoEntidade,
+      anexos: compactAnexos,
+      documentoAnexo: compactDoc(dados.documentoAnexo),
+      fichaOficialPdf: compactDoc(dados.fichaOficialPdf),
+      fotoUrl: typeof dados.fotoUrl === 'string' && dados.fotoUrl.length <= 220000 ? dados.fotoUrl : undefined,
+      dadosCriacaoEntidade: dados.dadosCriacaoEntidade ? {
+        ...dados.dadosCriacaoEntidade,
+        documentoPdf: compactDoc(dados.dadosCriacaoEntidade.documentoPdf)
+      } : undefined,
       historicoTramitacao: [
         {
           data: new Date().toLocaleString('pt-PT'),
@@ -410,11 +443,11 @@ export async function apiListarProtocolos(filtros: { estado?: string; search?: s
 }
 
 export async function apiConsultarProtocolo(numeroOuBiOuTel: string): Promise<any> {
-  const queryStr = (numeroOuBiOuTel || '').trim().toLowerCase();
-  const qNoSpecial = queryStr.replace(/[^a-z0-9]/g, '');
-  if (!queryStr) return null;
+  const keys = extrairChavesBuscaProtocolo(numeroOuBiOuTel);
+  if (!keys.trimmed) return null;
+  const { codeLower, codeNoSpecial, rawLower, rawNoSpecial, phoneTail } = keys;
 
-  // 1. Busca instantânea no armazenamento local / cache em memória
+  // 1. Busca instantânea no armazenamento local de protocolos
   try {
     const stored = localStorage.getItem('cacuaco_protocols_prod_v1');
     if (stored) {
@@ -425,16 +458,18 @@ export async function apiConsultarProtocolo(numeroOuBiOuTel: string): Promise<an
         const pBi = (p.bi || '').toLowerCase();
         const pBiNoDash = pBi.replace(/[^a-z0-9]/g, '');
         const pTel = (p.cidadaoTelefone || '').toLowerCase().replace(/[^0-9]/g, '');
-        const qTel = queryStr.replace(/[^0-9]/g, '');
+        const pTelTail = pTel.length >= 9 ? pTel.slice(-9) : pTel;
         const pNome = (p.cidadaoNome || '').toLowerCase();
 
         return (
-          pNum === queryStr ||
-          (qNoSpecial.length >= 3 && pNumNoDash.includes(qNoSpecial)) ||
-          pBi === queryStr ||
-          (qNoSpecial.length >= 5 && pBiNoDash.includes(qNoSpecial)) ||
-          (qTel.length >= 6 && pTel.includes(qTel)) ||
-          (queryStr.length >= 4 && pNome.includes(queryStr))
+          pNum === codeLower ||
+          pNum === rawLower ||
+          (codeNoSpecial.length >= 4 && pNumNoDash.includes(codeNoSpecial)) ||
+          (pNumNoDash.length >= 6 && rawNoSpecial.includes(pNumNoDash)) ||
+          pBi === rawLower ||
+          (codeNoSpecial.length >= 5 && pBiNoDash.includes(codeNoSpecial)) ||
+          (phoneTail.length >= 7 && (pTel.includes(phoneTail) || pTelTail === phoneTail)) ||
+          (rawLower.length >= 4 && pNome.includes(rawLower))
         );
       });
 
@@ -444,11 +479,57 @@ export async function apiConsultarProtocolo(numeroOuBiOuTel: string): Promise<an
     }
   } catch {}
 
-  // 2. Busca no Cloud Firestore
+  // 2. Busca no Cloud Firestore (protocolos + fallback comunicados_institucionais)
   try {
     const direct = await fsBuscarProtocoloPorNumeroOuBi(numeroOuBiOuTel);
     if (direct) {
       return direct;
+    }
+  } catch {}
+
+  // 3. Busca local nos comunicados SMS/oficiais (ex.: SMS-ATE-2026/012 ou alertas CMPC/Conselhos)
+  try {
+    const storedComs = localStorage.getItem('cacuaco_comunicados_institucionais_prod_v1');
+    if (storedComs) {
+      const comList: any[] = JSON.parse(storedComs);
+      const comMatch = comList.find(c => {
+        const cProt = (c.protocoloOriginal || c.protocolo || c.numeroOficio || '').toLowerCase();
+        const cProtNoDash = cProt.replace(/[^a-z0-9]/g, '');
+        const cOficio = (c.numeroOficio || '').toLowerCase();
+        const cOficioNoDash = cOficio.replace(/[^a-z0-9]/g, '');
+        const cTel = (c.cidadaoTelefone || c.remetenteTelefone || '').replace(/[^0-9]/g, '');
+        const cTelTail = cTel.length >= 9 ? cTel.slice(-9) : cTel;
+        const cAssunto = (c.assunto || '').toLowerCase();
+
+        return (
+          cProt === codeLower ||
+          cOficio === codeLower ||
+          (codeNoSpecial.length >= 4 && (cProtNoDash.includes(codeNoSpecial) || cOficioNoDash.includes(codeNoSpecial))) ||
+          (cAssunto.includes(codeLower) && codeLower.length >= 6) ||
+          (phoneTail.length >= 7 && (cTel.includes(phoneTail) || cTelTail === phoneTail))
+        );
+      });
+
+      if (comMatch) {
+        const origProt = comMatch.protocoloOriginal || keys.extractedCode;
+        return {
+          id: comMatch.id || origProt,
+          protocolo: origProt,
+          cidadaoNome: comMatch.cidadaoNome || comMatch.remetenteNome || 'Munícipe',
+          cidadaoEmail: comMatch.remetenteEmail || '',
+          cidadaoTelefone: comMatch.cidadaoTelefone || comMatch.remetenteTelefone || '',
+          distrito: 'Cacuaco',
+          bairro: comMatch.cidadaoBairro || 'Vila Sede',
+          tipoPedido: comMatch.tipoComunicado || 'Comunicação Municipal',
+          categoria: comMatch.direcaoDestinoNome || 'Atendimento Geral',
+          prioridade: comMatch.urgencia || 'Normal',
+          assunto: comMatch.assunto || `Registo ${origProt}`,
+          mensagem: comMatch.mensagem || '',
+          setorResponsavel: comMatch.direcaoDestinoNome || comMatch.destinatarioNome || 'Balcão Único de Atendimento',
+          status: comMatch.status || 'Recebido',
+          dataSubmissao: comMatch.dataEnvio || new Date().toLocaleDateString('pt-PT')
+        };
+      }
     }
   } catch {}
 

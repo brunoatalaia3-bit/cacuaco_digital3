@@ -22,6 +22,7 @@ export interface DirecaoEntidade {
   rua?: string;
   responsavelNome?: string;
   responsavelCargo?: string;
+  proprietarioNome?: string;
   telefone?: string;
   email?: string;
   horario?: string;
@@ -1104,7 +1105,7 @@ export const deleteDirecaoEntidade = (dirId: string, id: string): void => {
 
 export const addDirecaoEntidade = (
   dirId: string, 
-  novaEntidade: Omit<DirecaoEntidade, 'id' | 'dataRegisto'>
+  novaEntidade: Omit<DirecaoEntidade, 'id' | 'dataRegisto'> & { id?: string }
 ): DirecaoEntidade => {
   const list = getStoredDirecaoEntidades(dirId);
   const defaultPhotos = getDefaultDirecaoPhotos(novaEntidade.categoria, dirId);
@@ -1117,7 +1118,7 @@ export const addDirecaoEntidade = (
 
   const criada: DirecaoEntidade = {
     ...novaEntidade,
-    id: `${dirId}-${Date.now()}`,
+    id: novaEntidade.id || `${dirId}-${Date.now()}`,
     dataRegisto: new Date().toISOString().split('T')[0],
     imagens: imgs
   };

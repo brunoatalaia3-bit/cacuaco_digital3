@@ -234,9 +234,8 @@ export const CadastramentoComercialForm: React.FC<CadastramentoComercialFormProp
   if (submitted && generatedProtocol) {
     const handleDownloadPdf = () => {
       const pdfOpts = converterProtocoloParaPdfOptions(generatedProtocol);
-      const pdfNome = generatedProtocol.documentoPdf?.nome || `Ficha_Oficial_${generatedProtocol.protocolo}.pdf`;
-      const pdfDataUrl = generatedProtocol.documentoPdf?.dataUrl;
-      descarregarPdfSeguro(pdfNome, pdfDataUrl, pdfOpts);
+      const pdfNome = `Ficha_Oficial_${generatedProtocol.protocolo}.pdf`;
+      descarregarPdfSeguro(pdfNome, undefined, pdfOpts);
     };
 
     return (

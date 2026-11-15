@@ -33,20 +33,20 @@ import {
   logAuditEvent,
   addNotification
 } from '../../data/municipalStore';
-import { LISTA_DIRECOES_MUNICIPAIS, matchesProtocolToDirecao } from '../../utils/rbac';
+import { LISTA_DIRECOES_MUNICIPAIS, matchesProtocolToDirecao, isMatchingDirecaoId, normalizeDirecaoId } from '../../utils/rbac';
 import { 
   descarregarPdfSeguro, 
-  descarregarPdfProtocolo, 
+  descarregarSomenteFichaOficial,
+  gerarPdfDataUrl,
   converterProtocoloParaPdfOptions, 
   converterComunicadoParaPdfOptions,
-  extrairAnexosProtocolo,
-  extrairAnexosComunicado,
-  gerarPdfUnificadoDataUrl,
-  descarregarPdfUnificado,
+  obterAnexosEnviadosProtocolo,
+  obterAnexosEnviadosComunicado,
+  resolverAnexoEnviado,
+  descarregarAnexosEnviados,
   PdfDocumentOptions,
   PdfAttachmentInput
 } from '../../utils/pdfDocumentGenerator';
-import { resolverDataUrlDocumento } from '../../utils/attachmentStorage';
 import { ComunicadoInstitucional } from '../../types';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { db } from '../../firebase/config';
@@ -220,6 +220,14 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
 
     // 1. Processar Protocolos de Cidadãos
     protocolos.forEach(p => {
+      if (isSectoral && direcaoId) {
+        const matchesDir =
+          matchesProtocolToDirecao(p, direcaoId) ||
+          isMatchingDirecaoId(p.direcaoDestinoId, direcaoId) ||
+          isMatchingDirecaoId(p.setorResponsavel, direcaoId);
+        if (!matchesDir) return;
+      }
+
       let cat: 'orgao' | 'conselhos' | 'contactos' = 'contactos';
       let label = 'Contactos';
 
@@ -272,6 +280,23 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
 
     // 2. Processar Comunicados e SMS Institucionais
     comunicados.forEach(c => {
+      if (isSectoral && direcaoId) {
+        const normDir = normalizeDirecaoId(direcaoId);
+        const dDest = (c.direcaoDestinoId || '').toLowerCase().trim();
+        const dOrig = (c.direcaoOrigemId || '').toLowerCase().trim();
+        const matchesSectoralCom =
+          isMatchingDirecaoId(dDest, direcaoId) ||
+          isMatchingDirecaoId(dOrig, direcaoId) ||
+          isMatchingDirecaoId(c.direcaoDestinoNome, direcaoId) ||
+          isMatchingDirecaoId(c.direcaoOrigemNome, direcaoId) ||
+          isMatchingDirecaoId(c.destinatarioNome, direcaoId) ||
+          isMatchingDirecaoId(c.remetenteNome, direcaoId) ||
+          dDest === `atendente_setorial_${normDir}` ||
+          dDest === `atendente_setorial_${direcaoId.toLowerCase().trim()}` ||
+          dOrig === `atendente_setorial_${normDir}`;
+        if (!matchesSectoralCom) return;
+      }
+
       const rem = (c.remetenteNome || '').toLowerCase();
       const dest = (c.destinatarioNome || '').toLowerCase();
       const assunto = (c.assunto || '').toLowerCase();
@@ -314,7 +339,7 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
 
     // Ordenação unificada: mais recente primeiro (ordem de chegada)
     return lista.sort((a, b) => b.timestamp - a.timestamp);
-  }, [protocolos, comunicados, userNome]);
+  }, [protocolos, comunicados, userNome, isSectoral, direcaoId]);
 
   // Contagens por categoria para os botões simples
   const counts = useMemo(() => {
@@ -381,23 +406,36 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
     if (isCmpc(protocol) || isConselho(protocol)) {
       return 'admin_geral';
     }
-    const cat = ((protocol.categoria || '') + ' ' + (protocol.assunto || '')).toLowerCase();
-    if (cat.includes('água') || cat.includes('agua') || cat.includes('energia')) return 'energia';
-    if (cat.includes('obra') || cat.includes('urban') || cat.includes('constru')) return 'obras';
-    if (cat.includes('saúde') || cat.includes('saude') || cat.includes('hospital')) return 'saude';
-    if (cat.includes('educa') || cat.includes('escola')) return 'educacao';
+    if (protocol.direcaoDestinoId) {
+      const norm = normalizeDirecaoId(protocol.direcaoDestinoId);
+      if (norm === 'infraestruturas') return 'obras';
+      if (['educacao', 'saude', 'promocao', 'social', 'cultura', 'transportes', 'energia', 'agricultura', 'fiscalizacao', 'ambiente'].includes(norm)) {
+        return norm;
+      }
+    }
+    const cat = ((protocol.categoria || '') + ' ' + (protocol.assunto || '') + ' ' + (protocol.dadosCriacaoEntidade?.tipoEntidade || '')).toLowerCase();
+    if (cat.includes('água') || cat.includes('agua') || cat.includes('energia') || cat.includes('subestação')) return 'energia';
+    if (cat.includes('obra') || cat.includes('urban') || cat.includes('constru') || cat.includes('infraest') || cat.includes('habita')) return 'obras';
+    if (cat.includes('saúde') || cat.includes('saude') || cat.includes('hospital') || cat.includes('clínica') || cat.includes('clinica') || cat.includes('farmácia') || cat.includes('farmacia')) return 'saude';
+    if (cat.includes('educa') || cat.includes('escola') || cat.includes('colégio') || cat.includes('colegio') || cat.includes('creche')) return 'educacao';
     if (cat.includes('fiscal')) return 'fiscalizacao';
-    if (cat.includes('transp') || cat.includes('táxi')) return 'transportes';
+    if (cat.includes('transp') || cat.includes('táxi') || cat.includes('taxi') || cat.includes('terminal') || cat.includes('paragem')) return 'transportes';
+    if (cat.includes('promo') || cat.includes('comérc') || cat.includes('comerc') || cat.includes('mercado') || cat.includes('indústr') || cat.includes('industr') || cat.includes('licença')) return 'promocao';
+    if (cat.includes('cultur') || cat.includes('turism') || cat.includes('desport') || cat.includes('clube') || cat.includes('biblioteca') || cat.includes('juventude')) return 'cultura';
+    if (cat.includes('social') || cat.includes('orfanato') || cat.includes('lar') || cat.includes('solidar') || cat.includes('assist')) return 'social';
+    if (cat.includes('agric') || cat.includes('pesca') || cat.includes('pecuár') || cat.includes('pecuar') || cat.includes('cooperativa')) return 'agricultura';
+    if (cat.includes('ambient') || cat.includes('saneam') || cat.includes('resíduo') || cat.includes('residuo')) return 'ambiente';
     return 'admin_geral';
   };
 
   // Nome legível do destino (sem emojis)
   const getDestinoLabel = (destinoId: string): string => {
     if (destinoId === 'admin_geral') return 'Administração (Gabinete do Administrador Geral)';
-    if (destinoId === 'obras') return 'Direção de Obras (Infraestruturas e Habitação)';
+    if (destinoId === 'obras' || destinoId === 'infraestruturas') return 'Direção de Obras (Infraestruturas e Habitação)';
     if (destinoId === 'saude') return 'Direção de Saúde';
     if (destinoId === 'educacao') return 'Direção de Educação';
-    const dir = LISTA_DIRECOES_MUNICIPAIS.find(d => d.id === destinoId);
+    const norm = normalizeDirecaoId(destinoId);
+    const dir = LISTA_DIRECOES_MUNICIPAIS.find(d => isMatchingDirecaoId(d.id, destinoId) || normalizeDirecaoId(d.id) === norm);
     if (dir) return `Direção Municipal de ${dir.nome}`;
     return destinoId;
   };
@@ -494,6 +532,38 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
       return;
     }
 
+    const normDir = isSectoral ? normalizeDirecaoId(direcaoId) : '';
+    const rawCom = item.rawComunicado;
+    const targetDirId = rawCom?.direcaoOrigemId || (isSectoral ? normDir : 'admin_geral');
+    const targetDirNome = rawCom?.direcaoOrigemNome || item.remetente || 'Direção Municipal';
+    const senderDirId = isSectoral ? `atendente_setorial_${normDir}` : 'atendimento';
+    const senderDirNome = isSectoral
+      ? `Atendente Setorial (${direcaoNome || normDir})`
+      : 'Balcão Único / Atendente Geral';
+
+    addComunicadoInstitucional({
+      protocolo: item.numero,
+      assunto: `RE: ${item.titulo}`,
+      mensagem: text,
+      fluxo: 'atendente_para_admin',
+      canal: 'sms',
+      urgencia: 'Normal',
+      remetenteNome: userNome || senderDirNome,
+      remetenteCargo: userCargo || 'Técnico de Atendimento ao Munícipe',
+      remetenteEmail: userEmail || 'atendimento@cacuaco.gov.ao',
+      direcaoOrigemId: senderDirId,
+      direcaoOrigemNome: senderDirNome,
+      destinatarioTipo: targetDirId === 'admin_geral' ? 'admin_geral' : 'direcao',
+      destinatarioNome: targetDirNome,
+      direcaoDestinoId: targetDirId,
+      direcaoDestinoNome: targetDirNome,
+      tipoComunicado: 'Comunicação Oficial',
+      protocoloOriginal: item.numero,
+      smsEntregue: true,
+      smsOperadora: 'Unitel',
+      status: 'Enviado por SMS'
+    });
+
     logAuditEvent({
       utilizadorNome: userNome || 'Atendente Balcão',
       utilizadorEmail: userEmail || 'atendente@cacuaco.gov.ao',
@@ -516,10 +586,34 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
     }
   };
 
-  // Descarregar ou abrir Ficha Oficial unificada com os anexos do munícipe em PDF único
-  const handleBaixarFichaOficial = async (item: ItemDocumentoUnificado) => {
+  const getAnexosDoItemBalcao = (item: ItemDocumentoUnificado): PdfAttachmentInput[] => {
+    const lista: PdfAttachmentInput[] = [];
+    const vistos = new Set<string>();
+    const addAnx = (anx?: PdfAttachmentInput | null) => {
+      if (!anx) return;
+      const nome = (anx.nome || '').trim();
+      const chave = nome ? `nome:${nome.toLowerCase()}` : `id:${(anx.id || '').trim()}`;
+      if (vistos.has(chave)) return;
+      vistos.add(chave);
+      lista.push(anx);
+    };
+
+    if (item.rawProtocol) {
+      obterAnexosEnviadosProtocolo(item.rawProtocol).forEach(addAnx);
+    }
+    if (item.rawComunicado) {
+      obterAnexosEnviadosComunicado(item.rawComunicado).forEach(addAnx);
+    }
+    if (item.documentoAnexo) {
+      addAnx(item.documentoAnexo);
+    }
+    return lista;
+  };
+
+  // Descarregar ou abrir exclusivamente a Ficha Oficial (apenas os dados do formulário timbrado, sem misturar anexos)
+  const handleBaixarFichaOficial = (item: ItemDocumentoUnificado) => {
     const cleanNum = (item.numero || 'PROC').replace(/[^a-zA-Z0-9_-]/g, '_');
-    const fileName = `Processo_${cleanNum}.pdf`;
+    const fileName = `Ficha_Oficial_${cleanNum}.pdf`;
 
     let options: PdfDocumentOptions | undefined = item.rawProtocol
       ? converterProtocoloParaPdfOptions(item.rawProtocol)
@@ -545,42 +639,49 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
       };
     }
 
-    const anexos: PdfAttachmentInput[] = item.rawProtocol
-      ? extrairAnexosProtocolo(item.rawProtocol)
-      : item.rawComunicado
-        ? extrairAnexosComunicado(item.rawComunicado)
-        : (item.documentoAnexo ? [item.documentoAnexo] : []);
-
-    if (anexos.length === 0 && item.documentoAnexo) {
-      anexos.push(item.documentoAnexo);
-    }
-
-    if (anexos.length === 0 && item.documentoPdf) {
-      anexos.push(item.documentoPdf);
-    }
-
-    const dataUrl = await gerarPdfUnificadoDataUrl(options, anexos);
+    const dataUrl = gerarPdfDataUrl(options);
     if (dataUrl) {
       setSelectedPdfModal({
         nome: fileName,
         dataUrl
       });
     } else {
-      await descarregarPdfUnificado(options, anexos, fileName);
+      descarregarSomenteFichaOficial(options, fileName);
     }
 
     if (onShowFeedback) {
-      onShowFeedback(
-        anexos.length > 0
-          ? 'PDF unificado gerado com Ficha Oficial e anexo do munícipe.'
-          : 'Ficha oficial gerada com sucesso.'
-      );
+      onShowFeedback('Ficha Oficial gerada com sucesso.');
     }
   };
 
-  // Abrir ou descarregar anexo sempre unificado com a Ficha Oficial
+  // Abrir ou descarregar exclusivamente o(s) documento(s) anexado(s) pelo utente (nunca substitui pela Ficha Oficial)
   const handleAbrirDocAnexo = async (item: ItemDocumentoUnificado) => {
-    await handleBaixarFichaOficial(item);
+    const anexos = getAnexosDoItemBalcao(item);
+    if (anexos.length === 0) {
+      onShowFeedback?.('Nenhum documento anexo encontrado neste registo.');
+      return;
+    }
+
+    if (anexos.length === 1) {
+      const resolvido = await resolverAnexoEnviado(anexos[0]);
+      if (!resolvido) {
+        onShowFeedback?.(`Aviso: o documento "${anexos[0]?.nome || 'anexo'}" não possui conteúdo disponível nesta sessão.`);
+        return;
+      }
+      setSelectedPdfModal({
+        nome: resolvido.nome,
+        dataUrl: resolvido.dataUrl
+      });
+      onShowFeedback?.(`A abrir documento enviado pelo utente: ${resolvido.nome}`);
+      return;
+    }
+
+    const res = await descarregarAnexosEnviados(anexos);
+    if (res.baixados > 0) {
+      onShowFeedback?.(`A descarregar ${res.baixados} documentos enviados: ${res.nomes.join(', ')}`);
+    } else {
+      onShowFeedback?.('Não foi possível recuperar o conteúdo dos anexos enviados nesta sessão.');
+    }
   };
 
   return (
@@ -781,18 +882,22 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
                       <span>Ficha Oficial</span>
                     </button>
 
-                    {/* Botão Anexo do Utente (se existir) */}
-                    {item.documentoAnexo && (
-                      <button
-                        type="button"
-                        onClick={() => handleAbrirDocAnexo(item)}
-                        className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-semibold rounded-md border border-amber-300 flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
-                        title="Ver documento ou comprovativo anexado pelo utente"
-                      >
-                        <FileDown className="w-3.5 h-3.5 text-amber-700" />
-                        <span>Doc. Anexo</span>
-                      </button>
-                    )}
+                    {/* Botão Anexo(s) do Utente (se existir) */}
+                    {(() => {
+                      const anexosItem = getAnexosDoItemBalcao(item);
+                      if (anexosItem.length === 0) return null;
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => handleAbrirDocAnexo(item)}
+                          className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-semibold rounded-md border border-amber-300 flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
+                          title={`Ver documento(s) anexado(s): ${anexosItem.map(a => a.nome).join(', ')}`}
+                        >
+                          <FileDown className="w-3.5 h-3.5 text-amber-700" />
+                          <span>{anexosItem.length > 1 ? `Docs. Anexos (${anexosItem.length})` : 'Doc. Anexo'}</span>
+                        </button>
+                      );
+                    })()}
 
                     {/* Botão Encaminhar (se for protocolo) */}
                     {item.tipoItem === 'protocolo' && (
@@ -867,7 +972,8 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
                         <option value="energia">Direção de Energia e Águas</option>
                         <option value="transportes">Direção de Transportes</option>
                         <option value="promocao">Direção de Promoção Económica e Comércio</option>
-                        <option value="social">Direção de Acção Social e Cultura</option>
+                        <option value="social">Direção de Ação Social e Solidariedade</option>
+                        <option value="cultura">Direção de Cultura, Turismo, Juventude e Desportos</option>
                         <option value="agricultura">Direção de Agricultura e Pescas</option>
                         <option value="juridico">Gabinete Jurídico e Contencioso</option>
                       </select>
@@ -1020,11 +1126,21 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
             </div>
             <div className="flex-1 bg-slate-100 p-2 overflow-hidden">
               {selectedPdfModal.dataUrl ? (
-                <iframe
-                  src={selectedPdfModal.dataUrl}
-                  title={selectedPdfModal.nome}
-                  className="w-full h-full rounded-lg border border-slate-300 bg-white"
-                />
+                selectedPdfModal.dataUrl.startsWith('data:image/') ? (
+                  <div className="w-full h-full flex items-center justify-center overflow-auto bg-slate-900 rounded-lg p-2">
+                    <img
+                      src={selectedPdfModal.dataUrl}
+                      alt={selectedPdfModal.nome}
+                      className="max-h-full max-w-full object-contain rounded"
+                    />
+                  </div>
+                ) : (
+                  <iframe
+                    src={selectedPdfModal.dataUrl}
+                    title={selectedPdfModal.nome}
+                    className="w-full h-full rounded-lg border border-slate-300 bg-white"
+                  />
+                )
               ) : (
                 <div className="flex flex-col items-center justify-center h-full text-slate-400 space-y-2">
                   <FileText className="w-12 h-12" />

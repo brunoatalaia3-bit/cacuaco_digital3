@@ -11,6 +11,7 @@ import {
   getStoredProtocols, CitizenProtocol
 } from '../data/municipalStore';
 import { apiConsultarProtocolo } from '../services/apiConfig';
+import { extrairChavesBuscaProtocolo } from '../services/firestoreService';
 import {
   descarregarPdfProtocolo,
   converterProtocoloParaPdfOptions
@@ -233,19 +234,26 @@ export const Contactos: React.FC = () => {
       // continua busca local caso servidor não localize
     }
 
+    const keys = extrairChavesBuscaProtocolo(query);
     const list = getStoredProtocols();
-    const qLower = query.toLowerCase();
-    const qNoSpecial = qLower.replace(/[^a-z0-9]/g, '');
     const match = list.find(p => {
       const pNum = (p.protocolo || '').toLowerCase();
+      const pNumNoDash = pNum.replace(/[^a-z0-9]/g, '');
       const pBi = (p.bi || '').toLowerCase();
+      const pBiNoDash = pBi.replace(/[^a-z0-9]/g, '');
       const pTel = (p.cidadaoTelefone || '').toLowerCase().replace(/[^0-9]/g, '');
+      const pTelTail = pTel.length >= 9 ? pTel.slice(-9) : pTel;
+      const pNome = (p.cidadaoNome || '').toLowerCase();
+
       return (
-        pNum === qLower ||
-        pNum.replace(/[^a-z0-9]/g, '').includes(qNoSpecial) ||
-        pBi === qLower ||
-        (qNoSpecial.length >= 6 && pBi.replace(/[^a-z0-9]/g, '').includes(qNoSpecial)) ||
-        pTel.includes(qLower.replace(/[^0-9]/g, ''))
+        pNum === keys.codeLower ||
+        pNum === keys.rawLower ||
+        (keys.codeNoSpecial.length >= 4 && pNumNoDash.includes(keys.codeNoSpecial)) ||
+        (pNumNoDash.length >= 6 && keys.rawNoSpecial.includes(pNumNoDash)) ||
+        (keys.rawLower.length >= 4 && pBi === keys.rawLower) ||
+        (keys.codeNoSpecial.length >= 6 && pBiNoDash.includes(keys.codeNoSpecial)) ||
+        (keys.phoneTail.length >= 7 && (pTel.includes(keys.phoneTail) || pTelTail === keys.phoneTail)) ||
+        (keys.rawLower.length >= 4 && pNome.includes(keys.rawLower))
       );
     });
     setFoundProtocol(match || null);

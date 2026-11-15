@@ -19,16 +19,15 @@ import {
   addNotification
 } from '../../data/municipalStore';
 import { apiEditarProtocolo } from '../../services/apiConfig';
-import { filterProtocolsByScope, LISTA_DIRECOES_MUNICIPAIS } from '../../utils/rbac';
+import { filterProtocolsByScope, LISTA_DIRECOES_MUNICIPAIS, isMatchingDirecaoId, normalizeDirecaoId } from '../../utils/rbac';
 import { NivelAcesso, AmbitoTipo } from '../../types';
 import { 
-  descarregarPdfSeguro, 
   converterProtocoloParaPdfOptions, 
-  descarregarPdfProtocolo,
-  extrairAnexosProtocolo,
-  descarregarPdfUnificado
+  descarregarSomenteFichaOficial,
+  descarregarAnexosEnviados,
+  obterAnexosEnviadosProtocolo,
+  PdfAttachmentInput
 } from '../../utils/pdfDocumentGenerator';
-import { resolverDataUrlDocumento } from '../../utils/attachmentStorage';
 
 interface AdminProtocolosDirecaoProps {
   onShowFeedback: (msg: string) => void;
@@ -39,6 +38,7 @@ interface AdminProtocolosDirecaoProps {
   userCargo?: string;
   userAmbitoTipo?: AmbitoTipo;
   onNavigateToModule?: (moduleKey: string) => void;
+  onNavigateToEntidade?: () => void;
 }
 
 export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
@@ -49,7 +49,8 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
   userDirecaoId = 'educacao',
   userCargo = 'Director Municipal da Educação',
   userAmbitoTipo = 'direcao',
-  onNavigateToModule
+  onNavigateToModule,
+  onNavigateToEntidade
 }) => {
   const [protocols, setProtocols] = useState<CitizenProtocol[]>([]);
   const [activeTab, setActiveTab] = useState<'requerimentos' | 'todos' | 'cadastrados'>('requerimentos');
@@ -65,6 +66,7 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
   const [showRegisterModal, setShowRegisterModal] = useState<boolean>(false);
   const [showSuccessModal, setShowSuccessModal] = useState<boolean>(false);
   const [lastCreatedEntityId, setLastCreatedEntityId] = useState<string>('');
+  const [modalError, setModalError] = useState<string | null>(null);
 
   // Autonomia da Direção: Encaminhar para Secretaria Geral ou Apagar
   const [protocoloParaEncaminhar, setProtocoloParaEncaminhar] = useState<CitizenProtocol | null>(null);
@@ -105,8 +107,9 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
   const [regObservacoes, setRegObservacoes] = useState<string>('');
 
   // Identificação da Direção Atual
-  const currentDirecaoObj = LISTA_DIRECOES_MUNICIPAIS.find(d => d.id === userDirecaoId) || {
-    id: userDirecaoId || 'educacao',
+  const canonicalUserDirId = normalizeDirecaoId(userDirecaoId);
+  const currentDirecaoObj = LISTA_DIRECOES_MUNICIPAIS.find(d => isMatchingDirecaoId(d.id, userDirecaoId)) || {
+    id: canonicalUserDirId || 'educacao',
     nome: userCargo.replace('Director Municipal da ', '').replace('Director Municipal de ', '').replace('Director Municipal do ', '') || 'Direção Municipal',
     descricao: 'Gestão de protocolos e licenciamento setorial'
   };
@@ -177,15 +180,27 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
       case 'centro_saude':
         return <Cross className="w-5 h-5 text-rose-600" />;
       case 'mercado':
+      case 'empresa':
         return <Store className="w-5 h-5 text-emerald-600" />;
       case 'cantina':
       case 'loja':
+      case 'restaurante':
         return <Utensils className="w-5 h-5 text-amber-600" />;
       case 'armazem':
         return <Warehouse className="w-5 h-5 text-purple-600" />;
       case 'transporte':
+      case 'paragem':
+      case 'terminal':
+      case 'rota':
+      case 'transportadora':
+      case 'taxi':
         return <Truck className="w-5 h-5 text-blue-600" />;
       case 'cooperativa':
+      case 'fazenda':
+      case 'produtor':
+      case 'pesca':
+      case 'pecuaria':
+      case 'agricultura':
         return <Users className="w-5 h-5 text-lime-600" />;
       default:
         return <Building2 className="w-5 h-5 text-slate-600" />;
@@ -201,8 +216,54 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
       case 'cantina': return 'Cantina Comercial / Restaurante';
       case 'loja': return 'Loja Comercial / Estabelecimento';
       case 'armazem': return 'Armazém / Centro Logístico';
-      case 'transporte': return 'Operador / Frota de Transportes';
-      case 'cooperativa': return 'Cooperativa Agropecuária / Pesca';
+      case 'restaurante': return 'Restaurante / Lanchonete';
+      case 'empresa': return 'Empresa / Prestador';
+      case 'igreja': return 'Igreja / Local de Culto';
+      case 'transporte':
+      case 'transportadora':
+      case 'paragem':
+      case 'terminal':
+      case 'rota':
+      case 'taxi':
+        return 'Operador / Infraestrutura de Transportes';
+      case 'cooperativa':
+      case 'fazenda':
+      case 'produtor':
+      case 'pesca':
+      case 'pecuaria':
+      case 'agricultura':
+        return 'Unidade Agropecuária / Pesqueira / Cooperativa';
+      case 'social':
+      case 'orfanato':
+      case 'lar':
+      case 'centro_apoio':
+      case 'caridade':
+      case 'associacao':
+      case 'abrigo':
+        return 'Instituição de Ação Social e Solidariedade';
+      case 'cultura':
+      case 'clube':
+      case 'campo':
+      case 'centro_cultural':
+      case 'turismo':
+      case 'centro_juvenil':
+        return 'Espaço Cultural, Clube Desportivo ou Turístico';
+      case 'energia':
+      case 'chafariz':
+      case 'furo':
+      case 'reservatorio':
+        return 'Ponto de Abastecimento de Água ou Energia';
+      case 'infraestruturas':
+      case 'obra':
+      case 'habitacao':
+      case 'espaco_verde':
+      case 'saneamento':
+      case 'equipamento_urbano':
+        return 'Obra Pública / Habitação / Equipamento Urbano';
+      case 'fiscalizacao':
+      case 'estabelecimento':
+      case 'processo':
+        return 'Alvo / Estabelecimento Fiscalizado';
       default: return 'Instituição / Instalação Municipal';
     }
   };
@@ -310,72 +371,78 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
     );
 
     if (res.success) {
+      setModalError(null);
       setShowConvocarModal(false);
       loadData();
       onShowFeedback(res.message);
     } else {
-      alert(`Erro: ${res.message}`);
+      setModalError(res.message);
+      onShowFeedback(`Erro: ${res.message}`);
     }
   };
 
-  // Download da Ficha Oficial timbrada unificada com os anexos do munícipe em PDF único
-  const handleDownloadProtocolPdf = async (prot: CitizenProtocol) => {
+  // Download exclusivo da Ficha Oficial timbrada (somente os dados do formulário, sem anexos)
+  const handleDownloadProtocolPdf = (prot: CitizenProtocol) => {
     const pdfOpts = converterProtocoloParaPdfOptions(prot);
-    const anexos = extrairAnexosProtocolo(prot);
     const numLimpo = (prot.protocolo || 'PROT').replace(/[^a-zA-Z0-9_-]/g, '_');
-    const pdfNome = `Processo_${numLimpo}.pdf`;
-    await descarregarPdfUnificado(pdfOpts, anexos, pdfNome);
-    onShowFeedback(
-      anexos.length > 0
-        ? `A descarregar PDF unificado (Ficha Oficial + Anexo) do processo ${prot.protocolo}...`
-        : `A descarregar Ficha Oficial em PDF do processo ${prot.protocolo}...`
-    );
+    const pdfNome = `Ficha_Oficial_${numLimpo}.pdf`;
+    descarregarSomenteFichaOficial(pdfOpts, pdfNome);
+    onShowFeedback(`A descarregar Ficha Oficial em PDF do processo ${prot.protocolo}...`);
   };
 
-  // Obter anexo submetido pelo munícipe (para exibição de metadados)
-  const getAnexoCidadao = (prot: CitizenProtocol): { id?: string; nome: string; tamanho?: string; dataUrl?: string } | null => {
-    if (prot.documentoAnexo) {
-      return prot.documentoAnexo;
-    }
-    if (prot.anexos && prot.anexos.length > 0) {
-      return {
-        id: prot.anexos[0].id,
-        nome: prot.anexos[0].nomeOriginal,
-        tamanho: prot.anexos[0].tamanhoFormatado,
-        dataUrl: prot.anexos[0].urlPreview
-      };
-    }
-    const entPdf = prot.dadosCriacaoEntidade?.documentoPdf;
-    if (entPdf && !entPdf.nome.toLowerCase().includes('ficha')) {
-      return entPdf;
-    }
-    const rawPdf = prot.documentoPdf;
-    if (rawPdf && !rawPdf.nome.toLowerCase().includes('ficha') && rawPdf.dataUrl && rawPdf.dataUrl.length >= 1500 && !rawPdf.dataUrl.includes('JVBERi0xLjQKJcTl8uXrp/Og0MTGC')) {
-      return rawPdf;
-    }
-    return null;
+  // Obter todos os anexos reais submetidos pelo munícipe
+  const getAnexosCidadao = (prot: CitizenProtocol): PdfAttachmentInput[] => {
+    return obterAnexosEnviadosProtocolo(prot);
   };
 
-  // Download seguro do documento anexado sempre unificado com a Ficha Oficial
-  const handleDownloadAnexoCidadao = async (prot: CitizenProtocol) => {
-    await handleDownloadProtocolPdf(prot);
+  // Download exclusivo do(s) documento(s) original(is) anexado(s) pelo munícipe
+  const handleDownloadAnexoCidadao = async (prot: CitizenProtocol, specificAnexo?: PdfAttachmentInput) => {
+    const anexos = specificAnexo ? [specificAnexo] : getAnexosCidadao(prot);
+    if (anexos.length === 0) {
+      onShowFeedback('Nenhum documento anexo foi encontrado neste processo.');
+      return;
+    }
+
+    const res = await descarregarAnexosEnviados(anexos);
+    if (res.baixados > 0) {
+      onShowFeedback(
+        res.baixados === 1
+          ? `A descarregar documento enviado pelo munícipe: ${res.nomes[0]}...`
+          : `A descarregar ${res.baixados} documentos anexados: ${res.nomes.join(', ')}...`
+      );
+    } else {
+      onShowFeedback(`Aviso: o documento "${anexos[0]?.nome || 'anexo'}" não possui conteúdo disponível nesta sessão.`);
+    }
   };
 
   // Abrir Modal de Cadastro de Entidade Pre-preenchido
   const handleOpenRegisterModal = (prot: CitizenProtocol) => {
+    setModalError(null);
     setSelectedProtocol(prot);
     const d = prot.dadosCriacaoEntidade;
 
     // Determina tipo de entidade padrão com base na direção ou dados
-    let defaultTipo: TipoEntidadeCriacao = 'escola';
-    if (userDirecaoId === 'saude') defaultTipo = 'centro_saude';
-    else if (userDirecaoId === 'promocao') defaultTipo = 'mercado';
-    else if (userDirecaoId === 'transportes') defaultTipo = 'transporte';
-    else if (userDirecaoId === 'agricultura') defaultTipo = 'cooperativa';
-    else if (userDirecaoId === 'obras') defaultTipo = 'armazem';
+    let defaultTipo: TipoEntidadeCriacao = 'outro';
+    if (canonicalUserDirId === 'educacao') defaultTipo = 'escola';
+    else if (canonicalUserDirId === 'saude') defaultTipo = 'centro_saude';
+    else if (canonicalUserDirId === 'promocao') defaultTipo = 'mercado';
+    else if (canonicalUserDirId === 'transportes') defaultTipo = 'transporte';
+    else if (canonicalUserDirId === 'agricultura') defaultTipo = 'cooperativa';
+    else if (canonicalUserDirId === 'social') defaultTipo = 'centro_apoio';
+    else if (canonicalUserDirId === 'cultura') defaultTipo = 'centro_cultural';
+    else if (canonicalUserDirId === 'energia') defaultTipo = 'chafariz';
+    else if (canonicalUserDirId === 'infraestruturas' || canonicalUserDirId === 'obras') defaultTipo = 'obra';
+    else if (canonicalUserDirId === 'fiscalizacao') defaultTipo = 'estabelecimento';
 
     setRegTipoEntidade(d?.tipoEntidade || defaultTipo);
-    setRegNomeEntidade(d?.nomeEntidade || prot.assunto.replace('Requerimento para Abertura e Licenciamento d', '').replace('Requerimento de Licenciamento d', '').trim());
+    setRegNomeEntidade(
+      d?.nomeEntidade ||
+      prot.assunto
+        .replace(/^Pedido de Registo e Licenciamento:\s*/i, '')
+        .replace(/^Requerimento para Abertura e Licenciamento d[aeo]?\s*/i, '')
+        .replace(/^Requerimento de Licenciamento d[aeo]?\s*/i, '')
+        .trim()
+    );
     setRegSigla(d?.sigla || '');
     setRegTipoGestao(d?.tipoGestao || 'privada');
     setRegDistrito(d?.distrito || prot.distrito || 'Sede');
@@ -385,11 +452,11 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
     setRegResponsavelCargo(d?.responsavelCargo || 'Director Geral / Responsável');
     setRegTelefone(d?.telefone || prot.cidadaoTelefone || '');
     setRegEmail(d?.email || prot.cidadaoEmail || '');
-    setRegCapacidade(d?.capacidadeQtd || 500);
+    setRegCapacidade(d?.capacidadeQtd || 100);
     setRegEspecialidade(d?.nivelEnsinoOuEspecialidade || (defaultTipo === 'escola' ? 'Ensino Médio Técnico' : 'Atendimento Geral'));
     setRegTurnos(d?.turnosOuHorario ? d.turnosOuHorario.join(', ') : 'Manhã, Tarde');
-    setRegCursosServicos(d?.cursosOuServicos ? d.cursosOuServicos.join('\n') : 'Cursos Técnicos e Formação');
-    setRegInfraestruturas(d?.infraestruturas ? d.infraestruturas.join('\n') : 'Salas Climatizadas, Instalações Sanitárias, Gabinetes');
+    setRegCursosServicos(d?.cursosOuServicos ? d.cursosOuServicos.join('\n') : 'Atendimento e Serviços Licenciados');
+    setRegInfraestruturas(d?.infraestruturas ? d.infraestruturas.join('\n') : 'Instalações Funcionais, Gabinetes de Atendimento');
     setRegObservacoes(d?.observacoesTecnicas || `Aprovado pelo Gestor de Direção ${userName} em conformidade com o processo ${prot.protocolo}.`);
 
     setShowRegisterModal(true);
@@ -434,13 +501,16 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
     );
 
     if (res.success) {
+      setModalError(null);
       setLastCreatedEntityId(res.entityId);
       setShowRegisterModal(false);
       setShowSuccessModal(true);
       loadData();
       onShowFeedback(`Entidade "${regNomeEntidade}" registada com sucesso no sistema sob o ID: ${res.entityId}!`);
+      onNavigateToEntidade?.();
     } else {
-      alert(`Erro: ${res.message}`);
+      setModalError(res.message);
+      onShowFeedback(`Erro: ${res.message}`);
     }
   };
 
@@ -951,36 +1021,40 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
                       </div>
                     </div>
 
-                    {/* Documento PDF Anexado pelo Munícipe (Se existir) */}
-                    {getAnexoCidadao(prot) && (
-                      <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 bg-emerald-50 text-emerald-900 border border-emerald-200 rounded-xl text-xs">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <div className="p-1 bg-emerald-200/80 text-emerald-800 rounded-md">
-                            <Paperclip className="w-3.5 h-3.5" />
-                          </div>
-                          <span className="font-extrabold uppercase text-[10px] tracking-wider text-emerald-800 shrink-0">
-                            Documento PDF Anexo:
-                          </span>
-                          <span className="font-bold truncate max-w-[200px] sm:max-w-xs text-slate-900">
-                            {getAnexoCidadao(prot)?.nome}
-                          </span>
-                          {getAnexoCidadao(prot)?.tamanho && (
-                            <span className="text-[10px] text-emerald-700 font-mono">
-                              ({getAnexoCidadao(prot)?.tamanho})
+                    {/* Documento(s) Anexado(s) pelo Munícipe (Se existir) */}
+                    {(() => {
+                      const anexosProt = obterAnexosEnviadosProtocolo(prot);
+                      if (anexosProt.length === 0) return null;
+                      return (
+                        <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 bg-emerald-50 text-emerald-900 border border-emerald-200 rounded-xl text-xs">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <div className="p-1 bg-emerald-200/80 text-emerald-800 rounded-md">
+                              <Paperclip className="w-3.5 h-3.5" />
+                            </div>
+                            <span className="font-extrabold uppercase text-[10px] tracking-wider text-emerald-800 shrink-0">
+                              {anexosProt.length > 1 ? `Documentos Enviados (${anexosProt.length}):` : 'Documento PDF Anexo:'}
                             </span>
-                          )}
+                            <span className="font-bold truncate max-w-[200px] sm:max-w-xs text-slate-900">
+                              {anexosProt.map(a => a.nome).join(', ')}
+                            </span>
+                            {anexosProt.length === 1 && anexosProt[0]?.tamanho && (
+                              <span className="text-[10px] text-emerald-700 font-mono">
+                                ({anexosProt[0].tamanho})
+                              </span>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadAnexoCidadao(prot)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg font-bold text-[11px] transition-colors shadow-xs cursor-pointer"
+                            title="Descarregar ficheiro(s) anexado(s) pelo munícipe"
+                          >
+                            <FileDown className="w-3.5 h-3.5" />
+                            {anexosProt.length > 1 ? `Descarregar Anexos (${anexosProt.length})` : 'Descarregar Anexo'}
+                          </button>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => handleDownloadAnexoCidadao(prot)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg font-bold text-[11px] transition-colors shadow-xs cursor-pointer"
-                          title="Descarregar ficheiro anexado pelo munícipe"
-                        >
-                          <FileDown className="w-3.5 h-3.5" />
-                          Descarregar Anexo
-                        </button>
-                      </div>
-                    )}
+                      );
+                    })()}
 
                     {/* Se já foi cadastrado no sistema */}
                     {isCadastrado && (
@@ -1117,17 +1191,21 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
                       Ficha Oficial PDF
                     </button>
 
-                    {/* Botão Documento Anexo do Munícipe (quando existir) */}
-                    {getAnexoCidadao(prot) && (
-                      <button
-                        onClick={() => handleDownloadAnexoCidadao(prot)}
-                        className="w-full px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
-                        title="Descarregar documento anexado pelo munícipe"
-                      >
-                        <Paperclip className="w-3.5 h-3.5 text-amber-700" />
-                        Doc. Anexo
-                      </button>
-                    )}
+                    {/* Botão Documento(s) Anexo(s) do Munícipe (quando existir) */}
+                    {(() => {
+                      const anexosProt = getAnexosCidadao(prot);
+                      if (anexosProt.length === 0) return null;
+                      return (
+                        <button
+                          onClick={() => handleDownloadAnexoCidadao(prot)}
+                          className="w-full px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                          title={`Descarregar documento(s) anexado(s): ${anexosProt.map(a => a.nome).join(', ')}`}
+                        >
+                          <Paperclip className="w-3.5 h-3.5 text-amber-700" />
+                          {anexosProt.length > 1 ? `Docs. Anexos (${anexosProt.length})` : 'Doc. Anexo'}
+                        </button>
+                      );
+                    })()}
 
                     {/* Botão Ver Detalhes */}
                     <button
@@ -1301,32 +1379,32 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
                   </button>
                 </div>
 
-                {getAnexoCidadao(selectedProtocol) && (
-                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-emerald-200/80">
+                {getAnexosCidadao(selectedProtocol).map((anx, idx) => (
+                  <div key={`${selectedProtocol.id}-anx-${idx}`} className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-emerald-200/80">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <div className="w-8 h-8 bg-amber-100 text-amber-800 rounded-lg flex items-center justify-center shrink-0">
                         <Paperclip className="w-4 h-4 text-amber-700" />
                       </div>
                       <div className="min-w-0">
                         <p className="font-bold text-slate-900 truncate">
-                          {getAnexoCidadao(selectedProtocol)?.nome}
+                          {anx.nome || `Documento_Anexo_${idx + 1}.pdf`}
                         </p>
                         <span className="text-[10px] text-amber-800 font-mono">
-                          Documento enviado pelo munícipe {getAnexoCidadao(selectedProtocol)?.tamanho ? `(${getAnexoCidadao(selectedProtocol)?.tamanho})` : ''}
+                          Documento enviado pelo munícipe {anx.tamanho ? `(${anx.tamanho})` : ''}
                         </span>
                       </div>
                     </div>
                     <button
                       type="button"
-                      onClick={() => handleDownloadAnexoCidadao(selectedProtocol)}
+                      onClick={() => handleDownloadAnexoCidadao(selectedProtocol, anx)}
                       className="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-bold flex items-center gap-1.5 text-xs shadow-xs transition-colors cursor-pointer"
-                      title="Descarregar documento anexado pelo munícipe"
+                      title="Descarregar documento original anexado pelo munícipe"
                     >
                       <FileDown className="w-3.5 h-3.5" />
                       Baixar Doc. Anexo
                     </button>
                   </div>
-                )}
+                ))}
               </div>
 
               {/* Histórico Completo de Tramitação */}
@@ -1733,6 +1811,13 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
               </div>
 
               <div className="p-6 space-y-5">
+                {modalError && (
+                  <div className="bg-rose-50 border border-rose-200 text-rose-700 p-3 rounded-xl text-xs font-bold flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                    <span>{modalError}</span>
+                  </div>
+                )}
+
                 <div className="bg-indigo-50 p-3 rounded-xl border border-indigo-200 text-xs text-indigo-900 flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 text-indigo-600 shrink-0" />
                   <span>
@@ -1787,8 +1872,28 @@ export const AdminProtocolosDirecao: React.FC<AdminProtocolosDirecaoProps> = ({
                       <option value="cantina">Cantina Comercial</option>
                       <option value="loja">Loja / Estabelecimento Comercial</option>
                       <option value="armazem">Armazém / Centro de Abastecimento</option>
+                      <option value="restaurante">Restaurante / Lanchonete</option>
+                      <option value="empresa">Empresa / Prestador</option>
+                      <option value="igreja">Igreja / Local de Culto</option>
                       <option value="transporte">Operador / Frota de Transportes</option>
+                      <option value="paragem">Paragem Oficial / Terminal</option>
+                      <option value="rota">Rota / Linha Municipal</option>
                       <option value="cooperativa">Cooperativa Agropecuária</option>
+                      <option value="fazenda">Fazenda / Unidade Produtiva</option>
+                      <option value="pesca">Centro de Apoio à Pesca</option>
+                      <option value="centro_apoio">Centro de Apoio Social / Caridade</option>
+                      <option value="orfanato">Orfanato / Centro de Acolhimento</option>
+                      <option value="lar">Lar da Terceira Idade / Abrigo</option>
+                      <option value="associacao">Associação Comunitária / Juvenil</option>
+                      <option value="centro_cultural">Centro Cultural / Biblioteca</option>
+                      <option value="clube">Clube Desportivo / Campo</option>
+                      <option value="turismo">Ponto Turístico</option>
+                      <option value="chafariz">Chafariz / Furo / Reservatório</option>
+                      <option value="energia">Posto de Transformação / Energia</option>
+                      <option value="obra">Obra Pública / Infraestrutura</option>
+                      <option value="habitacao">Projeto Habitacional / Loteamento</option>
+                      <option value="espaco_verde">Espaço Verde / Saneamento</option>
+                      <option value="estabelecimento">Estabelecimento / Processo Fiscalizado</option>
                       <option value="outro">Outra Instalação</option>
                     </select>
                   </div>

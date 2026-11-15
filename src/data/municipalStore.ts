@@ -27,7 +27,7 @@
 import { NewsItem, AlertItem, RoleType, UserAccountStatus, UserAccountItem, NivelAcesso, AmbitoTipo, PermissaoAcao, StatisticItem, HealthFacility, ComunicadoInstitucional } from '../types';
 export type { HealthFacility, ComunicadoInstitucional };
 import { newsList as initialNewsList, alertsList as initialAlertsList } from './municipalData';
-import { getStoredDirecaoEntidades, addDirecaoEntidade, getDefaultDirectorPhoto } from './direcoesEntidadesData';
+import { getStoredDirecaoEntidades, addDirecaoEntidade, getDefaultDirectorPhoto, DIRECAO_CONFIGS } from './direcoesEntidadesData';
 import { 
   apiListarNoticias, 
   apiCriarNoticia, 
@@ -172,8 +172,20 @@ export const safeLocalStorageSet = (key: string, data: any): boolean => {
           if (clone.documentoPdf && clone.documentoPdf.dataUrl) {
             clone.documentoPdf = { ...clone.documentoPdf, dataUrl: '' };
           }
+          if (clone.documentoAnexo && clone.documentoAnexo.dataUrl) {
+            clone.documentoAnexo = { ...clone.documentoAnexo, dataUrl: '' };
+          }
+          if (clone.fichaOficialPdf && clone.fichaOficialPdf.dataUrl) {
+            clone.fichaOficialPdf = { ...clone.fichaOficialPdf, dataUrl: '' };
+          }
+          if (clone.dadosCriacaoEntidade?.documentoPdf?.dataUrl) {
+            clone.dadosCriacaoEntidade = {
+              ...clone.dadosCriacaoEntidade,
+              documentoPdf: { ...clone.dadosCriacaoEntidade.documentoPdf, dataUrl: '' }
+            };
+          }
           if (Array.isArray(clone.anexos)) {
-            clone.anexos = clone.anexos.map((a: any) => (a && typeof a === 'object' ? { ...a, dataUrl: '' } : a));
+            clone.anexos = clone.anexos.map((a: any) => (a && typeof a === 'object' ? { ...a, urlPreview: '', dataUrl: '' } : a));
           }
           if (typeof clone.image === 'string' && clone.image.length > 5000 && clone.image.startsWith('data:')) {
             clone.image = '';
@@ -196,7 +208,11 @@ export const safeLocalStorageSet = (key: string, data: any): boolean => {
           if (!item || typeof item !== 'object') return item;
           const clone = { ...item };
           if (clone.documentoPdf) clone.documentoPdf = { ...clone.documentoPdf, dataUrl: '' };
-          if (clone.anexos) clone.anexos = [];
+          if (clone.documentoAnexo) clone.documentoAnexo = { ...clone.documentoAnexo, dataUrl: '' };
+          if (clone.fichaOficialPdf) clone.fichaOficialPdf = { ...clone.fichaOficialPdf, dataUrl: '' };
+          if (Array.isArray(clone.anexos)) {
+            clone.anexos = clone.anexos.map((a: any) => (a && typeof a === 'object' ? { ...a, urlPreview: '', dataUrl: '' } : a));
+          }
           return clone;
         });
         localStorage.setItem(key, JSON.stringify(mini));
@@ -294,6 +310,7 @@ export interface Escola {
   };
   responsavelNome?: string;
   responsavelCargo?: string;
+  proprietarioNome?: string;
   fotoUrl?: string;
   cursos: string[];
   infraestruturas: string[];
@@ -324,6 +341,13 @@ export const ESCOLAS_INICIAIS: Escola[] = [
       bairro: 'Vila Sede',
       rua: 'Avenida das Telecomunicações e Tecnologia, Cacuaco'
     },
+    director: {
+      cargo: 'Director Geral',
+      nome: 'Custódio Martins',
+      foto: '/IMG-20260703-WA0032.jpg'
+    },
+    responsavelNome: 'Custódio Martins',
+    responsavelCargo: 'Director Geral',
     coordenadores: [
       { 
         cargo: 'Director Geral', 
@@ -371,8 +395,15 @@ export const ESCOLAS_INICIAIS: Escola[] = [
       bairro: 'Bairro Kicolo',
       rua: 'Rua das Missões Dom Bosco, Cacuaco'
     },
+    director: {
+      cargo: 'Director Pedagógico',
+      nome: 'Irmão Mário Silva'
+    },
+    responsavelNome: 'Irmão Mário Silva',
+    responsavelCargo: 'Director Pedagógico',
+    proprietarioNome: 'Congregação Salesiana Dom Bosco',
     coordenadores: [
-      { cargo: 'Coordenador', estado: 'Em Exercício de Funções' }
+      { cargo: 'Director Pedagógico', nome: 'Irmão Mário Silva', estado: 'Em Exercício de Funções' }
     ],
     cursos: [
       'Ensino Geral Primário (1ª à 6ª Classe)',
@@ -407,8 +438,15 @@ export const ESCOLAS_INICIAIS: Escola[] = [
       bairro: 'Mulenvos Centro',
       rua: 'Estrada Principal dos Mulenvos'
     },
+    director: {
+      cargo: 'Director / Coordenador',
+      nome: 'Pe. Joaquim Tavares'
+    },
+    responsavelNome: 'Pe. Joaquim Tavares',
+    responsavelCargo: 'Director / Coordenador',
+    proprietarioNome: 'Paróquia de Santo António dos Mulenvos',
     coordenadores: [
-      { cargo: 'Coordenador', estado: 'Em Exercício de Funções' }
+      { cargo: 'Director / Coordenador', nome: 'Pe. Joaquim Tavares', estado: 'Em Exercício de Funções' }
     ],
     cursos: [
       'Ensino Primário Geral (1ª à 6ª Classe)',
@@ -441,8 +479,15 @@ export const ESCOLAS_INICIAIS: Escola[] = [
       bairro: 'Estrada de Cacuaco',
       rua: 'Estrada de Cacuaco, Próximo ao Desvio'
     },
+    director: {
+      cargo: 'Director Geral / Promotor',
+      nome: 'Prof. António Sacrinor'
+    },
+    responsavelNome: 'Prof. António Sacrinor',
+    responsavelCargo: 'Director Geral / Promotor',
+    proprietarioNome: 'Grupo Educacional Sacrinor',
     coordenadores: [
-      { cargo: 'Coordenador', estado: 'Em Exercício de Funções' }
+      { cargo: 'Director Geral / Promotor', nome: 'Prof. António Sacrinor', estado: 'Em Exercício de Funções' }
     ],
     cursos: [
       'Ensino Geral Primário (1ª à 6ª Classe)',
@@ -478,8 +523,14 @@ export const ESCOLAS_INICIAIS: Escola[] = [
       bairro: 'Vila Sede',
       rua: 'Rua Principal do IMPC'
     },
+    director: {
+      cargo: 'Director Geral',
+      nome: 'Manuel Domingos'
+    },
+    responsavelNome: 'Manuel Domingos',
+    responsavelCargo: 'Director Geral',
     coordenadores: [
-      { cargo: 'Coordenador', estado: 'Em Exercício de Funções' }
+      { cargo: 'Director Geral', nome: 'Manuel Domingos', estado: 'Em Exercício de Funções' }
     ],
     cursos: [
       'Curso Técnico de Informática de Gestão',
@@ -517,8 +568,15 @@ export const ESCOLAS_INICIAIS: Escola[] = [
       bairro: 'CEDENC',
       rua: 'Instalações do Centro de Desenvolvimento e Negócios de Cacuaco (CEDENC)'
     },
+    director: {
+      cargo: 'Dono / Director Geral',
+      nome: 'Dr. Henriques Mateus'
+    },
+    responsavelNome: 'Dr. Henriques Mateus',
+    responsavelCargo: 'Dono / Director Geral',
+    proprietarioNome: 'Dr. Henriques Mateus (Colégio Henriques)',
     coordenadores: [
-      { cargo: 'Coordenador', estado: 'Em Exercício de Funções' }
+      { cargo: 'Dono / Director Geral', nome: 'Dr. Henriques Mateus', estado: 'Em Exercício de Funções' }
     ],
     cursos: [
       'Ensino Geral Primário (1ª à 6ª Classe)',
@@ -553,8 +611,15 @@ export const ESCOLAS_INICIAIS: Escola[] = [
       bairro: 'Bairro Paraíso',
       rua: 'Zona Residencial do Bairro Paraíso, Mulenvos'
     },
+    director: {
+      cargo: 'Directora / Proprietária',
+      nome: 'Prof.ª Domingas Cakoyi'
+    },
+    responsavelNome: 'Prof.ª Domingas Cakoyi',
+    responsavelCargo: 'Directora / Proprietária',
+    proprietarioNome: 'Prof.ª Domingas Cakoyi',
     coordenadores: [
-      { cargo: 'Coordenador', estado: 'Em Exercício de Funções' }
+      { cargo: 'Directora / Proprietária', nome: 'Prof.ª Domingas Cakoyi', estado: 'Em Exercício de Funções' }
     ],
     cursos: [
       'Ensino Geral Primário (1ª à 6ª Classe)',
@@ -587,8 +652,15 @@ export const ESCOLAS_INICIAIS: Escola[] = [
       bairro: 'Kicolo Centro',
       rua: 'Estrada de Cacuaco, Km 14'
     },
+    director: {
+      cargo: 'Dono / Director Geral',
+      nome: 'Dr. Euclásio Domingos'
+    },
+    responsavelNome: 'Dr. Euclásio Domingos',
+    responsavelCargo: 'Dono / Director Geral',
+    proprietarioNome: 'Dr. Euclásio Domingos (Instituto Euclásio)',
     coordenadores: [
-      { cargo: 'Coordenador', estado: 'Em Exercício de Funções' }
+      { cargo: 'Dono / Director Geral', nome: 'Dr. Euclásio Domingos', estado: 'Em Exercício de Funções' }
     ],
     cursos: [
       'Técnico de Enfermagem Geral',
@@ -761,10 +833,19 @@ export const getStoredInstituicoes = (): InstituicaoMunicipal[] => {
     rua: e.localizacao.rua,
     coordenadores: (e.coordenadores || []).map(c => ({
       cargo: c.cargo || 'Director Geral',
-      nome: c.nome || 'Director da Instituição',
+      nome: c.nome || e.director?.nome || e.responsavelNome || 'Director da Instituição',
       estado: c.estado || 'Em Exercício de Funções',
       foto: c.foto
     })),
+    director: e.director ? {
+      nome: e.director.nome,
+      cargo: e.director.cargo,
+      fotoUrl: e.director.fotoUrl,
+      foto: e.director.foto
+    } : undefined,
+    responsavelNome: e.responsavelNome || e.director?.nome || e.coordenadores?.[0]?.nome,
+    responsavelCargo: e.responsavelCargo || e.director?.cargo || e.coordenadores?.[0]?.cargo,
+    proprietarioNome: e.proprietarioNome,
     contactos: e.contactos,
     cursos_ou_servicos: e.cursos || [],
     infraestruturas: e.infraestruturas || [],
@@ -889,14 +970,48 @@ export const normalizeEscola = (raw: any): Escola => {
     imgs.push(defaultPhotos[1]);
   }
 
-  const coordRaw = Array.isArray(raw.coordenadores) && raw.coordenadores.length > 0 ? raw.coordenadores : [
-    {
-      cargo: 'Director Geral',
-      nome: raw.directorNome || raw.responsavel_nome || raw.director?.nome || 'Director da Instituição',
-      estado: 'Em Exercício de Funções',
-      foto: raw.foto_director_url || raw.directorFoto || getDefaultDirectorPhoto(0)
-    }
-  ];
+  const rawDirectorNome =
+    raw.director?.nome ||
+    raw.responsavelNome ||
+    raw.responsavel_nome ||
+    raw.directorNome ||
+    (Array.isArray(raw.coordenadores) && raw.coordenadores[0]?.nome ? raw.coordenadores[0].nome : '') ||
+    '';
+
+  const rawDirectorCargo =
+    raw.director?.cargo ||
+    raw.responsavelCargo ||
+    raw.responsavel_cargo ||
+    (Array.isArray(raw.coordenadores) && raw.coordenadores[0]?.cargo ? raw.coordenadores[0].cargo : '') ||
+    'Director Geral';
+
+  const rawDirectorFoto =
+    raw.director?.fotoUrl ||
+    raw.director?.foto ||
+    raw.foto_director_url ||
+    raw.directorFoto ||
+    (Array.isArray(raw.coordenadores) && raw.coordenadores[0]?.foto ? raw.coordenadores[0].foto : '') ||
+    getDefaultDirectorPhoto(0);
+
+  const coordRaw = Array.isArray(raw.coordenadores) && raw.coordenadores.length > 0
+    ? raw.coordenadores.map((c: any, idx: number) => ({
+        ...c,
+        cargo: c.cargo || rawDirectorCargo || 'Director Geral',
+        nome: c.nome || (idx === 0 && rawDirectorNome ? rawDirectorNome : 'Director da Instituição'),
+        estado: c.estado || 'Em Exercício de Funções',
+        foto: c.foto || rawDirectorFoto
+      }))
+    : [
+        {
+          cargo: rawDirectorCargo || 'Director Geral',
+          nome: rawDirectorNome || 'Director da Instituição',
+          estado: 'Em Exercício de Funções',
+          foto: rawDirectorFoto
+        }
+      ];
+
+  const resolvedDirectorNome = rawDirectorNome || coordRaw[0]?.nome || 'Director da Instituição';
+  const resolvedDirectorCargo = rawDirectorCargo || coordRaw[0]?.cargo || 'Director Geral';
 
   return {
     id: String(raw.id || 'escola-' + Date.now()),
@@ -910,6 +1025,16 @@ export const normalizeEscola = (raw: any): Escola => {
       rua: rawRua
     },
     coordenadores: coordRaw,
+    director: {
+      nome: resolvedDirectorNome,
+      cargo: resolvedDirectorCargo,
+      fotoUrl: rawDirectorFoto,
+      foto: rawDirectorFoto
+    },
+    responsavelNome: resolvedDirectorNome,
+    responsavelCargo: resolvedDirectorCargo,
+    proprietarioNome: raw.proprietarioNome || raw.proprietario_nome || undefined,
+    fotoUrl: raw.fotoUrl || rawDirectorFoto,
     cursos: rawCursos,
     infraestruturas: rawInfra,
     estatisticas: {
@@ -981,10 +1106,19 @@ export const saveSchoolsList = (list: Escola[]): void => {
       localizacao: school.localizacao,
       coordenadores: (school.coordenadores || []).map(c => ({
         cargo: c.cargo,
-        nome: c.nome || '',
+        nome: c.nome || school.director?.nome || school.responsavelNome || '',
         estado: c.estado,
         foto: c.foto
       })),
+      director: school.director ? {
+        nome: school.director.nome,
+        cargo: school.director.cargo,
+        fotoUrl: school.director.fotoUrl,
+        foto: school.director.foto
+      } : undefined,
+      responsavelNome: school.responsavelNome || school.director?.nome || school.coordenadores?.[0]?.nome,
+      responsavelCargo: school.responsavelCargo || school.director?.cargo || school.coordenadores?.[0]?.cargo,
+      proprietarioNome: school.proprietarioNome,
       contactos: school.contactos,
       cursos_ou_servicos: school.cursos || [],
       infraestruturas: school.infraestruturas || [],
@@ -1058,6 +1192,8 @@ export const INITIAL_HEALTH_FACILITIES: HealthFacility[] = [
       doctorsCount: 25,
       nursesCount: 80
     },
+    directorNome: 'Dr. Afonso Kiala',
+    directorCargo: 'Director Clínico Geral',
     contacts: {
       phone: '+244 923 707 101',
       email: 'hm.cacuaco@minsa.gov.ao',
@@ -1099,6 +1235,8 @@ export const INITIAL_HEALTH_FACILITIES: HealthFacility[] = [
       doctorsCount: 12,
       nursesCount: 35
     },
+    directorNome: 'Dra. Helena Mussungo',
+    directorCargo: 'Directora de Saúde Local',
     contacts: {
       phone: '+244 932 808 202',
       email: 'csaude.funda@minsa.gov.ao',
@@ -1143,6 +1281,8 @@ export const INITIAL_HEALTH_FACILITIES: HealthFacility[] = [
       doctorsCount: 12,
       nursesCount: 35
     },
+    directorNome: 'Dr. António Sebastião',
+    directorCargo: 'Director Clínico',
     contacts: {
       phone: '+244 911 445 103',
       email: 'h.kifangondo@minsa.gov.ao',
@@ -1187,6 +1327,9 @@ export const INITIAL_HEALTH_FACILITIES: HealthFacility[] = [
       doctorsCount: 15,
       nursesCount: 25
     },
+    directorNome: 'Dr. Carlos Mateus',
+    directorCargo: 'Dono / Director Clínico',
+    proprietarioNome: 'Centro Médico Cacuaco - CSE Lda.',
     contacts: {
       phone: '+244 945 001 002',
       email: 'contacto@csemédico.co.ao',
@@ -1231,6 +1374,8 @@ export const INITIAL_HEALTH_FACILITIES: HealthFacility[] = [
       doctorsCount: 40,
       nursesCount: 120
     },
+    directorNome: 'Dra. Ana Paula Ngunza',
+    directorCargo: 'Directora Geral Hospitalar',
     contacts: {
       phone: '+244 923 888 100',
       email: 'hosp.kibando@minsa.gov.ao',
@@ -1314,8 +1459,9 @@ export const normalizeHealthFacility = (raw: any): HealthFacility => {
       email: raw.contacts?.email || raw.contactos?.email || raw.email || 'saude.unidade@cacuaco.gov.ao',
       hours: raw.contacts?.hours || raw.contactos?.horario_atendimento || raw.horario_atendimento || 'Segunda a Sábado 08:00 - 20:00 (Urgências 24h)'
     },
-    directorNome: raw.directorNome || raw.responsavel_nome || raw.coordenadores?.[0]?.nome || 'Diretor Clínico',
-    directorCargo: raw.directorCargo || raw.responsavel_cargo || raw.coordenadores?.[0]?.cargo || 'Diretor Clínico',
+    directorNome: raw.directorNome || raw.director?.nome || raw.responsavelNome || raw.responsavel_nome || raw.coordenadores?.[0]?.nome || 'Diretor Clínico',
+    directorCargo: raw.directorCargo || raw.director?.cargo || raw.responsavelCargo || raw.responsavel_cargo || raw.coordenadores?.[0]?.cargo || 'Diretor Clínico',
+    proprietarioNome: raw.proprietarioNome || raw.proprietario_nome || undefined,
     foto_url: raw.foto_url || rawImgs[0],
     imagens: rawImgs
   };
@@ -2504,8 +2650,46 @@ export type TipoEntidadeCriacao =
   | 'cantina' 
   | 'armazem' 
   | 'restaurante'
+  | 'empresa'
+  | 'igreja'
   | 'transporte' 
+  | 'paragem'
+  | 'terminal'
+  | 'rota'
+  | 'transportadora'
+  | 'taxi'
   | 'cooperativa' 
+  | 'fazenda'
+  | 'produtor'
+  | 'pesca'
+  | 'pecuaria'
+  | 'social'
+  | 'orfanato'
+  | 'lar'
+  | 'centro_apoio'
+  | 'caridade'
+  | 'associacao'
+  | 'abrigo'
+  | 'cultura'
+  | 'clube'
+  | 'campo'
+  | 'centro_cultural'
+  | 'turismo'
+  | 'centro_juvenil'
+  | 'energia'
+  | 'chafariz'
+  | 'furo'
+  | 'reservatorio'
+  | 'infraestruturas'
+  | 'obra'
+  | 'habitacao'
+  | 'espaco_verde'
+  | 'saneamento'
+  | 'equipamento_urbano'
+  | 'fiscalizacao'
+  | 'estabelecimento'
+  | 'processo'
+  | 'agricultura'
   | 'outro';
 
 export interface ProtocoloCriacaoEntidade {
@@ -2533,6 +2717,7 @@ export interface ProtocoloCriacaoEntidade {
   cadastradoPor?: string;
   observacoesTecnicas?: string;
   documentoPdf?: {
+    id?: string;
     nome: string;
     tamanho: string;
     dataUrl?: string;
@@ -2755,31 +2940,31 @@ export function mapearDestinoInstitucional(input?: string): { id: string; nome: 
   if (s.includes('transport') || s.includes('tráfego') || s.includes('trafego') || s.includes('mobilidade') || s.includes('táxi') || s.includes('moto') || s.includes('dmttm')) {
     return { id: 'transportes', nome: 'Direção Municipal dos Transportes, Tráfego e Mobilidade', tipo: 'direcao' };
   }
-  if (s.includes('obra') || s.includes('infraestrut') || s.includes('urban') || s.includes('arruamento') || s.includes('edifica') || s.includes('constru') || s.includes('dmiuh')) {
-    return { id: 'obras', nome: 'Direção Municipal de Obras e Serviços Urbanos', tipo: 'direcao' };
+  if (s.includes('obra') || s.includes('infraestrut') || s.includes('urban') || s.includes('arruamento') || s.includes('edifica') || s.includes('constru') || s.includes('dmiuh') || s.includes('dmitahseu')) {
+    return { id: 'infraestruturas', nome: 'Direção Municipal das Infraestruturas, Ordenamento, Habitação e Ambiente', tipo: 'direcao' };
   }
   if (s.includes('ambient') || s.includes('saneamento') || s.includes('lixo') || s.includes('resíduo') || s.includes('residuo') || s.includes('verde') || s.includes('árvore') || s.includes('dmagrs')) {
     return { id: 'ambiente', nome: 'Direção Municipal do Ambiente e Saneamento', tipo: 'direcao' };
   }
   if (s.includes('fiscal') || s.includes('controlo') || s.includes('inspeção') || s.includes('inspecao') || s.includes('dmf')) {
-    return { id: 'fiscalizacao', nome: 'Direção Municipal de Fiscalização e Controlo', tipo: 'direcao' };
+    return { id: 'fiscalizacao', nome: 'Direção Municipal de Fiscalização e Segurança Comunitária', tipo: 'direcao' };
   }
-  if (s.includes('promo') || s.includes('económ') || s.includes('econom') || s.includes('comércio') || s.includes('comercio') || s.includes('mercado') || s.includes('pesca') || s.includes('indústria') || s.includes('dmpdei')) {
-    return { id: 'promocao', nome: 'Direção Municipal de Desenvolvimento Económico e Promoção', tipo: 'direcao' };
+  if (s.includes('promo') || s.includes('económ') || s.includes('econom') || s.includes('comércio') || s.includes('comercio') || s.includes('mercado') || s.includes('indústria') || s.includes('dmpdei')) {
+    return { id: 'promocao', nome: 'Direção Municipal de Promoção do Desenvolvimento Económico Integrado', tipo: 'direcao' };
   }
   if (s.includes('regist') || s.includes('balc') || s.includes('identifica') || s.includes('notar') || s.includes('bilhete')) {
     return { id: 'registos', nome: 'Direção Municipal dos Registos e Balcão Único', tipo: 'direcao' };
   }
-  if (s.includes('cultur') || s.includes('turismo') || s.includes('juventud') || s.includes('desporto') || s.includes('dmasctjd')) {
+  if (s.includes('cultur') || s.includes('turismo') || s.includes('juventud') || s.includes('desporto')) {
     return { id: 'cultura', nome: 'Direção Municipal da Cultura, Turismo, Juventude e Desportos', tipo: 'direcao' };
   }
-  if (s.includes('social') || s.includes('comunit') || s.includes('ação social') || s.includes('acao social')) {
-    return { id: 'accao_social', nome: 'Direção Municipal da Acção Social e Antigos Combatentes', tipo: 'direcao' };
+  if (s.includes('social') || s.includes('comunit') || s.includes('ação social') || s.includes('acao social') || s.includes('dmasctjd')) {
+    return { id: 'social', nome: 'Direção Municipal da Ação Social', tipo: 'direcao' };
   }
   if (s.includes('energia') || s.includes('água') || s.includes('agua') || s.includes('dmea') || s.includes('ende')) {
     return { id: 'energia', nome: 'Direção Municipal de Energia e Águas', tipo: 'direcao' };
   }
-  if (s.includes('agri') || s.includes('dmapp') || s.includes('pecuária') || s.includes('pecuaria')) {
+  if (s.includes('agri') || s.includes('dmapp') || s.includes('pecuária') || s.includes('pecuaria') || s.includes('pesca')) {
     return { id: 'agricultura', nome: 'Direção Municipal da Agricultura, Pecuária e Pescas', tipo: 'direcao' };
   }
   return { id: 'admin_geral', nome: 'Administração Municipal de Cacuaco', tipo: 'admin_geral' };
@@ -2789,61 +2974,96 @@ export const saveStoredProtocols = (list: CitizenProtocol[]): void => {
   try {
     const deduplicatedList = deduplicateProtocols(list);
 
-    // 1. Persistir cópias de anexos pesados de forma assíncrona no IndexedDB
-    deduplicatedList.forEach(p => {
-      const doc = p.dadosCriacaoEntidade?.documentoPdf || p.documentoPdf;
-      if (doc && doc.dataUrl && doc.dataUrl.length > 50000) {
-        import('../utils/attachmentStorage').then(({ salvarAnexoNoStorage }) => {
-          salvarAnexoNoStorage({
-            id: `prot-doc-${p.protocolo}`,
-            nome: doc.nome,
-            tamanho: doc.tamanho || '1.24 MB',
-            tamanhoBytes: doc.dataUrl.length,
-            tipoMime: 'application/pdf',
-            dataUrl: doc.dataUrl,
-            dataUpload: p.dataSubmissao || new Date().toLocaleDateString('pt-PT'),
-            origem: 'protocolo'
-          }).catch(() => {});
+    const persistDocEntry = (
+      storageId: string,
+      nome: string,
+      tamanho: string,
+      tipoMime: string,
+      dataUrl: string,
+      dataUpload: string,
+      origem: string
+    ) => {
+      import('../utils/attachmentStorage').then(({ salvarAnexoNoStorage }) => {
+        salvarAnexoNoStorage({
+          id: storageId,
+          nome,
+          tamanho: tamanho || '1.00 MB',
+          tamanhoBytes: dataUrl.length,
+          tipoMime: tipoMime || 'application/pdf',
+          dataUrl,
+          dataUpload,
+          origem
         }).catch(() => {});
-      }
-    });
+      }).catch(() => {});
+    };
 
-    // 2. Compactar Base64 gigante para LocalStorage não estourar a cota de 5MB mantendo o ID rastreável
+    // Compactar Base64 gigante para LocalStorage não estourar a cota de 5MB mantendo os IDs rastreáveis no IndexedDB
     const safeList = deduplicatedList.map(p => {
-      const doc = p.documentoPdf;
-      if (!doc) return p;
-      const docStorageId = doc.id || `prot-doc-${p.protocolo.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+      const cleanProt = (p.protocolo || p.id || 'PROT').replace(/[^a-zA-Z0-9_-]/g, '_');
+      const uploadDate = p.dataSubmissao || new Date().toLocaleDateString('pt-PT');
 
-      if (doc.dataUrl && doc.dataUrl.length > 1000) {
-        import('../utils/attachmentStorage').then(({ salvarAnexoNoStorage }) => {
-          salvarAnexoNoStorage({
-            id: docStorageId,
-            nome: doc.nome,
-            tamanho: doc.tamanho || '1.24 MB',
-            tamanhoBytes: doc.dataUrl.length,
-            tipoMime: 'application/pdf',
-            dataUrl: doc.dataUrl,
-            dataUpload: p.dataSubmissao || new Date().toLocaleDateString('pt-PT'),
-            origem: 'protocolo'
-          }).catch(() => {});
-        }).catch(() => {});
+      const next: CitizenProtocol = { ...p };
 
-        return {
-          ...p,
-          documentoPdf: {
-            ...doc,
-            id: docStorageId,
-            dataUrl: '' // Mantido no IndexedDB / Cache de Memória
-          }
-        };
-      }
-      return {
-        ...p,
-        documentoPdf: {
-          ...doc,
-          id: docStorageId
+      if (p.documentoPdf) {
+        const docId = p.documentoPdf.id || `prot-doc-${cleanProt}`;
+        if (p.documentoPdf.dataUrl && p.documentoPdf.dataUrl.length > 1000) {
+          persistDocEntry(docId, p.documentoPdf.nome, p.documentoPdf.tamanho, 'application/pdf', p.documentoPdf.dataUrl, uploadDate, 'protocolo_pdf');
+          next.documentoPdf = { ...p.documentoPdf, id: docId, dataUrl: '' };
+        } else {
+          next.documentoPdf = { ...p.documentoPdf, id: docId };
         }
-      };
+      }
+
+      if (p.fichaOficialPdf) {
+        const fichaId = p.fichaOficialPdf.id || `prot-ficha-${cleanProt}`;
+        if (p.fichaOficialPdf.dataUrl && p.fichaOficialPdf.dataUrl.length > 1000) {
+          persistDocEntry(fichaId, p.fichaOficialPdf.nome, p.fichaOficialPdf.tamanho, 'application/pdf', p.fichaOficialPdf.dataUrl, uploadDate, 'protocolo_ficha');
+          next.fichaOficialPdf = { ...p.fichaOficialPdf, id: fichaId, dataUrl: '' };
+        } else {
+          next.fichaOficialPdf = { ...p.fichaOficialPdf, id: fichaId };
+        }
+      }
+
+      if (p.documentoAnexo) {
+        const anxId = p.documentoAnexo.id || `prot-anx-${cleanProt}`;
+        if (p.documentoAnexo.dataUrl && p.documentoAnexo.dataUrl.length > 500) {
+          persistDocEntry(anxId, p.documentoAnexo.nome, p.documentoAnexo.tamanho, 'application/pdf', p.documentoAnexo.dataUrl, uploadDate, 'protocolo_anexo');
+          next.documentoAnexo = { ...p.documentoAnexo, id: anxId, dataUrl: '' };
+        } else {
+          next.documentoAnexo = { ...p.documentoAnexo, id: anxId };
+        }
+      }
+
+      if (Array.isArray(p.anexos) && p.anexos.length > 0) {
+        next.anexos = p.anexos.map((anx, idx) => {
+          if (!anx) return anx;
+          const anxId = anx.id || `prot-anx-${cleanProt}-${idx}`;
+          if (anx.urlPreview && anx.urlPreview.length > 500) {
+            persistDocEntry(anxId, anx.nomeOriginal, anx.tamanhoFormatado, anx.tipoMime || 'application/pdf', anx.urlPreview, uploadDate, 'protocolo_anexos');
+            return { ...anx, id: anxId, urlPreview: '' };
+          }
+          return { ...anx, id: anxId };
+        });
+      }
+
+      if (p.dadosCriacaoEntidade?.documentoPdf) {
+        const entDoc = p.dadosCriacaoEntidade.documentoPdf;
+        const entDocId = entDoc.id || `prot-ent-${cleanProt}`;
+        if (entDoc.dataUrl && entDoc.dataUrl.length > 500) {
+          persistDocEntry(entDocId, entDoc.nome, entDoc.tamanho, 'application/pdf', entDoc.dataUrl, uploadDate, 'protocolo_ent_doc');
+          next.dadosCriacaoEntidade = {
+            ...p.dadosCriacaoEntidade,
+            documentoPdf: { ...entDoc, id: entDocId, dataUrl: '' }
+          };
+        } else {
+          next.dadosCriacaoEntidade = {
+            ...p.dadosCriacaoEntidade,
+            documentoPdf: { ...entDoc, id: entDocId }
+          };
+        }
+      }
+
+      return next;
     });
 
     safeLocalStorageSet(LOCALSTORAGE_KEY_PROTOCOLS, safeList);
@@ -2999,13 +3219,26 @@ export const createNewProtocol = (data: {
       })
     : data.mensagem.trim();
 
-  // 1. Identifica documento ou PDF anexado pelo munícipe
-  const docAnexo = data.dadosCriacaoEntidade?.documentoPdf || (data.anexos && data.anexos.length > 0 ? {
-    nome: data.anexos[0].nomeOriginal,
-    tamanho: data.anexos[0].tamanhoFormatado,
-    dataUrl: data.anexos[0].urlPreview,
-    dataUpload: nowStr
-  } : undefined);
+  // 1. Identifica documento ou PDF anexado pelo munícipe (preservando ID rastreável)
+  const rawEntDoc = data.dadosCriacaoEntidade?.documentoPdf;
+  const firstAnx = data.anexos && data.anexos.length > 0 ? data.anexos[0] : undefined;
+  const docAnexo = rawEntDoc
+    ? {
+        id: rawEntDoc.id || firstAnx?.id || `prot-anx-${numProtocolo}`,
+        nome: rawEntDoc.nome,
+        tamanho: rawEntDoc.tamanho,
+        dataUrl: rawEntDoc.dataUrl,
+        dataUpload: rawEntDoc.dataUpload || nowStr
+      }
+    : firstAnx
+      ? {
+          id: firstAnx.id || `prot-anx-${numProtocolo}`,
+          nome: firstAnx.nomeOriginal,
+          tamanho: firstAnx.tamanhoFormatado,
+          dataUrl: firstAnx.urlPreview,
+          dataUpload: nowStr
+        }
+      : undefined;
 
   // 2. Ficha Oficial: gerada pelo sistema com carimbo municipal e título adequado ao canal de proveniência
   let fichaOficialPdf: { nome: string; tamanho: string; dataUrl?: string; dataUpload?: string } | undefined;
@@ -3100,7 +3333,7 @@ export const createNewProtocol = (data: {
       ...data.dadosCriacaoEntidade,
       foto_url: fotoEstabelecimento || data.dadosCriacaoEntidade.foto_url,
       imagens: fotoEstabelecimento ? [fotoEstabelecimento, ...(data.dadosCriacaoEntidade.imagens || [])] : data.dadosCriacaoEntidade.imagens,
-      documentoPdf: docAnexo || fichaOficialPdf
+      documentoPdf: docAnexo
     } : undefined,
     historicoTramitacao: [
       {
@@ -3131,7 +3364,16 @@ export const createNewProtocol = (data: {
     prioridade: data.prioridade || 'Média',
     assunto: data.assunto.trim(),
     descricao: mensagemCompleta,
-    dadosCriacaoEntidade: data.dadosCriacaoEntidade
+    dadosCriacaoEntidade: newProtocol.dadosCriacaoEntidade,
+    anexos: newProtocol.anexos,
+    documentoAnexo: docAnexo,
+    fichaOficialPdf,
+    fotoUrl: fotoEstabelecimento,
+    canalOrigem: data.canalOrigem,
+    conselhoAlvo: data.conselhoAlvo,
+    nomeConselhoAlvo: data.nomeConselhoAlvo,
+    organizacaoRepresentada: data.organizacaoRepresentada,
+    setorResponsavel: destInfo.nome
   }).then(res => {
     if (res && (res.numeroProtocolo || res.id)) {
       if (res.numeroProtocolo) newProtocol.protocolo = res.numeroProtocolo;
@@ -3157,6 +3399,7 @@ export const createNewProtocol = (data: {
       tipoComunicado: 'SMS de Notificação de Protocolo',
       assunto: `REQUERIMENTO: ${numProtocolo} - ${data.assunto}`,
       documentoPdf: fichaOficialPdf || docAnexo,
+      anexos: newProtocol.anexos,
       documentoAnexo: docAnexo,
       fichaOficialPdf: fichaOficialPdf,
       fotoUrl: fotoEstabelecimento,
@@ -3236,13 +3479,26 @@ export const addProtocolo = (params: AddProtocoloParams): CitizenProtocol => {
     setorResponsavel: destInfo.nome
   });
 
-  // 1. Identifica documento ou PDF anexado pelo munícipe
-  const docAnexo = params.dadosCriacaoEntidade?.documentoPdf || (params.anexos && params.anexos.length > 0 ? {
-    nome: params.anexos[0].nomeOriginal,
-    tamanho: params.anexos[0].tamanhoFormatado,
-    dataUrl: params.anexos[0].urlPreview,
-    dataUpload: nowStr
-  } : undefined);
+  // 1. Identifica documento ou PDF anexado pelo munícipe (preservando ID rastreável)
+  const rawEntDoc = params.dadosCriacaoEntidade?.documentoPdf;
+  const firstAnx = params.anexos && params.anexos.length > 0 ? params.anexos[0] : undefined;
+  const docAnexo = rawEntDoc
+    ? {
+        id: rawEntDoc.id || firstAnx?.id || `prot-anx-${numProtocolo}`,
+        nome: rawEntDoc.nome,
+        tamanho: rawEntDoc.tamanho,
+        dataUrl: rawEntDoc.dataUrl,
+        dataUpload: rawEntDoc.dataUpload || nowStr
+      }
+    : firstAnx
+      ? {
+          id: firstAnx.id || `prot-anx-${numProtocolo}`,
+          nome: firstAnx.nomeOriginal,
+          tamanho: firstAnx.tamanhoFormatado,
+          dataUrl: firstAnx.urlPreview,
+          dataUpload: nowStr
+        }
+      : undefined;
 
   // 2. Ficha Oficial: SEMPRE gerada com todos os dados da ficha de requerimento e carimbo municipal
   let fichaOficialPdf: { nome: string; tamanho: string; dataUrl?: string; dataUpload?: string } | undefined;
@@ -3322,7 +3578,7 @@ export const addProtocolo = (params: AddProtocoloParams): CitizenProtocol => {
       foto_url: params.dadosCriacaoEntidade.foto_url,
       imagens: params.dadosCriacaoEntidade.foto_url ? [params.dadosCriacaoEntidade.foto_url, ...(params.dadosCriacaoEntidade.imagens || [])] : params.dadosCriacaoEntidade.imagens,
       observacoesTecnicas: params.dadosCriacaoEntidade.observacoes || params.dadosCriacaoEntidade.observacoesTecnicas || '',
-      documentoPdf: fichaOficialPdf || docAnexo
+      documentoPdf: docAnexo
     } : undefined,
     historicoTramitacao: [
       {
@@ -3352,7 +3608,12 @@ export const addProtocolo = (params: AddProtocoloParams): CitizenProtocol => {
     prioridade: params.prioridade || 'Alta',
     assunto: assuntoFinal,
     descricao: mensagemFinal,
-    dadosCriacaoEntidade: params.dadosCriacaoEntidade
+    dadosCriacaoEntidade: newProtocol.dadosCriacaoEntidade,
+    anexos: newProtocol.anexos,
+    documentoAnexo: docAnexo,
+    fichaOficialPdf,
+    fotoUrl: fotoEstabelecimento,
+    setorResponsavel: destInfo.nome
   }).then(res => {
     if (res && (res.numeroProtocolo || res.id)) {
       if (res.numeroProtocolo) newProtocol.protocolo = res.numeroProtocolo;
@@ -3379,6 +3640,7 @@ export const addProtocolo = (params: AddProtocoloParams): CitizenProtocol => {
       assunto: `REQUERIMENTO: ${numProtocolo} - ${assuntoFinal}`,
       mensagem: mensagemFinal,
       documentoPdf: fichaOficialPdf || docAnexo,
+      anexos: newProtocol.anexos,
       documentoAnexo: docAnexo,
       fichaOficialPdf: fichaOficialPdf,
       fotoUrl: fotoEstabelecimento,
@@ -3613,38 +3875,106 @@ export const cadastrarEntidadePorProtocolo = (
 
     // 1. Registar no Módulo Unificado de Instituições Municipais (InstituicaoMunicipal)
     const instituicoes = getStoredInstituicoes();
-    
-    let catInst: InstituicaoMunicipal['categoria'] = 'outra';
-    let areaSetorial: 'Educação' | 'Saúde' | 'Infraestruturas' | 'Serviços Municipais' | 'Ambiente' | 'Proteção Civil' = 'Serviços Municipais';
 
-    if (dados.tipoEntidade === 'escola') {
-      catInst = 'escola';
-      areaSetorial = 'Educação';
-    } else if (dados.tipoEntidade === 'hospital') {
-      catInst = 'hospital';
-      areaSetorial = 'Saúde';
-    } else if (dados.tipoEntidade === 'centro_saude') {
-      catInst = 'centro_saude';
-      areaSetorial = 'Saúde';
-    } else if (dados.tipoEntidade === 'mercado') {
-      catInst = 'mercado';
-      areaSetorial = 'Serviços Municipais';
-    } else if (dados.tipoEntidade === 'cantina' || dados.tipoEntidade === 'loja') {
-      catInst = 'cantina';
-      areaSetorial = 'Serviços Municipais';
-    } else if (dados.tipoEntidade === 'armazem') {
-      catInst = 'armazem';
-      areaSetorial = 'Infraestruturas';
+    // Resolver Direção Canónica de destino para o registo
+    const rawContext = `${prot.direcaoDestinoId || ''} ${prot.categoria || ''} ${prot.setorResponsavel || ''}`.toLowerCase();
+    let dirConfigId: string = '';
+    const tipo = dados.tipoEntidade;
+
+    if (tipo === 'escola') dirConfigId = 'educacao';
+    else if (tipo === 'hospital' || tipo === 'centro_saude') dirConfigId = 'saude';
+    else if (['mercado', 'loja', 'cantina', 'armazem', 'restaurante', 'empresa', 'igreja'].includes(tipo)) {
+      if (rawContext.includes('fiscal') && tipo === 'mercado') dirConfigId = 'fiscalizacao';
+      else dirConfigId = 'promocao';
+    }
+    else if (['social', 'orfanato', 'lar', 'centro_apoio', 'caridade', 'abrigo'].includes(tipo)) dirConfigId = 'social';
+    else if (tipo === 'associacao') dirConfigId = rawContext.includes('cultur') || rawContext.includes('juvent') ? 'cultura' : 'social';
+    else if (['transporte', 'paragem', 'terminal', 'rota', 'transportadora', 'taxi'].includes(tipo)) dirConfigId = 'transportes';
+    else if (['cultura', 'clube', 'campo', 'centro_cultural', 'turismo', 'centro_juvenil'].includes(tipo)) dirConfigId = 'cultura';
+    else if (['energia', 'chafariz', 'furo', 'reservatorio'].includes(tipo)) dirConfigId = 'energia';
+    else if (['infraestruturas', 'obra', 'habitacao', 'espaco_verde', 'saneamento', 'equipamento_urbano'].includes(tipo)) {
+      dirConfigId = rawContext.includes('fiscal') && tipo === 'obra' ? 'fiscalizacao' : 'infraestruturas';
+    }
+    else if (['agricultura', 'cooperativa', 'fazenda', 'produtor', 'pesca', 'pecuaria'].includes(tipo)) dirConfigId = 'agricultura';
+    else if (['fiscalizacao', 'estabelecimento', 'processo'].includes(tipo)) dirConfigId = 'fiscalizacao';
+
+    if (!dirConfigId) {
+      if (rawContext.includes('transp') || rawContext.includes('dmttm')) dirConfigId = 'transportes';
+      else if (rawContext.includes('cultur') || rawContext.includes('desport') || rawContext.includes('turismo')) dirConfigId = 'cultura';
+      else if (rawContext.includes('social') || rawContext.includes('dmas')) dirConfigId = 'social';
+      else if (rawContext.includes('energ') || rawContext.includes('água') || rawContext.includes('agua') || rawContext.includes('dmea')) dirConfigId = 'energia';
+      else if (rawContext.includes('infraest') || rawContext.includes('obra') || rawContext.includes('urban') || rawContext.includes('habit') || rawContext.includes('ambient')) dirConfigId = 'infraestruturas';
+      else if (rawContext.includes('agri') || rawContext.includes('pesca') || rawContext.includes('pecu') || rawContext.includes('dmapp')) dirConfigId = 'agricultura';
+      else if (rawContext.includes('fiscal') || rawContext.includes('dmf')) dirConfigId = 'fiscalizacao';
+      else if (rawContext.includes('promo') || rawContext.includes('comérc') || rawContext.includes('comerc') || rawContext.includes('econ')) dirConfigId = 'promocao';
     }
 
+    let catInst: InstituicaoMunicipal['categoria'] = 'outra';
+    let areaSetorial: InstituicaoMunicipal['area_setorial'] = 'Serviços Municipais';
+    let direcaoNomeFinal = DIRECAO_CONFIGS[dirConfigId]?.nomeDirecao || prot.setorResponsavel || 'Administração Municipal de Cacuaco';
+
+    if (tipo === 'escola') {
+      catInst = 'escola';
+      areaSetorial = 'Educação';
+      direcaoNomeFinal = 'Direção Municipal da Educação';
+    } else if (tipo === 'hospital') {
+      catInst = 'hospital';
+      areaSetorial = 'Saúde';
+      direcaoNomeFinal = 'Direção Municipal da Saúde';
+    } else if (tipo === 'centro_saude') {
+      catInst = 'centro_saude';
+      areaSetorial = 'Saúde';
+      direcaoNomeFinal = 'Direção Municipal da Saúde';
+    } else if (tipo === 'mercado') {
+      catInst = 'mercado';
+      areaSetorial = 'Serviços Municipais';
+    } else if (tipo === 'cantina' || tipo === 'restaurante') {
+      catInst = 'cantina';
+      areaSetorial = 'Serviços Municipais';
+    } else if (tipo === 'loja' || tipo === 'empresa') {
+      catInst = 'loja';
+      areaSetorial = 'Serviços Municipais';
+    } else if (tipo === 'armazem') {
+      catInst = 'armazem';
+      areaSetorial = 'Infraestruturas';
+    } else if (tipo === 'igreja') {
+      catInst = 'igreja';
+      areaSetorial = 'Comunidade e Cultura';
+    } else if (dirConfigId === 'transportes') {
+      catInst = 'transporte';
+      areaSetorial = 'Serviços Municipais';
+    } else if (dirConfigId === 'social') {
+      catInst = 'social';
+      areaSetorial = 'Comunidade e Cultura';
+    } else if (dirConfigId === 'cultura') {
+      catInst = 'cultura';
+      areaSetorial = 'Comunidade e Cultura';
+    } else if (dirConfigId === 'energia') {
+      catInst = 'energia';
+      areaSetorial = 'Energia e Águas';
+    } else if (dirConfigId === 'infraestruturas') {
+      catInst = 'infraestruturas';
+      areaSetorial = 'Infraestruturas';
+    } else if (dirConfigId === 'agricultura') {
+      catInst = tipo === 'pesca' ? 'pesca' : 'cooperativa';
+      areaSetorial = tipo === 'pesca' ? 'Pescas e Recursos Marinhos' : 'Serviços Municipais';
+    } else if (dirConfigId === 'fiscalizacao') {
+      catInst = 'fiscalizacao';
+      areaSetorial = 'Serviços Municipais';
+    }
+
+    const defaultDirectorImg = getDefaultDirectorPhoto(Date.now() % 5);
     const novaInstituicao: InstituicaoMunicipal = {
       id: entityId,
       categoria: catInst,
       nome: dados.nomeEntidade,
       sigla: dados.sigla || '',
       tipo_gestao: dados.tipoGestao || 'privada',
-      nivel_ensino_ou_especialidade: dados.nivelEnsinoOuEspecialidade || (dados.tipoEntidade === 'escola' ? 'Ensino Geral' : 'Atendimento Geral'),
+      nivel_ensino_ou_especialidade: dados.nivelEnsinoOuEspecialidade || (tipo === 'escola' ? 'Ensino Geral' : 'Atendimento Geral'),
       area_setorial: areaSetorial,
+      direcao_id: dirConfigId || undefined,
+      direcao_nome: direcaoNomeFinal,
+      protocolo_origem: prot.protocolo,
       turnos_ou_horario: dados.turnosOuHorario && dados.turnosOuHorario.length > 0 ? dados.turnosOuHorario : ['Manhã', 'Tarde'],
       localizacao: {
         distrito: dados.distrito || prot.distrito,
@@ -3655,9 +3985,18 @@ export const cadastrarEntidadePorProtocolo = (
         {
           cargo: dados.responsavelCargo || 'Director Geral / Responsável',
           nome: dados.responsavelNome || prot.cidadaoNome,
-          estado: 'Em Exercício de Funções'
+          estado: 'Em Exercício de Funções',
+          foto: defaultDirectorImg
         }
       ],
+      director: {
+        nome: dados.responsavelNome || prot.cidadaoNome,
+        cargo: dados.responsavelCargo || 'Director Geral / Responsável',
+        fotoUrl: defaultDirectorImg,
+        foto: defaultDirectorImg
+      },
+      responsavelNome: dados.responsavelNome || prot.cidadaoNome,
+      responsavelCargo: dados.responsavelCargo || 'Director Geral / Responsável',
       cursos_ou_servicos: dados.cursosOuServicos && dados.cursosOuServicos.length > 0 ? dados.cursosOuServicos : ['Serviços Gerais Autorizados'],
       infraestruturas: dados.infraestruturas && dados.infraestruturas.length > 0 ? dados.infraestruturas : ['Instalações Aprovadas por Vistoria'],
       estatisticas: {
@@ -3670,7 +4009,7 @@ export const cadastrarEntidadePorProtocolo = (
         email: dados.email || prot.cidadaoEmail || 'geral@cacuaco.gov.ao',
         horario_atendimento: (dados.turnosOuHorario && dados.turnosOuHorario.join(', ')) || '08:00 - 17:00'
       },
-      foto_url: dados.foto_url,
+      foto_url: dados.foto_url || defaultDirectorImg,
       imagens: dados.foto_url ? [dados.foto_url, ...(dados.imagens || [])] : (dados.imagens || []),
       status_operacional: 'Ativa',
       approval_status: 'Publicado',
@@ -3680,6 +4019,7 @@ export const cadastrarEntidadePorProtocolo = (
     };
 
     saveInstituicoesList([novaInstituicao, ...instituicoes]);
+    apiCriarInstituicao(novaInstituicao).catch(() => {});
 
     // 2. Se for Escola, registar também no catálogo de Escolas
     if (dados.tipoEntidade === 'escola') {
@@ -3763,32 +4103,61 @@ export const cadastrarEntidadePorProtocolo = (
       saveHealthFacilities([novaUnidade, ...healthList]);
     }
 
-    // 2.2 Se for Mercado ou Estabelecimento Comercial, registar na Direção de Promoção Económica
-    if (dados.tipoEntidade === 'mercado' || dados.tipoEntidade === 'loja' || dados.tipoEntidade === 'cantina' || dados.tipoEntidade === 'armazem' || dados.tipoEntidade === 'restaurante') {
-      addDirecaoEntidade('promocao', {
-        dirId: 'promocao',
+    // 2.2 Para TODAS as Direções Executivas com catálogo em DIRECAO_CONFIGS
+    // (Promoção Económica, Ação Social, Transportes, Cultura, Energia e Águas, Infraestruturas, Agricultura, Fiscalização)
+    if (dirConfigId && DIRECAO_CONFIGS[dirConfigId]) {
+      const dirConfig = DIRECAO_CONFIGS[dirConfigId];
+      const matchingCat = dirConfig.categorias.find(
+        c => c.id !== 'todos' && (c.id === dados.tipoEntidade || c.singularLabel.toLowerCase().includes(dados.tipoEntidade.replace(/_/g, ' ')))
+      ) || dirConfig.categorias.find(c => c.id !== 'todos');
+      const catIdFinal = matchingCat ? matchingCat.id : 'outro';
+      const catLabelFinal = matchingCat ? matchingCat.singularLabel : (dados.nivelEnsinoOuEspecialidade || dirConfig.nomeDirecao);
+
+      const defaultRotuloMap: Record<string, string> = {
+        promocao: dados.tipoEntidade === 'mercado' ? 'Bancadas Ativas' : 'Capacidade de Atendimento',
+        social: 'Utentes / Beneficiários',
+        transportes: 'Frota / Capacidade Diária',
+        cultura: 'Capacidade / Associados',
+        energia: 'Pontos de Abastecimento',
+        infraestruturas: 'Área / Beneficiários',
+        agricultura: 'Membros / Hectares',
+        fiscalizacao: 'Área / Processos'
+      };
+
+      addDirecaoEntidade(dirConfigId, {
+        id: entityId,
+        dirId: dirConfigId,
         nome: dados.nomeEntidade,
-        categoria: dados.tipoEntidade,
-        categoriaLabel: dados.tipoEntidade === 'mercado' ? 'Mercado Municipal' : dados.tipoEntidade === 'cantina' ? 'Cantina / Minimercado' : dados.tipoEntidade === 'loja' ? 'Loja Comercial' : 'Estabelecimento Comercial',
+        categoria: catIdFinal,
+        categoriaLabel: catLabelFinal,
         tipoGestao: (dados.tipoGestao as any) || 'privada',
         distrito: dados.distrito || prot.distrito || 'Cacuaco Sede',
         bairro: dados.bairro || prot.bairro || 'Vila Sede',
         rua: dados.rua || 'Rua Principal',
         responsavelNome: dados.responsavelNome || prot.cidadaoNome,
-        responsavelCargo: dados.responsavelCargo || 'Gerente / Responsável',
+        responsavelCargo: dados.responsavelCargo || 'Director / Responsável',
+        responsavelFoto: defaultDirectorImg,
+        fotoUrl: defaultDirectorImg,
+        director: {
+          nome: dados.responsavelNome || prot.cidadaoNome,
+          cargo: dados.responsavelCargo || 'Director / Responsável',
+          fotoUrl: defaultDirectorImg,
+          foto: defaultDirectorImg
+        },
         telefone: dados.telefone || prot.cidadaoTelefone || '+244 923 000 000',
-        email: dados.email || prot.cidadaoEmail || 'comercio.cacuaco@gov.ao',
-        horario: dados.turnosOuHorario && dados.turnosOuHorario.length > 0 ? dados.turnosOuHorario.join(' | ') : '08:00 - 18:00',
+        email: dados.email || prot.cidadaoEmail || 'geral@cacuaco.gov.ao',
+        horario: dados.turnosOuHorario && dados.turnosOuHorario.length > 0 ? dados.turnosOuHorario.join(' | ') : '08:00 - 17:00',
         foto_url: dados.foto_url,
         imagens: dados.foto_url ? [dados.foto_url, ...(dados.imagens || [])] : (dados.imagens || []),
         status: 'Ativo',
         indicadorPrincipal: {
-          valor: dados.capacidadeQtd || (dados.tipoEntidade === 'mercado' ? 250 : 35),
-          rotulo: dados.tipoEntidade === 'mercado' ? 'Bancadas Ativas' : 'Capacidade de Atendimento'
+          valor: dados.capacidadeQtd || (dados.tipoEntidade === 'mercado' ? 250 : 50),
+          rotulo: defaultRotuloMap[dirConfigId] || 'Capacidade / Utentes'
         },
-        servicos: dados.cursosOuServicos && dados.cursosOuServicos.length > 0 ? dados.cursosOuServicos : ['Comércio e Atendimento ao Munícipe'],
-        infraestruturas: dados.infraestruturas && dados.infraestruturas.length > 0 ? dados.infraestruturas : ['Espaço Comercial Climatizado'],
-        detalhesTexto: `Estabelecimento comercial regularizado e homologado sob o processo oficial ${prot.protocolo}.`
+        servicos: dados.cursosOuServicos && dados.cursosOuServicos.length > 0 ? dados.cursosOuServicos : ['Atendimento e Serviços Licenciados'],
+        infraestruturas: dados.infraestruturas && dados.infraestruturas.length > 0 ? dados.infraestruturas : ['Instalações Homologadas'],
+        detalhesTexto: dados.observacoesTecnicas || `Instituição regularizada e homologada sob o processo oficial ${prot.protocolo} na ${dirConfig.nomeDirecao}.`,
+        nifOuAlvara: `LIC-${dirConfigId.toUpperCase().slice(0, 4)}-${prot.protocolo.slice(-6)}`
       });
     }
 
@@ -5519,59 +5888,78 @@ export const getStoredComunicadosInstitucionais = (
 
 export const saveStoredComunicadosInstitucionais = (list: ComunicadoInstitucional[]): void => {
   try {
-    // 1. Assegurar cópia no IndexedDB para anexos volumosos
-    list.forEach(c => {
-      if (c.documentoPdf && c.documentoPdf.dataUrl && c.documentoPdf.dataUrl.length > 1000) {
-        import('../utils/attachmentStorage').then(({ salvarAnexoNoStorage }) => {
-          salvarAnexoNoStorage({
-            id: `com-doc-${c.id || c.numeroOficio}`,
-            nome: c.documentoPdf!.nome,
-            tamanho: c.documentoPdf!.tamanho || '1.20 MB',
-            tamanhoBytes: c.documentoPdf!.dataUrl.length,
-            tipoMime: 'application/pdf',
-            dataUrl: c.documentoPdf!.dataUrl,
-            dataUpload: c.dataEnvio || new Date().toLocaleDateString('pt-PT'),
-            origem: 'comunicado'
-          }).catch(() => {});
+    const persistDoc = (
+      id: string,
+      nome: string,
+      tamanho: string,
+      tipoMime: string,
+      dataUrl: string,
+      dataUpload: string,
+      origem: string
+    ) => {
+      import('../utils/attachmentStorage').then(({ salvarAnexoNoStorage }) => {
+        salvarAnexoNoStorage({
+          id,
+          nome,
+          tamanho: tamanho || '1.00 MB',
+          tamanhoBytes: dataUrl.length,
+          tipoMime: tipoMime || 'application/pdf',
+          dataUrl,
+          dataUpload,
+          origem
         }).catch(() => {});
-      }
-    });
+      }).catch(() => {});
+    };
 
-    // 2. Prevenir estouro de quota do LocalStorage (5MB) mantendo ID para recuperação
+    // Prevenir estouro de quota do LocalStorage (5MB) mantendo IDs para recuperação de ficha e anexos
     const safeList = list.map(c => {
-      if (!c.documentoPdf) return c;
-      const docStorageId = c.documentoPdf.id || `com-doc-${(c.id || c.numeroOficio).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+      const cleanId = (c.id || c.numeroOficio || 'COM').replace(/[^a-zA-Z0-9_-]/g, '_');
+      const uploadDate = c.dataEnvio || new Date().toLocaleDateString('pt-PT');
+      const next: ComunicadoInstitucional = { ...c };
 
-      if (c.documentoPdf.dataUrl && c.documentoPdf.dataUrl.length > 1000) {
-        import('../utils/attachmentStorage').then(({ salvarAnexoNoStorage }) => {
-          salvarAnexoNoStorage({
-            id: docStorageId,
-            nome: c.documentoPdf!.nome,
-            tamanho: c.documentoPdf!.tamanho || '1.20 MB',
-            tamanhoBytes: c.documentoPdf!.dataUrl.length,
-            tipoMime: 'application/pdf',
-            dataUrl: c.documentoPdf!.dataUrl,
-            dataUpload: c.dataEnvio || new Date().toLocaleDateString('pt-PT'),
-            origem: 'comunicado'
-          }).catch(() => {});
-        }).catch(() => {});
-
-        return {
-          ...c,
-          documentoPdf: {
-            ...c.documentoPdf,
-            id: docStorageId,
-            dataUrl: '' // Seguro no IndexedDB / Cache de Memória
-          }
-        };
-      }
-      return {
-        ...c,
-        documentoPdf: {
-          ...c.documentoPdf,
-          id: docStorageId
+      if (c.documentoPdf) {
+        const docStorageId = c.documentoPdf.id || `com-doc-${cleanId}`;
+        if (c.documentoPdf.dataUrl && c.documentoPdf.dataUrl.length > 1000) {
+          persistDoc(docStorageId, c.documentoPdf.nome, c.documentoPdf.tamanho, 'application/pdf', c.documentoPdf.dataUrl, uploadDate, 'comunicado');
+          next.documentoPdf = { ...c.documentoPdf, id: docStorageId, dataUrl: '' };
+        } else {
+          next.documentoPdf = { ...c.documentoPdf, id: docStorageId };
         }
-      };
+      }
+
+      if (c.documentoAnexo) {
+        const anxId = c.documentoAnexo.id || `com-anx-${cleanId}`;
+        if (c.documentoAnexo.dataUrl && c.documentoAnexo.dataUrl.length > 500) {
+          persistDoc(anxId, c.documentoAnexo.nome, c.documentoAnexo.tamanho, 'application/pdf', c.documentoAnexo.dataUrl, uploadDate, 'comunicado_anexo');
+          next.documentoAnexo = { ...c.documentoAnexo, id: anxId, dataUrl: '' };
+        } else {
+          next.documentoAnexo = { ...c.documentoAnexo, id: anxId };
+        }
+      }
+
+      if (c.fichaOficialPdf) {
+        const fichaId = c.fichaOficialPdf.id || `com-ficha-${cleanId}`;
+        if (c.fichaOficialPdf.dataUrl && c.fichaOficialPdf.dataUrl.length > 500) {
+          persistDoc(fichaId, c.fichaOficialPdf.nome, c.fichaOficialPdf.tamanho, 'application/pdf', c.fichaOficialPdf.dataUrl, uploadDate, 'comunicado_ficha');
+          next.fichaOficialPdf = { ...c.fichaOficialPdf, id: fichaId, dataUrl: '' };
+        } else {
+          next.fichaOficialPdf = { ...c.fichaOficialPdf, id: fichaId };
+        }
+      }
+
+      if (Array.isArray(c.anexos) && c.anexos.length > 0) {
+        next.anexos = c.anexos.map((a, idx) => {
+          if (!a) return a;
+          const aId = a.id || `com-anxs-${cleanId}-${idx}`;
+          if (a.urlPreview && a.urlPreview.length > 500) {
+            persistDoc(aId, a.nomeOriginal, a.tamanhoFormatado, a.tipoMime || 'application/pdf', a.urlPreview, uploadDate, 'comunicado_anexos');
+            return { ...a, id: aId, urlPreview: '' };
+          }
+          return { ...a, id: aId };
+        });
+      }
+
+      return next;
     });
 
     safeLocalStorageSet(LOCALSTORAGE_KEY_COMUNICADOS, safeList);
@@ -5609,6 +5997,7 @@ export const addComunicadoInstitucional = (
     : (dados.status || 'Recebido');
 
   const docId = dados.documentoPdf?.id || `com-doc-${dados.direcaoDestinoId || 'geral'}-${Date.now()}`;
+  const anexoId = dados.documentoAnexo?.id || `com-anx-${dados.direcaoDestinoId || 'geral'}-${Date.now()}`;
 
   const novo: ComunicadoInstitucional = {
     ...dados,
@@ -5622,8 +6011,15 @@ export const addComunicadoInstitucional = (
       ...dados.documentoPdf,
       id: docId
     } : undefined,
+    documentoAnexo: dados.documentoAnexo ? {
+      ...dados.documentoAnexo,
+      id: anexoId
+    } : undefined,
     smsEntregue: dados.canal === 'sms' ? true : dados.smsEntregue,
-    smsOperadora: dados.canal === 'sms' ? (dados.smsOperadora || 'Unitel') : dados.smsOperadora,
+    smsOperadora:
+      dados.canal === 'sms'
+        ? (dados.smsOperadora || (dados.destinatarioTipo === 'atendente' ? undefined : 'Unitel'))
+        : dados.smsOperadora,
     smsDataEntrega: dados.canal === 'sms' ? `${dataEnvio} às ${horaEnvio} (Rede GSM Confirmada)` : dados.smsDataEntrega
   };
 
@@ -5642,6 +6038,20 @@ export const addComunicadoInstitucional = (
       }).catch(() => {});
     }).catch(() => {});
   }
+  if (dados.documentoAnexo && dados.documentoAnexo.dataUrl && dados.documentoAnexo.dataUrl.length > 500) {
+    import('../utils/attachmentStorage').then(({ salvarAnexoNoStorage }) => {
+      salvarAnexoNoStorage({
+        id: anexoId,
+        nome: dados.documentoAnexo!.nome,
+        tamanho: dados.documentoAnexo!.tamanho || '1.00 MB',
+        tamanhoBytes: dados.documentoAnexo!.dataUrl.length,
+        tipoMime: 'application/pdf',
+        dataUrl: dados.documentoAnexo!.dataUrl,
+        dataUpload: `${dataEnvio} ${horaEnvio}`,
+        origem: 'comunicado_anexo'
+      }).catch(() => {});
+    }).catch(() => {});
+  }
 
   const updated = [novo, ...list];
   saveStoredComunicadosInstitucionais(updated);
@@ -5653,7 +6063,16 @@ export const addComunicadoInstitucional = (
       ...novo.documentoPdf,
       id: docId,
       dataUrl: (novo.documentoPdf.dataUrl && novo.documentoPdf.dataUrl.length > 200000) ? '' : novo.documentoPdf.dataUrl
-    } : undefined
+    } : undefined,
+    documentoAnexo: novo.documentoAnexo ? {
+      ...novo.documentoAnexo,
+      id: anexoId,
+      dataUrl: (novo.documentoAnexo.dataUrl && novo.documentoAnexo.dataUrl.length > 200000) ? '' : novo.documentoAnexo.dataUrl
+    } : undefined,
+    anexos: Array.isArray(novo.anexos) ? novo.anexos.map(a => ({
+      ...a,
+      urlPreview: (a.urlPreview && a.urlPreview.length > 200000) ? '' : a.urlPreview
+    })) : undefined
   };
   apiSalvarComunicado(fsSafeNovo).catch(e => console.warn('Erro ao guardar comunicado no Firestore:', e));
   return novo;

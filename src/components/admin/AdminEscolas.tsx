@@ -73,6 +73,8 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
   const [directorCargo, setDirectorCargo] = useState('Director Geral');
   const [directorEstado, setDirectorEstado] = useState('Em Exercício de Funções');
   const [directorFoto, setDirectorFoto] = useState('');
+  const [proprietarioNome, setProprietarioNome] = useState('');
+  const [schoolToDelete, setSchoolToDelete] = useState<{ id: string; nome: string } | null>(null);
 
   const [cursos, setCursos] = useState('');
   const [infraestruturas, setInfraestruturas] = useState('');
@@ -123,6 +125,7 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
     setDirectorCargo('Director Geral');
     setDirectorEstado('Em Exercício de Funções');
     setDirectorFoto(getDefaultDirectorPhoto(0));
+    setProprietarioNome('');
     const defaultPhotos = getDefaultCategoryPhotos('escola');
     setFoto1(defaultPhotos[0] || '');
     setFoto2(defaultPhotos[1] || '');
@@ -159,6 +162,7 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
     setDirectorCargo(escola.director?.cargo || escola.responsavelCargo || dir?.cargo || 'Director Geral');
     setDirectorEstado(dir?.estado || 'Em Exercício de Funções');
     setDirectorFoto(escola.director?.fotoUrl || escola.director?.foto || escola.fotoUrl || dir?.foto || getDefaultDirectorPhoto(0));
+    setProprietarioNome(escola.proprietarioNome || '');
 
     const defaultPhotos = getDefaultCategoryPhotos('escola');
     const existingPhotos = escola.imagens && escola.imagens.length >= 3 
@@ -245,7 +249,7 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
     }
 
     if (!nome.trim()) {
-      alert('Por favor introduza o nome da escola.');
+      onShowFeedback('Por favor introduza o nome da escola.');
       return;
     }
 
@@ -289,6 +293,7 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
       },
       responsavelNome: directorNomeFinal,
       responsavelCargo: directorCargoFinal,
+      proprietarioNome: proprietarioNome.trim() || undefined,
       fotoUrl: directorFotoFinal,
       coordenadores: [
         {
@@ -1225,12 +1230,12 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
           <div className="space-y-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
             <h5 className="text-xs font-extrabold text-[#1054A3] uppercase tracking-wider flex items-center gap-1.5">
               <Users className="w-4 h-4 text-amber-500" />
-              <span>2. Director da Escola (Foto & Dados)</span>
+              <span>2. Director, Dono / Promotor ou Coordenador da Escola</span>
             </h5>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">Nome do Director *</label>
+                <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">Nome do Director / Coordenador *</label>
                 <input 
                   type="text"
                   value={directorNome}
@@ -1246,14 +1251,25 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
                   type="text"
                   value={directorCargo}
                   onChange={(e) => setDirectorCargo(e.target.value)}
-                  placeholder="Ex: Director Geral"
+                  placeholder="Ex: Director Geral / Coordenador"
                   className="w-full text-xs p-2.5 bg-white border border-slate-300 rounded-lg focus:border-blue-600 focus:outline-none font-medium"
                 />
               </div>
 
-              <div className="sm:col-span-2 pt-2 border-t border-slate-200">
+              <div>
+                <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">Dono / Promotor (se Privada/Comparticipada)</label>
+                <input 
+                  type="text"
+                  value={proprietarioNome}
+                  onChange={(e) => setProprietarioNome(e.target.value)}
+                  placeholder="Nome do proprietário ou entidade promotora"
+                  className="w-full text-xs p-2.5 bg-white border border-slate-300 rounded-lg focus:border-blue-600 focus:outline-none font-medium"
+                />
+              </div>
+
+              <div className="sm:col-span-3 pt-2 border-t border-slate-200">
                 <FotoUploadField
-                  label="Foto Oficial do Director"
+                  label="Foto Oficial do Director / Responsável"
                   sublabel="Upload local do ficheiro ou URL"
                   fotoUrl={directorFoto}
                   onChange={(url) => setDirectorFoto(url)}
@@ -1751,13 +1767,18 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
                     onError={(e) => { (e.target as HTMLImageElement).src = getDefaultDirectorPhoto(0); }}
                   />
                   <div className="min-w-0 flex-1">
-                    <span className="text-[9px] uppercase font-bold text-slate-500 block leading-tight">Director:</span>
+                    <span className="text-[9px] uppercase font-bold text-slate-500 block leading-tight">Director / Responsável:</span>
                     <p className="font-bold text-slate-900 text-xs truncate leading-tight">
                       {esc.director?.nome || esc.responsavelNome || dir?.nome || 'Director Nomeado'}
                     </p>
                     <p className="text-[10px] text-[#1054A3] font-semibold truncate leading-tight">
                       {esc.director?.cargo || esc.responsavelCargo || dir?.cargo || 'Director Geral'}
                     </p>
+                    {esc.proprietarioNome && esc.proprietarioNome !== (esc.director?.nome || esc.responsavelNome) && (
+                      <p className="text-[10px] text-slate-600 truncate leading-tight mt-0.5">
+                        Dono / Promotor: {esc.proprietarioNome}
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -1830,14 +1851,7 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
                   </button>
 
                   <button
-                    onClick={() => {
-                      if (window.confirm(`Tem a certeza que deseja eliminar a escola "${esc.nome}"?`)) {
-                        setEscolas(prev => prev.filter(e => e.id !== esc.id));
-                        apiData.deleteSchool(esc.id)
-                          .then(() => onShowFeedback(`Escola "${esc.nome}" eliminada com sucesso.`))
-                          .catch(e => console.warn('Erro ao eliminar:', e));
-                      }
-                    }}
+                    onClick={() => setSchoolToDelete({ id: esc.id, nome: esc.nome })}
                     className="px-2.5 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold rounded-lg flex items-center gap-1 cursor-pointer transition-colors"
                     title="Eliminar"
                   >
@@ -1940,7 +1954,7 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
                 />
                 <div className="min-w-0 flex-1">
                   <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-[#1054A3] text-white inline-block mb-0.5">
-                    Director da Escola
+                    Director / Dono / Coordenador
                   </span>
                   <p className="font-bold text-slate-900 text-sm truncate">
                     {viewingSchool.director?.nome || viewingSchool.responsavelNome || viewingSchool.coordenadores?.[0]?.nome || 'Director Nomeado'}
@@ -1948,6 +1962,11 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
                   <p className="text-[11px] text-[#1054A3] font-semibold truncate">
                     {viewingSchool.director?.cargo || viewingSchool.responsavelCargo || viewingSchool.coordenadores?.[0]?.cargo || 'Director Geral'}
                   </p>
+                  {viewingSchool.proprietarioNome && (
+                    <p className="text-[11px] text-slate-600 truncate mt-0.5">
+                      <span className="font-semibold">Dono / Promotor:</span> {viewingSchool.proprietarioNome}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -1978,6 +1997,43 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
                 className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl cursor-pointer text-xs"
               >
                 Fechar Visualização
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL DE CONFIRMAÇÃO DE ELIMINAÇÃO DE ESCOLA */}
+      {schoolToDelete && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-2xl max-w-md w-full space-y-4 animate-in zoom-in-95">
+            <h4 className="text-sm font-bold text-slate-900">Confirmar Eliminação</h4>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Tem a certeza que deseja eliminar a escola <strong>{schoolToDelete.nome}</strong> do catálogo municipal?
+            </p>
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setSchoolToDelete(null)}
+                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = schoolToDelete;
+                  setSchoolToDelete(null);
+                  const nextList = escolas.filter(e => e.id !== target.id);
+                  setEscolas(nextList);
+                  saveSchoolsList(nextList);
+                  apiData.deleteSchool(target.id)
+                    .then(() => onShowFeedback(`Escola "${target.nome}" eliminada com sucesso.`))
+                    .catch(e => console.warn('Erro ao eliminar:', e));
+                }}
+                className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl text-xs cursor-pointer"
+              >
+                Eliminar Escola
               </button>
             </div>
           </div>

@@ -33,14 +33,14 @@ import { FotoUploadField } from '../common/FotoUploadField';
 import { getDefaultDirectorPhoto } from '../../data/direcoesEntidadesData';
 import { getStoredComunicadosInstitucionais, getStoredProtocols } from '../../data/municipalStore';
 import { sortByArrivalOrder } from '../../utils/protocolDeduplication';
-import { matchesProtocolToDirecao } from '../../utils/rbac';
+import { matchesProtocolToDirecao, isMatchingDirecaoId } from '../../utils/rbac';
 import { 
-  descarregarPdfSeguro, 
+  descarregarSomenteFichaOficial,
+  descarregarAnexosEnviados,
   converterProtocoloParaPdfOptions,
   converterComunicadoParaPdfOptions,
-  extrairAnexosProtocolo,
-  extrairAnexosComunicado,
-  descarregarPdfUnificado
+  obterAnexosEnviadosProtocolo,
+  obterAnexosEnviadosComunicado
 } from '../../utils/pdfDocumentGenerator';
 
 interface AdminDirecoesProps {
@@ -126,19 +126,7 @@ export const AdminDirecoes: React.FC<AdminDirecoesProps> = ({
   // Sincronizar e bloquear no escopo da Direção do Gestor
   useEffect(() => {
     if (userDirecaoScope && direcoes.length > 0) {
-      const matched = direcoes.find(d => 
-        d.id === userDirecaoScope || 
-        (userDirecaoScope === 'educacao' && (d.id === 'dmed' || d.id === 'dme')) ||
-        (userDirecaoScope === 'saude' && d.id === 'dms') ||
-        (userDirecaoScope === 'transportes' && d.id === 'dmttm') ||
-        (userDirecaoScope === 'promocao' && d.id === 'dmpdei') ||
-        (userDirecaoScope === 'fiscalizacao' && d.id === 'dmf') ||
-        (userDirecaoScope === 'agricultura' && d.id === 'dmapp') ||
-        (userDirecaoScope === 'social' && d.id === 'dmasctjd') ||
-        (userDirecaoScope === 'ambiente' && d.id === 'dmagrs') ||
-        (userDirecaoScope === 'obras' && d.id === 'dmiuh') ||
-        (userDirecaoScope === 'energia' && d.id === 'dmea')
-      );
+      const matched = direcoes.find(d => isMatchingDirecaoId(d.id, userDirecaoScope));
       if (matched) {
         setSelectedDirecaoId(matched.id);
       }
@@ -149,36 +137,14 @@ export const AdminDirecoes: React.FC<AdminDirecoesProps> = ({
   const activeDirecao = direcoes.find(d => {
     if (selectedDirecaoId) return d.id === selectedDirecaoId;
     if (userDirecaoScope) {
-      return d.id === userDirecaoScope ||
-        (userDirecaoScope === 'educacao' && (d.id === 'dmed' || d.id === 'dme')) ||
-        (userDirecaoScope === 'saude' && d.id === 'dms') ||
-        (userDirecaoScope === 'transportes' && d.id === 'dmttm') ||
-        (userDirecaoScope === 'promocao' && d.id === 'dmpdei') ||
-        (userDirecaoScope === 'fiscalizacao' && d.id === 'dmf') ||
-        (userDirecaoScope === 'agricultura' && d.id === 'dmapp') ||
-        (userDirecaoScope === 'social' && d.id === 'dmasctjd') ||
-        (userDirecaoScope === 'ambiente' && d.id === 'dmagrs') ||
-        (userDirecaoScope === 'obras' && d.id === 'dmiuh') ||
-        (userDirecaoScope === 'energia' && d.id === 'dmea');
+      return isMatchingDirecaoId(d.id, userDirecaoScope);
     }
     return true;
   }) || direcoes[0];
 
   // Regra Estrita: SOMENTE o Gestor de Direção atribuído a ESTA direção pode editar os seus dados
   const isGestorDestaDirecao = !isEffectiveReadOnly && (userRole === 'gestor_direcao' || userRole === 'gestor_institucional') && Boolean(
-    userDirecaoScope && activeDirecao && (
-      activeDirecao.id === userDirecaoScope ||
-      (userDirecaoScope === 'educacao' && (activeDirecao.id === 'dmed' || activeDirecao.id === 'dme' || activeDirecao.id === 'educacao')) ||
-      (userDirecaoScope === 'saude' && (activeDirecao.id === 'dms' || activeDirecao.id === 'saude')) ||
-      (userDirecaoScope === 'transportes' && (activeDirecao.id === 'dmttm' || activeDirecao.id === 'transportes')) ||
-      (userDirecaoScope === 'promocao' && (activeDirecao.id === 'dmpdei' || activeDirecao.id === 'promocao')) ||
-      (userDirecaoScope === 'fiscalizacao' && (activeDirecao.id === 'dmf' || activeDirecao.id === 'fiscalizacao')) ||
-      (userDirecaoScope === 'agricultura' && (activeDirecao.id === 'dmapp' || activeDirecao.id === 'agricultura')) ||
-      (userDirecaoScope === 'social' && (activeDirecao.id === 'dmasctjd' || activeDirecao.id === 'social')) ||
-      (userDirecaoScope === 'ambiente' && (activeDirecao.id === 'dmagrs' || activeDirecao.id === 'ambiente')) ||
-      (userDirecaoScope === 'obras' && (activeDirecao.id === 'dmiuh' || activeDirecao.id === 'obras')) ||
-      (userDirecaoScope === 'energia' && (activeDirecao.id === 'dmea' || activeDirecao.id === 'energia'))
-    )
+    userDirecaoScope && activeDirecao && isMatchingDirecaoId(activeDirecao.id, userDirecaoScope)
   );
 
   const isGestorDirecao = isGestorDestaDirecao;
@@ -204,18 +170,7 @@ export const AdminDirecoes: React.FC<AdminDirecoesProps> = ({
   // Filtered Direções list
   const filteredDirecoes = direcoes.filter(d => {
     if (userDirecaoScope) {
-      const isMyDir = d.id === userDirecaoScope || 
-        (userDirecaoScope === 'educacao' && (d.id === 'dmed' || d.id === 'dme' || d.id === 'educacao')) ||
-        (userDirecaoScope === 'saude' && (d.id === 'dms' || d.id === 'saude')) ||
-        (userDirecaoScope === 'transportes' && (d.id === 'dmttm' || d.id === 'transportes')) ||
-        (userDirecaoScope === 'promocao' && (d.id === 'dmpdei' || d.id === 'promocao')) ||
-        (userDirecaoScope === 'fiscalizacao' && (d.id === 'dmf' || d.id === 'fiscalizacao')) ||
-        (userDirecaoScope === 'agricultura' && (d.id === 'dmapp' || d.id === 'agricultura')) ||
-        (userDirecaoScope === 'social' && (d.id === 'dmasctjd' || d.id === 'social')) ||
-        (userDirecaoScope === 'ambiente' && (d.id === 'dmagrs' || d.id === 'ambiente')) ||
-        (userDirecaoScope === 'obras' && (d.id === 'dmiuh' || d.id === 'obras')) ||
-        (userDirecaoScope === 'energia' && (d.id === 'dmea' || d.id === 'energia'));
-      if (!isMyDir) return false;
+      if (!isMatchingDirecaoId(d.id, userDirecaoScope)) return false;
     }
     const matchesSearch = d.nome.toLowerCase().includes(searchTerm.toLowerCase()) || 
                           d.sigla.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -481,7 +436,7 @@ export const AdminDirecoes: React.FC<AdminDirecoesProps> = ({
   const handleSalvarDirecao = (e: React.FormEvent) => {
     e.preventDefault();
     if (!isGestorDestaDirecao || !activeDirecao) {
-      alert('AÇÃO BLOQUEADA: Apenas o Gestor de Direção atribuído a esta pasta tem autorização para alterar estes dados.');
+      onShowFeedback('AÇÃO BLOQUEADA: Apenas o Gestor de Direção atribuído a esta pasta tem autorização para alterar estes dados.');
       return;
     }
 
@@ -968,11 +923,11 @@ export const AdminDirecoes: React.FC<AdminDirecoesProps> = ({
                         </div>
                       </div>
 
-                      <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between">
-                        <span className="text-[11px] text-slate-500">Dir: {escola.diretor.nome.split(' ')[0]}</span>
+                      <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                        <span className="text-[11px] text-slate-600 font-medium truncate">Dir.: {escola.diretor.nome}</span>
                         <button
                           onClick={() => setSelectedEscola(escola)}
-                          className="px-3 py-1 bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-bold rounded-lg transition-colors cursor-pointer flex items-center gap-1"
+                          className="px-3 py-1 bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-bold rounded-lg transition-colors cursor-pointer flex items-center gap-1 shrink-0"
                         >
                           <span>Ver Ficha Completa</span>
                           <ChevronRight className="w-3 h-3" />
@@ -1029,11 +984,11 @@ export const AdminDirecoes: React.FC<AdminDirecoesProps> = ({
                         </div>
                       </div>
 
-                      <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between">
-                        <span className="text-[11px] text-slate-500">Resp: {unidade.responsavel.nome.split(' ')[0]}</span>
+                      <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                        <span className="text-[11px] text-slate-600 font-medium truncate">Resp.: {unidade.responsavel.nome}</span>
                         <button
                           onClick={() => setSelectedSaude(unidade)}
-                          className="px-3 py-1 bg-teal-50 hover:bg-teal-100 text-teal-800 text-xs font-bold rounded-lg transition-colors cursor-pointer flex items-center gap-1"
+                          className="px-3 py-1 bg-teal-50 hover:bg-teal-100 text-teal-800 text-xs font-bold rounded-lg transition-colors cursor-pointer flex items-center gap-1 shrink-0"
                         >
                           <span>Ver Ficha Completa</span>
                           <ChevronRight className="w-3 h-3" />
@@ -1317,21 +1272,45 @@ export const AdminDirecoes: React.FC<AdminDirecoesProps> = ({
                             </div>
                           </div>
 
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const num = c.protocolo || c.numeroOficio || c.id;
-                              const nome = `Processo_${num.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
-                              const opts = converterComunicadoParaPdfOptions(c, activeDirecao.nome || 'Direção Municipal');
-                              const anexos = extrairAnexosComunicado(c);
-                              void descarregarPdfUnificado(opts, anexos, nome);
-                              onShowFeedback(`A descarregar PDF oficial unificado (${nome})`);
-                            }}
-                            className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 self-start sm:self-auto"
-                          >
-                            <Download className="w-3.5 h-3.5" />
-                            <span>PDF Oficial</span>
-                          </button>
+                          <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-auto">
+                            {(() => {
+                              const anexosCom = obterAnexosEnviadosComunicado(c);
+                              if (anexosCom.length === 0) return null;
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const ok = await descarregarAnexosEnviados(anexosCom);
+                                    onShowFeedback(
+                                      ok
+                                        ? `A descarregar ${anexosCom.length > 1 ? `${anexosCom.length} documentos enviados` : `documento enviado (${anexosCom[0].nome})`}.`
+                                        : 'Não foi possível localizar o ficheiro enviado pelo remetente.'
+                                    );
+                                  }}
+                                  className="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                                  title="Descarregar exclusivamente o(s) documento(s) anexado(s)"
+                                >
+                                  <Download className="w-3.5 h-3.5" />
+                                  <span>{anexosCom.length > 1 ? `Docs. Enviados (${anexosCom.length})` : 'Doc. Enviado'}</span>
+                                </button>
+                              );
+                            })()}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const num = c.protocolo || c.numeroOficio || c.id;
+                                const nome = `Ficha_Oficial_${num.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
+                                const opts = converterComunicadoParaPdfOptions(c, activeDirecao.nome || 'Direção Municipal');
+                                descarregarSomenteFichaOficial(opts, nome);
+                                onShowFeedback(`A descarregar Ficha Oficial (${nome})`);
+                              }}
+                              className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                              title="Descarregar exclusivamente a Ficha Oficial timbrada"
+                            >
+                              <FileText className="w-3.5 h-3.5" />
+                              <span>Ficha Oficial</span>
+                            </button>
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -1391,20 +1370,44 @@ export const AdminDirecoes: React.FC<AdminDirecoesProps> = ({
                             </div>
                           </div>
 
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const opts = converterProtocoloParaPdfOptions(p);
-                              const anexos = extrairAnexosProtocolo(p);
-                              const nome = `Processo_${p.protocolo.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
-                              void descarregarPdfUnificado(opts, anexos, nome);
-                              onShowFeedback(`A descarregar ficha oficial unificada do protocolo ${p.protocolo}`);
-                            }}
-                            className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 self-start sm:self-auto"
-                          >
-                            <Download className="w-3.5 h-3.5" />
-                            <span>Ficha do Processo</span>
-                          </button>
+                          <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-auto">
+                            {(() => {
+                              const anexosProt = obterAnexosEnviadosProtocolo(p);
+                              if (anexosProt.length === 0) return null;
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const ok = await descarregarAnexosEnviados(anexosProt);
+                                    onShowFeedback(
+                                      ok
+                                        ? `A descarregar ${anexosProt.length > 1 ? `${anexosProt.length} documentos anexados pelo utente` : `documento anexado (${anexosProt[0].nome})`}.`
+                                        : 'Nenhum ficheiro original anexado foi encontrado para este protocolo.'
+                                    );
+                                  }}
+                                  className="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                                  title="Descarregar exclusivamente o(s) documento(s) anexado(s) pelo requerente"
+                                >
+                                  <Download className="w-3.5 h-3.5" />
+                                  <span>{anexosProt.length > 1 ? `Docs. Anexos (${anexosProt.length})` : 'Doc. Anexo'}</span>
+                                </button>
+                              );
+                            })()}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const opts = converterProtocoloParaPdfOptions(p);
+                                const nome = `Ficha_Oficial_${p.protocolo.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
+                                descarregarSomenteFichaOficial(opts, nome);
+                                onShowFeedback(`A descarregar Ficha Oficial do protocolo ${p.protocolo}`);
+                              }}
+                              className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                              title="Descarregar exclusivamente a Ficha Oficial timbrada"
+                            >
+                              <FileText className="w-3.5 h-3.5" />
+                              <span>Ficha Oficial</span>
+                            </button>
+                          </div>
                         </div>
                       ))}
                     </div>

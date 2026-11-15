@@ -220,6 +220,7 @@ export interface InstituicaoMunicipal {
   };
   responsavelNome?: string;
   responsavelCargo?: string;
+  proprietarioNome?: string;
   fotoUrl?: string;
   cursos_ou_servicos: string[];
   infraestruturas: string[];
@@ -272,6 +273,7 @@ export interface HealthFacility {
   };
   directorNome?: string;
   directorCargo?: string;
+  proprietarioNome?: string;
   foto_url?: string;
   foto_director_url?: string;
   imagens?: string[];
@@ -346,6 +348,15 @@ export interface ComunicadoInstitucional {
     dataUrl?: string;
     dataUpload?: string;
   };
+
+  // Lista completa de documentos enviados (suporta múltiplos anexos)
+  anexos?: {
+    id: string;
+    nomeOriginal: string;
+    tamanhoFormatado: string;
+    urlPreview: string;
+    tipoMime: string;
+  }[];
 
   // Documento específico enviado pelo munícipe
   documentoAnexo?: {

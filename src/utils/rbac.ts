@@ -1,4 +1,5 @@
 import { NivelAcesso, AmbitoTipo, PermissaoAcao, UserAccountItem } from '../types';
+import { getStoredDirecaoEntidades } from '../data/direcoesEntidadesData';
 
 export type { NivelAcesso, AmbitoTipo, PermissaoAcao, UserAccountItem };
 
@@ -9,6 +10,45 @@ export interface DirecaoOption {
   iconName?: string;
 }
 
+export const normalizeDirecaoId = (dirId?: string): string => {
+  const raw = (dirId || '').toLowerCase().trim();
+  if (!raw) return '';
+  if (raw === 'dme' || raw === 'dmed' || raw === 'educacao' || raw === 'educação' || raw.includes('educa')) return 'educacao';
+  if (raw === 'dms' || raw === 'saude' || raw === 'saúde' || raw.includes('saúd') || raw.includes('saud')) return 'saude';
+  if (raw === 'dmttm' || raw === 'dmttmu' || raw === 'transportes' || raw.includes('transp') || raw.includes('tráfeg') || raw.includes('trafeg') || raw.includes('mobilid')) return 'transportes';
+  if (raw === 'dmpdei' || raw === 'promocao' || raw === 'economia' || raw === 'comercio' || raw.includes('promo') || raw.includes('económ') || raw.includes('econom') || raw.includes('comérc') || raw.includes('comerc')) return 'promocao';
+  if (raw === 'dmf' || raw === 'dmfsc' || raw === 'fiscalizacao' || raw.includes('fiscal')) return 'fiscalizacao';
+  if (raw === 'dmapp' || raw === 'agricultura' || raw.includes('agri') || raw.includes('pesca') || raw.includes('pecuár') || raw.includes('pecuar')) return 'agricultura';
+  if (raw === 'cultura' || (raw.includes('cultur') && !raw.includes('ação social') && !raw.includes('acao social'))) return 'cultura';
+  if (raw === 'dmasctjd' || raw === 'dmascjd' || raw === 'social' || raw === 'accao_social' || raw === 'acao_social' || raw.includes('social')) return 'social';
+  if (raw === 'dmagrs' || raw === 'ambiente' || raw.includes('ambient') || raw.includes('saneam')) return 'ambiente';
+  if (raw === 'dmea' || raw === 'energia' || raw.includes('energ') || raw.includes('água') || raw.includes('agua')) return 'energia';
+  if (raw === 'obras' || raw === 'infraestruturas' || raw === 'dmiuh' || raw === 'dmitahseu' || raw.includes('obra') || raw.includes('infraest') || raw.includes('urban')) return 'infraestruturas';
+  if (raw === 'gcs' || raw === 'comunicacao' || raw.includes('comunic') || raw.includes('imprensa')) return 'comunicacao';
+  return raw;
+};
+
+export const isMatchingDirecaoId = (a?: string, b?: string): boolean => {
+  if (!a || !b) return false;
+  const rawA = a.toLowerCase().trim();
+  const rawB = b.toLowerCase().trim();
+  if (rawA === rawB) return true;
+  const normA = normalizeDirecaoId(rawA);
+  const normB = normalizeDirecaoId(rawB);
+  if (normA && normB && normA === normB) return true;
+  if ((rawA === 'dmasctjd' && (normB === 'social' || normB === 'cultura')) ||
+      (rawB === 'dmasctjd' && (normA === 'social' || normA === 'cultura'))) {
+    return true;
+  }
+  return false;
+};
+
+export const resolveDirecaoConfigKey = (dirId?: string): string => {
+  const norm = normalizeDirecaoId(dirId);
+  if (norm === 'obras') return 'infraestruturas';
+  return norm;
+};
+
 export const LISTA_DIRECOES_MUNICIPAIS: DirecaoOption[] = [
   { id: 'educacao', nome: 'Educação', descricao: 'Ensino primário, secundário, técnico e rede escolar' },
   { id: 'saude', nome: 'Saúde', descricao: 'Hospitais, centros de saúde e vigilância sanitária' },
@@ -16,7 +56,8 @@ export const LISTA_DIRECOES_MUNICIPAIS: DirecaoOption[] = [
   { id: 'promocao', nome: 'Promoção Económica e Desenvolvimento', descricao: 'Comércio, mercados e feiras municipais' },
   { id: 'fiscalizacao', nome: 'Fiscalização e Segurança Comunitária', descricao: 'Posturas municipais, fiscalização comercial e de obras' },
   { id: 'agricultura', nome: 'Agricultura, Pecuária e Pescas', descricao: 'Fomento agrícola, pecuário e extensão rural' },
-  { id: 'social', nome: 'Ação Social, Cultura, Turismo, Juventude e Desportos', descricao: 'Apoio comunitário, desporto e agenda cultural' },
+  { id: 'social', nome: 'Ação Social e Solidariedade', descricao: 'Orfanatos, lares, apoio comunitário e assistência social' },
+  { id: 'cultura', nome: 'Cultura, Turismo, Juventude e Desportos', descricao: 'Clubes desportivos, centros culturais, turismo e juventude' },
   { id: 'ambiente', nome: 'Ambiente, Gestão de Resíduos e Saneamento', descricao: 'Limpeza urbana e saneamento básico' },
   { id: 'obras', nome: 'Infraestruturas, Urbanismo e Habitação', descricao: 'Obras públicas, loteamentos e ordenamento' },
   { id: 'energia', nome: 'Energia e Águas', descricao: 'Articulação de redes de energia e abastecimento de água' },
@@ -71,25 +112,33 @@ export const getTituloDiretorMunicipal = (direcaoId?: string): string => {
       return 'Diretora Municipal da Saúde';
     case 'transportes':
     case 'dmttm':
+    case 'dmttmu':
       return 'Diretor Municipal dos Transportes';
     case 'promocao':
     case 'dmpdei':
+    case 'economia':
       return 'Diretor Municipal do Comércio e Mercados';
     case 'fiscalizacao':
     case 'dmf':
+    case 'dmfsc':
       return 'Diretor Municipal da Fiscalização';
     case 'agricultura':
     case 'dmapp':
       return 'Diretor Municipal da Agricultura e Pescas';
     case 'social':
     case 'dmasctjd':
+    case 'accao_social':
       return 'Diretor Municipal da Ação Social';
+    case 'cultura':
+      return 'Diretor Municipal da Cultura, Turismo e Desportos';
     case 'ambiente':
     case 'dmagrs':
       return 'Diretor Municipal do Ambiente';
     case 'obras':
+    case 'infraestruturas':
     case 'dmiuh':
-      return 'Diretor Municipal de Obras e Urbanismo';
+    case 'dmitahseu':
+      return 'Diretor Municipal de Infraestruturas e Obras';
     case 'energia':
     case 'dmea':
       return 'Diretor Municipal de Energia e Águas';
@@ -537,34 +586,37 @@ export const getUserDirecaoSubmodules = (user: {
   const instIds = (user.instituicoesIds || []).join(' ').toLowerCase();
   const combined = `${dir} ${area} ${inst} ${instIds}`;
 
-  if (combined.includes('educa') || combined.includes('escola') || combined.includes('ensino') || combined.includes('itttic') || dir === 'dmed') {
+  if (combined.includes('educa') || combined.includes('escola') || combined.includes('ensino') || combined.includes('itttic') || dir === 'dmed' || dir === 'dme') {
     return ['escolas'];
   }
-  if (combined.includes('saud') || combined.includes('hosp') || combined.includes('matern') || dir === 'dms') {
+  if (combined.includes('saud') || combined.includes('saúd') || combined.includes('hosp') || combined.includes('matern') || dir === 'dms') {
     return ['hospitais'];
   }
-  if (combined.includes('transp') || combined.includes('trafego') || combined.includes('mobilid') || dir === 'dmttm') {
+  if (combined.includes('transp') || combined.includes('trafego') || combined.includes('tráfego') || combined.includes('mobilid') || dir === 'dmttm' || dir === 'dmttmu') {
     return ['transportes'];
   }
-  if (combined.includes('promoc') || combined.includes('comerc') || combined.includes('mercado') || combined.includes('cantina') || dir === 'dmpdei') {
+  if (combined.includes('promoc') || combined.includes('comerc') || combined.includes('mercado') || combined.includes('cantina') || dir === 'dmpdei' || dir === 'economia') {
     return ['promocao'];
   }
   if (combined.includes('agri') || combined.includes('pesca') || combined.includes('pecuar') || dir === 'dmapp') {
     return ['agricultura'];
   }
-  if (combined.includes('fiscal') || dir === 'dmf') {
+  if (combined.includes('fiscal') || dir === 'dmf' || dir === 'dmfsc') {
     return ['fiscalizacao'];
   }
-  if (combined.includes('obra') || combined.includes('infra') || dir === 'dmiuh') {
-    return ['infraestruturas'];
+  if (combined.includes('obra') || combined.includes('infra') || combined.includes('urban') || dir === 'dmiuh' || dir === 'dmitahseu') {
+    return ['infraestruturas', 'obras'];
   }
-  if (combined.includes('social') || combined.includes('cultur') || combined.includes('desport') || dir === 'dmasctjd') {
+  if (dir === 'cultura' || (combined.includes('cultur') && !dir.includes('social')) || combined.includes('desport') || combined.includes('turism')) {
+    return ['cultura'];
+  }
+  if (combined.includes('social') || dir === 'dmasctjd' || dir === 'dmascjd') {
     return ['social'];
   }
   if (combined.includes('ambient') || combined.includes('saneam') || dir === 'dmagrs') {
     return ['ambiente'];
   }
-  if (combined.includes('energia') || combined.includes('agua') || dir === 'dmea') {
+  if (combined.includes('energia') || combined.includes('agua') || combined.includes('água') || dir === 'dmea') {
     return ['energia'];
   }
   if (combined.includes('comunic') || combined.includes('imprensa') || dir === 'gcs') {
@@ -608,7 +660,6 @@ export const isModuleAllowed = (
   }
 
   // NÍVEL 1 – ADMINISTRADOR GERAL (O "SUPERVISOR MÁXIMO")
-  // Apenas Página Inicial, Documentos & Protocolos, Órgãos de Direcção / Municipais, Utilizadores & Permissões.
   if (nivel === 'admin_geral') {
     const allowed = [
       'dashboard', 
@@ -628,7 +679,9 @@ export const isModuleAllowed = (
       'agricultura',
       'fiscalizacao',
       'infraestruturas',
+      'obras',
       'social',
+      'cultura',
       'ambiente',
       'energia',
       'utilizadores', 
@@ -639,7 +692,6 @@ export const isModuleAllowed = (
   }
 
   // NÍVEL 2 – ADMINISTRADOR AUXILIAR (O "SUB-CHEFE")
-  // Visão operacional de todas as Direções e módulos (exceto configurações globais).
   if (nivel === 'admin_auxiliar') {
     const allowed = [
       'dashboard', 
@@ -664,7 +716,9 @@ export const isModuleAllowed = (
       'agricultura',
       'fiscalizacao',
       'infraestruturas',
+      'obras',
       'social',
+      'cultura',
       'ambiente',
       'energia',
       'utilizadores', 
@@ -677,8 +731,6 @@ export const isModuleAllowed = (
   }
 
   // NÍVEL 3 – GESTOR DE DIREÇÃO (O "DIRETOR MUNICIPAL")
-  // Visão EXCLUSIVA da sua Direção Municipal e instituições da sua área (ex: Educação -> APENAS Escolas).
-  // Com acesso a Protocolos & Requerimentos encaminhados pelos atendentes para cadastrar entidades!
   if (nivel === 'gestor_institucional' || (nivel as string) === 'gestor_direcao') {
     const dirSubmodules = getUserDirecaoSubmodules(user);
     const allowed = [
@@ -694,7 +746,7 @@ export const isModuleAllowed = (
       'mensagens',
       'aprovacoes', 
       'aprovacoes_workflow',
-      'utilizadores', // Apenas para consultar a Lista de Funcionários da sua área
+      'utilizadores',
       'utilizadores_contas'
     ];
     return allowed.includes(moduleKey);
@@ -766,19 +818,7 @@ export const filterDirectionsByScope = <T extends { id: string; nome?: string }>
     return directions;
   }
   if (user.ambitoTipo === 'direcao' && user.direcaoId) {
-    return directions.filter(d => 
-      d.id === user.direcaoId || 
-      (user.direcaoId === 'educacao' && (d.id === 'dmed' || d.id === 'educacao')) ||
-      (user.direcaoId === 'saude' && (d.id === 'dms' || d.id === 'saude')) ||
-      (user.direcaoId === 'transportes' && (d.id === 'dmttm' || d.id === 'transportes')) ||
-      (user.direcaoId === 'promocao' && (d.id === 'dmpdei' || d.id === 'promocao')) ||
-      (user.direcaoId === 'fiscalizacao' && (d.id === 'dmf' || d.id === 'fiscalizacao')) ||
-      (user.direcaoId === 'agricultura' && (d.id === 'dmapp' || d.id === 'agricultura')) ||
-      (user.direcaoId === 'social' && (d.id === 'dmasctjd' || d.id === 'social')) ||
-      (user.direcaoId === 'ambiente' && (d.id === 'dmagrs' || d.id === 'ambiente')) ||
-      (user.direcaoId === 'obras' && (d.id === 'dmiuh' || d.id === 'obras')) ||
-      (user.direcaoId === 'energia' && (d.id === 'dmea' || d.id === 'energia'))
-    );
+    return directions.filter(d => isMatchingDirecaoId(d.id, user.direcaoId));
   }
   return [];
 };
@@ -786,7 +826,7 @@ export const filterDirectionsByScope = <T extends { id: string; nome?: string }>
 /**
  * FILTRA AS INSTITUIÇÕES VISÍVEIS PARA O UTILIZADOR
  */
-export const filterInstitutionsByScope = <T extends { id: string; categoria?: string; areaSetorial?: string }>(
+export const filterInstitutionsByScope = <T extends { id: string; categoria?: string; areaSetorial?: string; direcao_id?: string }>(
   user: { nivel: NivelAcesso; ambitoTipo: AmbitoTipo; direcaoId?: string; instituicoesIds?: string[] },
   institutions: T[]
 ): T[] => {
@@ -796,16 +836,25 @@ export const filterInstitutionsByScope = <T extends { id: string; categoria?: st
 
   // Gestor Institucional (Área Setorial)
   if (user.ambitoTipo === 'direcao' || user.nivel === 'gestor_institucional' || user.nivel === 'gestor_direcao') {
-    if (user.direcaoId === 'educacao') {
-      return institutions.filter(i => i.categoria === 'escola' || i.areaSetorial === 'Educação');
-    }
-    if (user.direcaoId === 'saude') {
-      return institutions.filter(i => i.categoria === 'hospital' || i.categoria === 'centro_saude' || i.areaSetorial === 'Saúde');
-    }
-    if (user.direcaoId === 'promocao') {
-      return institutions.filter(i => i.categoria === 'mercado' || i.categoria === 'cantina' || i.categoria === 'armazem');
-    }
-    return institutions;
+    const normDir = normalizeDirecaoId(user.direcaoId);
+    if (!normDir) return institutions;
+    return institutions.filter(i => {
+      if (i.direcao_id && isMatchingDirecaoId(i.direcao_id, normDir)) return true;
+      const cat = (i.categoria || '').toLowerCase();
+      const area = (i.areaSetorial || '').toLowerCase();
+      if (normDir === 'educacao') return cat === 'escola' || area.includes('educa');
+      if (normDir === 'saude') return cat === 'hospital' || cat === 'centro_saude' || cat === 'posto_saude' || area.includes('saúd') || area.includes('saud');
+      if (normDir === 'promocao') return ['mercado', 'cantina', 'armazem', 'loja', 'empresa', 'igreja'].includes(cat) || area.includes('comérc') || area.includes('económ');
+      if (normDir === 'transportes') return cat === 'transporte' || area.includes('transp');
+      if (normDir === 'fiscalizacao') return cat === 'fiscalizacao' || area.includes('fiscal');
+      if (normDir === 'agricultura') return cat === 'cooperativa' || cat === 'pesca' || area.includes('agri') || area.includes('pesca');
+      if (normDir === 'social') return cat === 'social' || area.includes('social');
+      if (normDir === 'cultura') return cat === 'cultura' || area.includes('cultur') || area.includes('desport');
+      if (normDir === 'infraestruturas') return cat === 'infraestruturas' || area.includes('infra') || area.includes('obra');
+      if (normDir === 'energia') return cat === 'energia' || cat === 'ende' || area.includes('energ') || area.includes('água');
+      if (normDir === 'ambiente') return area.includes('ambien');
+      return isMatchingDirecaoId(area, normDir) || isMatchingDirecaoId(cat, normDir);
+    });
   }
 
   // Coordenador de Instituição (Nível 4)
@@ -825,78 +874,79 @@ export const filterInstitutionsByScope = <T extends { id: string; categoria?: st
  * Normaliza e mapeia os setores/categorias de protocolos com o ID da Direção Municipal
  */
 export const matchesProtocolToDirecao = (
-  protocol: { setorResponsavel?: string; categoria?: string; tipoPedido?: string; assunto?: string },
+  protocol: { setorResponsavel?: string; categoria?: string; tipoPedido?: string; assunto?: string; direcaoDestinoId?: string },
   direcaoId: string,
   areaSetorialFallback?: string
 ): boolean => {
-  const dir = (direcaoId || areaSetorialFallback || '').toLowerCase().trim();
+  const rawDir = (direcaoId || areaSetorialFallback || '').toLowerCase().trim();
+  const normDir = normalizeDirecaoId(rawDir);
+  if (!normDir) return false;
+
+  const targetDir = (protocol.direcaoDestinoId || '').toLowerCase().trim();
+  if (targetDir && targetDir !== 'admin_geral' && targetDir !== 'gabinete_administrador' && targetDir !== 'administracao') {
+    return isMatchingDirecaoId(targetDir, rawDir);
+  }
+
   const setor = (protocol.setorResponsavel || '').toLowerCase().trim();
   const cat = (protocol.categoria || '').toLowerCase().trim();
   const tipo = (protocol.tipoPedido || '').toLowerCase().trim();
   const assunto = (protocol.assunto || '').toLowerCase().trim();
   const combined = `${setor} ${cat} ${tipo} ${assunto}`;
 
-  if (dir === 'educacao' || dir === 'dmed') {
+  if (normDir === 'educacao') {
     return combined.includes('educa') || combined.includes('escola') || combined.includes('ensino') || combined.includes('itttic') || combined.includes('bolsa') || combined.includes('matrícula') || combined.includes('matricula');
   }
 
-  if (dir === 'saude' || dir === 'dms') {
+  if (normDir === 'saude') {
     return combined.includes('saúde') || combined.includes('saude') || combined.includes('hospital') || combined.includes('maternidade') || combined.includes('vacina') || combined.includes('posto de saúde') || combined.includes('médic') || combined.includes('medic');
   }
 
-  if (dir === 'transportes' || dir === 'dmttm') {
-    return combined.includes('transporte') || combined.includes('trânsito') || combined.includes('transito') || combined.includes('mobilidade') || combined.includes('táxi') || combined.includes('taxi') || combined.includes('paragem') || combined.includes('autocarro');
+  if (normDir === 'transportes') {
+    return combined.includes('transporte') || combined.includes('trânsito') || combined.includes('transito') || combined.includes('mobilidade') || combined.includes('táxi') || combined.includes('taxi') || combined.includes('paragem') || combined.includes('autocarro') || combined.includes('terminal');
   }
 
-  if (dir === 'promocao' || dir === 'dmpdei') {
-    return combined.includes('comércio') || combined.includes('comercio') || combined.includes('mercado') || combined.includes('feira') || combined.includes('venda') || combined.includes('cantina') || combined.includes('armazém') || combined.includes('armazem') || combined.includes('investimento') || combined.includes('desenvolvimento');
+  if (normDir === 'promocao') {
+    return combined.includes('comércio') || combined.includes('comercio') || combined.includes('mercado') || combined.includes('feira') || combined.includes('venda') || combined.includes('cantina') || combined.includes('armazém') || combined.includes('armazem') || combined.includes('investimento') || combined.includes('desenvolvimento') || combined.includes('promoção económica') || combined.includes('promocao economica') || combined.includes('restaurante') || combined.includes('loja');
   }
 
-  if (dir === 'fiscalizacao' || dir === 'dmf') {
+  if (normDir === 'fiscalizacao') {
     return combined.includes('fiscal') || combined.includes('vistoria') || combined.includes('postura') || combined.includes('ocupação') || combined.includes('ocupacao') || combined.includes('ruído') || combined.includes('ruido') || combined.includes('obstrução');
   }
 
-  if (dir === 'agricultura' || dir === 'dmapp') {
-    return combined.includes('agri') || combined.includes('pesca') || combined.includes('pecuár') || combined.includes('pecuar') || combined.includes('campo') || combined.includes('rural') || combined.includes('horta') || combined.includes('funda');
+  if (normDir === 'agricultura') {
+    return combined.includes('agri') || combined.includes('pesca') || combined.includes('pecuár') || combined.includes('pecuar') || combined.includes('campo') || combined.includes('rural') || combined.includes('horta') || combined.includes('fazenda') || combined.includes('cooperativa');
   }
 
-  if (dir === 'social' || dir === 'dmasctjd') {
-    return combined.includes('social') || combined.includes('cultura') || combined.includes('turismo') || combined.includes('juventude') || combined.includes('desporto') || combined.includes('vulner') || combined.includes('solidár') || combined.includes('solidar');
+  if (normDir === 'cultura') {
+    return combined.includes('cultura') || combined.includes('turismo') || combined.includes('juventude') || combined.includes('desporto') || combined.includes('clube') || combined.includes('biblioteca') || combined.includes('museu');
   }
 
-  if (dir === 'ambiente' || dir === 'dmagrs') {
+  if (normDir === 'social') {
+    if (rawDir === 'dmasctjd') {
+      return combined.includes('social') || combined.includes('cultura') || combined.includes('turismo') || combined.includes('juventude') || combined.includes('desporto') || combined.includes('vulner') || combined.includes('solidár') || combined.includes('solidar') || combined.includes('orfanat') || combined.includes('lar') || combined.includes('abrigo');
+    }
+    return combined.includes('social') || combined.includes('ação social') || combined.includes('acao social') || combined.includes('vulner') || combined.includes('solidár') || combined.includes('solidar') || combined.includes('orfanat') || combined.includes('lar') || combined.includes('abrigo') || combined.includes('caridade');
+  }
+
+  if (normDir === 'ambiente') {
     return combined.includes('ambiente') || combined.includes('lixo') || combined.includes('resíduo') || combined.includes('residuo') || combined.includes('saneamento') || combined.includes('limpeza') || combined.includes('árvore') || combined.includes('arvore') || combined.includes('drenagem') || combined.includes('vala');
   }
 
-  if (dir === 'obras' || dir === 'dmiuh') {
-    return combined.includes('obra') || combined.includes('infraestrutura') || combined.includes('urbanismo') || combined.includes('estrada') || combined.includes('rua') || combined.includes('asfalto') || combined.includes('passeio') || combined.includes('construção') || combined.includes('construcao') || combined.includes('iluminação') || combined.includes('iluminacao');
+  if (normDir === 'infraestruturas') {
+    return combined.includes('obra') || combined.includes('infraestrutura') || combined.includes('urbanismo') || combined.includes('habita') || combined.includes('estrada') || combined.includes('rua') || combined.includes('asfalto') || combined.includes('passeio') || combined.includes('construção') || combined.includes('construcao') || combined.includes('iluminação') || combined.includes('iluminacao') || combined.includes('loteamento');
   }
 
-  if (dir === 'energia' || dir === 'dmea') {
-    return combined.includes('energia') || combined.includes('água') || combined.includes('agua') || combined.includes('elétr') || combined.includes('eletr') || combined.includes('poste') || combined.includes('transformador') || combined.includes('chafariz') || combined.includes('furo');
+  if (normDir === 'energia') {
+    return combined.includes('energia') || combined.includes('água') || combined.includes('agua') || combined.includes('elétr') || combined.includes('eletr') || combined.includes('poste') || combined.includes('transformador') || combined.includes('chafariz') || combined.includes('furo') || combined.includes('epal') || combined.includes('ende');
   }
 
-  if (dir === 'comunicacao' || dir === 'gcs') {
+  if (normDir === 'comunicacao') {
     return combined.includes('comunicação') || combined.includes('comunicacao') || combined.includes('imprensa') || combined.includes('notícia') || combined.includes('noticia') || combined.includes('jornal') || combined.includes('portal');
   }
 
-  // Fallback direto por igualdade
-  return setor.includes(dir) || cat.includes(dir);
+  return setor.includes(rawDir) || cat.includes(rawDir) || setor.includes(normDir) || cat.includes(normDir);
 };
 
-/**
- * FILTRA PROTOCOLOS CONFORME O ÂMBITO DE ATENDIMENTO E REGRA DE TRAMITAÇÃO MUNICIPAL:
- * - As SMS e pedidos de munícipes/instituições caem de imediato para o Atendente Geral (Balcão Único)
- *   e para o Atendente da Área Específica (Direção competente).
- * - Para o Administrador Geral / Auxiliar (Nível 1 & 2), o protocolo só cai na caixa de entrada se
-/**
- * DETERMINA A DIREÇÃO MUNICIPAL TUTELAR / GOVERNANTE DE UMA INSTITUIÇÃO:
- * - Escolas, Liceus, Colégios -> Direção Municipal da Educação
- * - Hospitais, Centros de Saúde, Postos -> Direção Municipal da Saúde
- * - Transportes, Frotas -> Direção Municipal de Transportes, Tráfego e Mobilidade
- * - Mercados, Cantinas, Armazéns -> Direção de Promoção Económica e Desenvolvimento
- * - Outras áreas setoriais mapeadas diretamente para a direção competente
- */
 export const getDirecaoGovernanteDaInstituicao = (
   instituicaoNome?: string,
   categoria?: string,
@@ -910,32 +960,34 @@ export const getDirecaoGovernanteDaInstituicao = (
   if (combined.includes('saúde') || combined.includes('saude') || combined.includes('hospital') || combined.includes('maternidade') || combined.includes('clínica') || combined.includes('clinica') || combined.includes('posto de saúde') || combined.includes('centro de saúde')) {
     return { id: 'saude', nome: 'Direção Municipal da Saúde', sigla: 'DMS' };
   }
-  if (combined.includes('transporte') || combined.includes('tráfego') || combined.includes('trafego') || combined.includes('mobilidade') || combined.includes('táxi') || combined.includes('paragem')) {
+  if (combined.includes('transporte') || combined.includes('tráfego') || combined.includes('trafego') || combined.includes('mobilidade') || combined.includes('táxi') || combined.includes('paragem') || combined.includes('terminal') || combined.includes('frota')) {
     return { id: 'transportes', nome: 'Direção Municipal de Transportes, Tráfego e Mobilidade', sigla: 'DMTTM' };
   }
-  if (combined.includes('mercado') || combined.includes('feira') || combined.includes('comércio') || combined.includes('comercio') || combined.includes('cantina') || combined.includes('armazém') || combined.includes('armazem') || combined.includes('económ') || combined.includes('econom') || combined.includes('promo')) {
-    return { id: 'promocao', nome: 'Direção de Promoção Económica e Desenvolvimento', sigla: 'DMPDEI' };
+  if (combined.includes('mercado') || combined.includes('feira') || combined.includes('comércio') || combined.includes('comercio') || combined.includes('cantina') || combined.includes('armazém') || combined.includes('armazem') || combined.includes('loja') || combined.includes('restaurante') || combined.includes('económ') || combined.includes('econom') || combined.includes('promo')) {
+    return { id: 'promocao', nome: 'Direção Municipal de Promoção Económica e Desenvolvimento', sigla: 'DMPDEI' };
   }
   if (combined.includes('ambiente') || combined.includes('resíduo') || combined.includes('residuo') || combined.includes('saneamento') || combined.includes('lixo') || combined.includes('limpeza')) {
-    return { id: 'ambiente', nome: 'Direção do Ambiente, Gestão de Resíduos e Saneamento', sigla: 'DMAGRS' };
+    return { id: 'ambiente', nome: 'Direção Municipal do Ambiente, Gestão de Resíduos e Saneamento', sigla: 'DMAGRS' };
   }
-  if (combined.includes('infraestrutura') || combined.includes('urbanismo') || combined.includes('habitação') || combined.includes('obra') || combined.includes('construção')) {
-    return { id: 'obras', nome: 'Direção de Infraestruturas, Urbanismo e Habitação', sigla: 'DMIUH' };
+  if (combined.includes('infraestrutura') || combined.includes('urbanismo') || combined.includes('habitação') || combined.includes('habitacao') || combined.includes('obra') || combined.includes('construção') || combined.includes('construcao') || combined.includes('loteamento')) {
+    return { id: 'infraestruturas', nome: 'Direção Municipal de Infraestruturas, Urbanismo e Habitação', sigla: 'DMIUH' };
   }
-  if (combined.includes('energia') || combined.includes('água') || combined.includes('agua') || combined.includes('chafariz')) {
-    return { id: 'energia', nome: 'Direção de Energia e Águas', sigla: 'DMEA' };
+  if (combined.includes('energia') || combined.includes('água') || combined.includes('agua') || combined.includes('chafariz') || combined.includes('epal') || combined.includes('ende')) {
+    return { id: 'energia', nome: 'Direção Municipal de Energia e Águas', sigla: 'DMEA' };
   }
-  if (combined.includes('agricultura') || combined.includes('pesca') || combined.includes('pecuária') || combined.includes('campo')) {
-    return { id: 'agricultura', nome: 'Direção da Agricultura, Pecuária e Pescas', sigla: 'DMAPP' };
+  if (combined.includes('agricultura') || combined.includes('pesca') || combined.includes('pecuária') || combined.includes('pecuaria') || combined.includes('fazenda') || combined.includes('cooperativa')) {
+    return { id: 'agricultura', nome: 'Direção Municipal da Agricultura, Pecuária e Pescas', sigla: 'DMAPP' };
   }
-  if (combined.includes('social') || combined.includes('cultura') || combined.includes('juventude') || combined.includes('desporto')) {
-    return { id: 'social', nome: 'Direção de Ação Social, Cultura e Juventude', sigla: 'DMASCTJD' };
+  if (combined.includes('cultura') || combined.includes('turismo') || combined.includes('juventude') || combined.includes('desporto') || combined.includes('clube') || combined.includes('biblioteca')) {
+    return { id: 'cultura', nome: 'Direção Municipal da Cultura, Turismo, Juventude e Desportos', sigla: 'DMCTJD' };
+  }
+  if (combined.includes('social') || combined.includes('orfanat') || combined.includes('lar') || combined.includes('caridade') || combined.includes('abrigo') || combined.includes('solidar')) {
+    return { id: 'social', nome: 'Direção Municipal da Ação Social', sigla: 'DMASCTJD' };
   }
   if (combined.includes('fiscal') || combined.includes('vistoria') || combined.includes('postura')) {
-    return { id: 'fiscalizacao', nome: 'Direção de Fiscalização e Segurança Comunitária', sigla: 'DMF' };
+    return { id: 'fiscalizacao', nome: 'Direção Municipal de Fiscalização e Segurança Comunitária', sigla: 'DMF' };
   }
 
-  // Fallback padrão: Educação
   return { id: 'educacao', nome: 'Direção Municipal da Educação', sigla: 'DME' };
 };
 
@@ -1034,8 +1086,9 @@ export const getDestinatariosPermitidosEnvio = (user: {
   );
 
   if (isDirecao) {
-    const dirId = user.direcaoId!;
-    const dirObj = LISTA_DIRECOES_MUNICIPAIS.find(d => d.id === dirId) || { id: dirId, nome: user.direcaoNome || 'Direção Municipal' };
+    const canonicalDir = normalizeDirecaoId(user.direcaoId!);
+    const configKey = resolveDirecaoConfigKey(canonicalDir);
+    const dirObj = LISTA_DIRECOES_MUNICIPAIS.find(d => isMatchingDirecaoId(d.id, canonicalDir)) || { id: canonicalDir, nome: user.direcaoNome || 'Direção Municipal' };
 
     const options: DestinatarioPermitidoOption[] = [
       {
@@ -1063,7 +1116,7 @@ export const getDestinatariosPermitidosEnvio = (user: {
         destinatarioTipo: 'atendente'
       },
       {
-        id: `atendente_setorial_${dirId}`,
+        id: `atendente_setorial_${canonicalDir}`,
         nome: `Atendente da Direção (${dirObj.nome})`,
         grupo: 'Atendimento ao Munícipe',
         destinatarioTipo: 'atendente'
@@ -1071,17 +1124,36 @@ export const getDestinatariosPermitidosEnvio = (user: {
     ];
 
     // Adiciona instituições da pasta da direção
-    if (dirId === 'educacao') {
+    if (canonicalDir === 'educacao') {
       options.push(
         { id: 'todas_escolas', nome: 'Rede Escolar de Cacuaco (Todas as Escolas)', grupo: 'Instituições Subordinadas', destinatarioTipo: 'escola' },
         { id: 'escola_mutu', nome: 'Magistério Mutu-ya-Kevela Cacuaco', grupo: 'Instituições Subordinadas', destinatarioTipo: 'escola' },
         { id: 'escola_4001', nome: 'Complexo Escolar nº 4001 - Vila Sede', grupo: 'Instituições Subordinadas', destinatarioTipo: 'escola' }
       );
-    } else if (dirId === 'saude') {
+    } else if (canonicalDir === 'saude') {
       options.push(
+        { id: 'todas_saude', nome: 'Rede Sanitária de Cacuaco (Todas as Unidades)', grupo: 'Instituições Subordinadas', destinatarioTipo: 'escola' },
         { id: 'hospital_cacuaco', nome: 'Hospital Municipal de Cacuaco', grupo: 'Instituições Subordinadas', destinatarioTipo: 'escola' },
         { id: 'centro_kicolo', nome: 'Centro Materno-Infantil do Kicolo', grupo: 'Instituições Subordinadas', destinatarioTipo: 'escola' }
       );
+    } else {
+      options.push({
+        id: `todas_${canonicalDir}`,
+        nome: `Todas as Instituições (${dirObj.nome})`,
+        grupo: 'Instituições Subordinadas',
+        destinatarioTipo: 'escola'
+      });
+      const dynamicEnts = getStoredDirecaoEntidades(configKey);
+      dynamicEnts.slice(0, 40).forEach(ent => {
+        if (!options.some(o => o.id === ent.id)) {
+          options.push({
+            id: ent.id,
+            nome: ent.nome,
+            grupo: 'Instituições Subordinadas',
+            destinatarioTipo: 'escola'
+          });
+        }
+      });
     }
 
     return {
@@ -1092,37 +1164,77 @@ export const getDestinatariosPermitidosEnvio = (user: {
   }
 
   // 3. REGRA: Atendentes (Geral ou Setorial)
-  if (user.nivel === 'atendimento_municipe' || (user.nivel as string) === 'atendente') {
+  if (user.nivel === 'atendimento_municipe' || (user.nivel as string) === 'atendente' || user.nivel === 'secretaria_geral') {
     if (user.direcaoId && user.direcaoId !== 'geral' && user.direcaoId !== 'todos') {
-      const dirObj = LISTA_DIRECOES_MUNICIPAIS.find(d => d.id === user.direcaoId);
-      return {
-        options: [
-          {
-            id: user.direcaoId,
-            nome: dirObj ? dirObj.nome : 'Direção Municipal Responsável',
-            grupo: 'Governo & Direção Tutelar',
-            destinatarioTipo: 'direcao'
-          },
-          {
-            id: 'admin_geral',
-            nome: 'Administração Geral (Gabinete do Administrador Geral)',
-            grupo: 'Administração Municipal',
-            destinatarioTipo: 'admin_geral'
-          },
-          {
-            id: 'admin_auxiliar',
-            nome: 'Admin Técnico (Criação, Eliminação & Retificação de Contas)',
-            grupo: 'Administração & Suporte Técnico',
-            destinatarioTipo: 'admin_adjunto'
+      const canonicalDir = normalizeDirecaoId(user.direcaoId);
+      const configKey = resolveDirecaoConfigKey(canonicalDir);
+      const dirObj = LISTA_DIRECOES_MUNICIPAIS.find(d => isMatchingDirecaoId(d.id, canonicalDir));
+      const secOptions: DestinatarioPermitidoOption[] = [
+        {
+          id: canonicalDir,
+          nome: dirObj ? dirObj.nome : 'Direção Municipal Responsável',
+          grupo: 'Governo & Direção Tutelar',
+          destinatarioTipo: 'direcao'
+        },
+        {
+          id: 'atendente_geral',
+          nome: 'Atendente Geral (Balcão Único Central)',
+          grupo: 'Atendimento ao Munícipe',
+          destinatarioTipo: 'atendente'
+        },
+        {
+          id: 'admin_geral',
+          nome: 'Administração Geral (Gabinete do Administrador Geral)',
+          grupo: 'Administração Municipal',
+          destinatarioTipo: 'admin_geral'
+        },
+        {
+          id: 'admin_auxiliar',
+          nome: 'Admin Técnico (Criação, Eliminação & Retificação de Contas)',
+          grupo: 'Administração & Suporte Técnico',
+          destinatarioTipo: 'admin_adjunto'
+        },
+        {
+          id: 'admin_plataforma',
+          nome: 'Administrador da Plataforma Digital',
+          grupo: 'Portal Municipal',
+          destinatarioTipo: 'admin_plataforma'
+        }
+      ];
+
+      if (canonicalDir === 'educacao') {
+        secOptions.push({ id: 'todas_escolas', nome: 'Rede Escolar de Cacuaco (Todas as Escolas)', grupo: 'Instituições Subordinadas', destinatarioTipo: 'escola' });
+      } else if (canonicalDir === 'saude') {
+        secOptions.push({ id: 'todas_saude', nome: 'Rede Sanitária de Cacuaco (Todas as Unidades)', grupo: 'Instituições Subordinadas', destinatarioTipo: 'escola' });
+      } else {
+        secOptions.push({
+          id: `todas_${canonicalDir}`,
+          nome: `Todas as Instituições (${dirObj ? dirObj.nome : canonicalDir})`,
+          grupo: 'Instituições Subordinadas',
+          destinatarioTipo: 'escola'
+        });
+        const dynamicEnts = getStoredDirecaoEntidades(configKey);
+        dynamicEnts.slice(0, 40).forEach(ent => {
+          if (!secOptions.some(o => o.id === ent.id)) {
+            secOptions.push({
+              id: ent.id,
+              nome: ent.nome,
+              grupo: 'Instituições Subordinadas',
+              destinatarioTipo: 'escola'
+            });
           }
-        ],
-        defaultDestinoId: user.direcaoId,
+        });
+      }
+
+      return {
+        options: secOptions,
+        defaultDestinoId: canonicalDir,
         locked: false
       };
     }
   }
 
-  // 4. ADMIN GERAL / ADMIN AUXILIAR: Envia para todas as Direções, Atendentes, Administrador da Plataforma Digital e Escolas
+  // 4. ADMIN GERAL / ADMIN AUXILIAR / ATENDENTE GERAL: Envia para todas as Direções, Atendentes, Administrador da Plataforma Digital e Instituições
   const allOptions: DestinatarioPermitidoOption[] = [
     { id: 'admin_geral', nome: 'Gabinete do Administrador Geral', grupo: 'Administração Municipal', destinatarioTipo: 'admin_geral' },
     { id: 'admin_auxiliar', nome: 'Admin Técnico (Criação, Eliminação & Retificação de Contas)', grupo: 'Administração & Suporte Técnico', destinatarioTipo: 'admin_adjunto' },
@@ -1131,14 +1243,15 @@ export const getDestinatariosPermitidosEnvio = (user: {
   ];
 
   LISTA_DIRECOES_MUNICIPAIS.forEach(dir => {
+    const canonicalDir = normalizeDirecaoId(dir.id);
     allOptions.push({
-      id: dir.id,
+      id: canonicalDir,
       nome: dir.nome,
       grupo: 'Direções Municipais',
       destinatarioTipo: 'direcao'
     });
     allOptions.push({
-      id: `atendente_setorial_${dir.id}`,
+      id: `atendente_setorial_${canonicalDir}`,
       nome: `Atendente Setorial (${dir.nome})`,
       grupo: 'Atendimento ao Munícipe',
       destinatarioTipo: 'atendente'
@@ -1192,7 +1305,7 @@ export const filterProtocolsByScope = <T extends { setorResponsavel?: string; ca
   // Conforme regra municipal expressa: submissões do canal de denúncia, conselhos municipais e contactos gerais
   // caem SOMENTE para a Atendente Geral (Balcão Central). O Atendente Setorial só recebe o que foi formalmente
   // validado e encaminhado pelo Balcão Central para a sua Direção respetiva.
-  const isSectoralAttendant = (user.nivel === 'atendimento_municipe' || (user.nivel as string) === 'atendente') &&
+  const isSectoralAttendant = (user.nivel === 'atendimento_municipe' || (user.nivel as string) === 'atendente' || user.nivel === 'secretaria_geral') &&
     Boolean(user.direcaoId && user.direcaoId !== 'geral' && user.direcaoId !== 'todos');
 
   if (isSectoralAttendant) {
@@ -1202,7 +1315,7 @@ export const filterProtocolsByScope = <T extends { setorResponsavel?: string; ca
       if (!isEncaminhado) return false;
       const targetDir = ((p as any).direcaoDestinoId || '').toLowerCase().trim();
       if (targetDir) {
-        return targetDir === myDir || targetDir.includes(myDir);
+        return isMatchingDirecaoId(targetDir, myDir) || targetDir.includes(myDir);
       }
       return matchesProtocolToDirecao(p, user.direcaoId!);
     });
@@ -1210,7 +1323,7 @@ export const filterProtocolsByScope = <T extends { setorResponsavel?: string; ca
 
   // 3. Atendente Geral / Balcão Único Central (sem direção específica vinculada):
   // Recebe todos os protocolos do portal (contacto geral, denúncias CMPC, conselhos municipais) para triagem inicial.
-  if (user.nivel === 'atendimento_municipe' || (user.nivel as string) === 'atendente' || user.ambitoTipo === 'municipio') {
+  if (user.nivel === 'atendimento_municipe' || (user.nivel as string) === 'atendente' || user.nivel === 'secretaria_geral' || user.ambitoTipo === 'municipio') {
     return protocols;
   }
 
@@ -1221,7 +1334,7 @@ export const filterProtocolsByScope = <T extends { setorResponsavel?: string; ca
     return protocols.filter(p => {
       const targetDir = ((p as any).direcaoDestinoId || '').toLowerCase().trim();
       if (targetDir) {
-        return targetDir === myDir || targetDir.includes(myDir);
+        return isMatchingDirecaoId(targetDir, myDir) || targetDir.includes(myDir);
       }
       return matchesProtocolToDirecao(p, myDir);
     });

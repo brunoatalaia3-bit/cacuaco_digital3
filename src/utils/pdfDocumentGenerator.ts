@@ -504,19 +504,23 @@ export function gerarPdfOficialProtocolo(dados: PdfDocumentOptions): jsPDF {
   y += 5;
 
   // 2. FAIXA DE IDENTIFICAÇÃO EXCLUSIVA DO CANAL
-  const bannerHeight = 14;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.5);
+  const tituloLinhas = quebrarTextoNaturalmente(doc, tema.titulo, contentWidth - 8);
+  const bannerHeight = Math.max(14, tituloLinhas.length * 4.5 + 8.5);
   doc.setFillColor(tema.corRgb[0], tema.corRgb[1], tema.corRgb[2]);
   doc.rect(margin, y, contentWidth, bannerHeight, 'F');
 
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9.5);
   doc.setTextColor(255, 255, 255);
-  doc.text(tema.titulo, margin + 4, y + 6.2);
+  tituloLinhas.forEach((linhaTitulo, idx) => {
+    doc.text(linhaTitulo, margin + 4, y + 5.8 + idx * 4.4);
+  });
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
   doc.setTextColor(241, 245, 249);
-  doc.text(`Protocolo: ${numProt}   |   Data: ${dataSub}`, margin + 4, y + 10.8);
+  const metaY = y + 5.8 + tituloLinhas.length * 4.4 + 0.6;
+  doc.text(`Protocolo: ${numProt}   |   Data: ${dataSub}`, margin + 4, metaY);
 
   y += bannerHeight + 8;
 
@@ -526,8 +530,12 @@ export function gerarPdfOficialProtocolo(dados: PdfDocumentOptions): jsPDF {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8.5);
     doc.setTextColor(tema.corRgb[0], tema.corRgb[1], tema.corRgb[2]);
-    doc.text(tituloSecao.toUpperCase(), margin, y);
-    y += 2;
+    const linhasTituloSecao = quebrarTextoNaturalmente(doc, tituloSecao.toUpperCase(), contentWidth);
+    linhasTituloSecao.forEach((lt) => {
+      doc.text(lt, margin, y);
+      y += 4;
+    });
+    y -= 2;
     doc.setDrawColor(tema.corRgb[0], tema.corRgb[1], tema.corRgb[2]);
     doc.setLineWidth(0.45);
     doc.line(margin, y, margin + contentWidth, y);
@@ -535,27 +543,37 @@ export function gerarPdfOficialProtocolo(dados: PdfDocumentOptions): jsPDF {
   };
 
   const desenharTabelaInvisivel = (linhas: Array<{ label: string; valor: string }>): void => {
-    const colLabelW = 54;
+    const colLabelW = 58;
     const colValorW = contentWidth - colLabelW - 4;
 
     for (const item of linhas) {
       const valorTexto = (item.valor || 'Não informado').trim() || 'Não informado';
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8);
+      const linhasLabel = quebrarTextoNaturalmente(doc, `${item.label}:`, colLabelW - 3);
+
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8.5);
       const linhasValor = quebrarTextoNaturalmente(doc, valorTexto, colValorW);
-      const alturaLinha = Math.max(6.5, linhasValor.length * 4.2 + 2.5);
+
+      const totalLinhas = Math.max(linhasLabel.length, linhasValor.length);
+      const alturaLinha = Math.max(6.5, totalLinhas * 4.3 + 2.5);
 
       assegurarEspaco(alturaLinha + 2);
 
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(8);
       doc.setTextColor(100, 116, 139); // #64748b
-      doc.text(`${item.label}:`, margin, y + 3.5);
+      linhasLabel.forEach((lblLine, idx) => {
+        doc.text(lblLine, margin, y + 3.5 + idx * 4.2);
+      });
 
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8.5);
       doc.setTextColor(15, 23, 42); // #0f172a
-      doc.text(linhasValor, margin + colLabelW, y + 3.5);
+      linhasValor.forEach((valLine, idx) => {
+        doc.text(valLine, margin + colLabelW, y + 3.5 + idx * 4.3);
+      });
 
       y += alturaLinha;
       doc.setDrawColor(226, 232, 240); // #e2e8f0 linha horizontal fina
@@ -647,8 +665,16 @@ export function gerarPdfOficialProtocolo(dados: PdfDocumentOptions): jsPDF {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
     doc.setTextColor(51, 65, 85);
-    doc.text('Piquete de Emergência CMPC: +244 923 456 781 | Comissão Municipal de Proteção Civil de Cacuaco', margin, y);
-    y += 6;
+    const cmpcFooterLinhas = quebrarTextoNaturalmente(
+      doc,
+      'Piquete de Emergência CMPC: +244 923 456 781 | Comissão Municipal de Proteção Civil de Cacuaco',
+      contentWidth
+    );
+    cmpcFooterLinhas.forEach((l) => {
+      doc.text(l, margin, y);
+      y += 4;
+    });
+    y += 2;
   } else if (tema.canal === 'conselhos') {
     const conselhoDestino =
       dados.conselhoDestino ||
@@ -678,7 +704,7 @@ export function gerarPdfOficialProtocolo(dados: PdfDocumentOptions): jsPDF {
     desenharBlocoTextoCorrido('Detalhes do Contributo:', descricaoLimpa);
 
     // Rodapé específico do canal Conselhos Municipais
-    assegurarEspaco(22);
+    assegurarEspaco(24);
     y += 2;
     doc.setDrawColor(4, 120, 87);
     doc.setLineWidth(0.35);
@@ -699,13 +725,16 @@ export function gerarPdfOficialProtocolo(dados: PdfDocumentOptions): jsPDF {
       'Declara-se que a presente proposta representa a posição da entidade/comunidade indicada para apreciação do respetivo Conselho Municipal.',
       contentWidth
     );
-    doc.text(declLinhas, margin, y);
-    y += declLinhas.length * 4 + 5;
+    declLinhas.forEach((l) => {
+      doc.text(l, margin, y);
+      y += 4;
+    });
+    y += 4;
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
     doc.setTextColor(71, 85, 105);
-    doc.text('Assinatura / Secretariado do Conselho Municipal: __________________________________________', margin, y);
+    doc.text('Assinatura / Secretariado do Conselho Municipal: ____________________________________', margin, y);
     y += 6;
   } else {
     // DOCUMENTO 1: CONTACTO GERAL
@@ -744,7 +773,7 @@ export function gerarPdfOficialProtocolo(dados: PdfDocumentOptions): jsPDF {
     }
 
     // Rodapé específico do Balcão Único
-    assegurarEspaco(16);
+    assegurarEspaco(18);
     y += 2;
     doc.setDrawColor(30, 58, 138);
     doc.setLineWidth(0.35);
@@ -760,8 +789,15 @@ export function gerarPdfOficialProtocolo(dados: PdfDocumentOptions): jsPDF {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7.8);
     doc.setTextColor(51, 65, 85);
-    doc.text('Telefone: +244 923 456 781 | Email: contacto@administracaocacuaco.gov.ao', margin, y);
-    y += 4;
+    const balcaoLinhas = quebrarTextoNaturalmente(
+      doc,
+      'Telefone: +244 923 456 781 | Email: contacto@administracaocacuaco.gov.ao',
+      contentWidth
+    );
+    balcaoLinhas.forEach((l) => {
+      doc.text(l, margin, y);
+      y += 4;
+    });
 
     doc.setTextColor(100, 116, 139);
     doc.text(`Espaço para Validação Digital — Protocolo ${numProt}`, margin, y);
@@ -930,6 +966,11 @@ export function converterProtocoloParaPdfOptions(prot: CitizenProtocol): PdfDocu
   };
 }
 
+function isNomeFichaGerada(nome?: string): boolean {
+  const n = (nome || '').trim();
+  return /^(ficha[_\s-]?(oficial|protocolo|atendimento|denuncia|conselho|licenciamento)|auto[_\s-]?denuncia|submissao[_\s-]?conselho|convocatoria[_\s-]?assinatura|processo_prot)/i.test(n);
+}
+
 /**
  * Converte um ComunicadoInstitucional em opções de PDF oficial timbrado
  */
@@ -937,16 +978,28 @@ export function converterComunicadoParaPdfOptions(
   c: ComunicadoInstitucional,
   setorPadrao = 'Secretaria Geral'
 ): PdfDocumentOptions {
+  const textoAssunto = `${c.assunto || ''} ${c.tipoComunicado || ''} ${c.mensagem || ''}`.toUpperCase();
+  const isConselho = textoAssunto.includes('CONSELHO MUNICIPAL') || textoAssunto.includes('CONSELHOS MUNICIPAIS');
+  const isCmpc = !isConselho && (textoAssunto.includes('CMPC') || textoAssunto.includes('PROTEÇÃO CIVIL') || textoAssunto.includes('RISCO'));
+
+  const canalOrigem: CanalDocumentoPdf = isConselho ? 'conselhos' : isCmpc ? 'cmpc' : 'contacto_geral';
+  const titulo = isConselho
+    ? 'SUBMISSÃO DE PROPOSTA - CONSELHO MUNICIPAL'
+    : isCmpc
+      ? 'AUTO DE DENÚNCIA / COMUNICAÇÃO DE RISCO - CMPC'
+      : 'FICHA OFICIAL DE ATENDIMENTO AO MUNÍCIPE';
+
   return {
-    titulo: 'FICHA OFICIAL DE ATENDIMENTO AO MUNÍCIPE',
+    titulo,
     subtitulo: c.tipoComunicado || 'Sistema Integrado de Tramitação Administrativa',
-    canalOrigem: 'contacto_geral',
-    numeroProtocolo: c.protocolo || c.numeroOficio || c.id,
+    canalOrigem,
+    numeroProtocolo: c.protocoloOriginal || c.protocolo || c.numeroOficio || c.id,
     cidadaoNome: c.cidadaoNome || c.remetenteNome || 'Instituição / Remetente',
     cidadaoTelefone: c.cidadaoTelefone || c.remetenteTelefone || '+244 923 000 000',
     cidadaoEmail: c.remetenteEmail,
     distrito: 'Cacuaco',
     bairro: c.cidadaoBairro || 'Vila Sede',
+    tipoRisco: isCmpc ? limparPrefixoAssunto(c.assunto) : undefined,
     assunto: c.assunto,
     mensagem: c.mensagem || 'Expediente oficial submetido à Administração Municipal de Cacuaco.',
     dataSubmissao: c.dataEnvio || new Date().toLocaleDateString('pt-PT'),
@@ -964,51 +1017,129 @@ export function converterComunicadoParaPdfOptions(
 }
 
 /**
- * Extrai todos os anexos submetidos pelo munícipe num protocolo (excluindo fichas geradas e placeholders)
+ * Extrai todos os anexos reais submetidos pelo munícipe num protocolo (suporta múltiplos ficheiros,
+ * preservando integralmente os ficheiros de `anexos` e `documentoAnexo` sem os confundir com a Ficha Oficial).
  */
-export function extrairAnexosProtocolo(prot?: CitizenProtocol | null): PdfAttachmentInput[] {
+export function obterAnexosEnviadosProtocolo(prot?: CitizenProtocol | null): PdfAttachmentInput[] {
   if (!prot) return [];
   const resultados: PdfAttachmentInput[] = [];
   const vistos = new Set<string>();
+  const nomeFichaOficial = (prot.fichaOficialPdf?.nome || '').trim().toLowerCase();
 
-  const adicionarSeValido = (item?: PdfAttachmentInput | null) => {
+  const adicionar = (item?: PdfAttachmentInput | null, isExplicitUserUpload = false) => {
     if (!item) return;
     const nome = (item.nome || '').trim();
-    const isNomeFicha = /^ficha[_\s-]?oficial/i.test(nome) || /^ficha[_\s-]?protocolo/i.test(nome);
-    if (isNomeFicha && (!item.dataUrl || isPlaceholderPdfDataUrl(item.dataUrl)) && !item.id) {
+    const nomeLow = nome.toLowerCase();
+    if (nomeFichaOficial && nomeLow && nomeLow === nomeFichaOficial && !isExplicitUserUpload) {
       return;
     }
-    const temConteudoPotencial = Boolean(item.id) || !isPlaceholderPdfDataUrl(item.dataUrl);
+    if (!isExplicitUserUpload && isNomeFichaGerada(nome)) {
+      return;
+    }
+    const temConteudoPotencial = Boolean(item.id) || Boolean(nome) || !isPlaceholderPdfDataUrl(item.dataUrl);
     if (!temConteudoPotencial) return;
+    if (!item.id && isPlaceholderPdfDataUrl(item.dataUrl) && !nome) return;
 
-    const chave = `${(item.id || '').trim()}|${nome.toLowerCase()}`;
-    if (vistos.has(chave)) return;
+    const chave = nomeLow ? `nome:${nomeLow}` : `id:${(item.id || '').trim()}`;
+    if (vistos.has(chave)) {
+      // Se já existe entrada sem dataUrl inline e esta tem dataUrl ou id, atualizar
+      const existingIdx = resultados.findIndex(r => (r.nome || '').trim().toLowerCase() === nomeLow);
+      if (existingIdx >= 0) {
+        if ((!resultados[existingIdx].dataUrl || isPlaceholderPdfDataUrl(resultados[existingIdx].dataUrl)) && item.dataUrl && !isPlaceholderPdfDataUrl(item.dataUrl)) {
+          resultados[existingIdx] = { ...resultados[existingIdx], dataUrl: item.dataUrl };
+        }
+        if (!resultados[existingIdx].id && item.id) {
+          resultados[existingIdx] = { ...resultados[existingIdx], id: item.id };
+        }
+      }
+      return;
+    }
     vistos.add(chave);
     resultados.push(item);
   };
 
-  if (prot.documentoAnexo) {
-    adicionarSeValido(prot.documentoAnexo);
-  }
-
   if (Array.isArray(prot.anexos)) {
     for (const anx of prot.anexos) {
-      adicionarSeValido({
+      if (!anx) continue;
+      adicionar({
         id: anx.id,
         nome: anx.nomeOriginal,
         tamanho: anx.tamanhoFormatado,
         tipoMime: anx.tipoMime,
         dataUrl: anx.urlPreview
-      });
+      }, true);
     }
   }
 
+  if (prot.documentoAnexo) {
+    adicionar(prot.documentoAnexo, true);
+  }
+
   if (prot.dadosCriacaoEntidade?.documentoPdf) {
-    adicionarSeValido(prot.dadosCriacaoEntidade.documentoPdf);
+    adicionar(prot.dadosCriacaoEntidade.documentoPdf, false);
   }
 
   if (prot.documentoPdf) {
-    adicionarSeValido(prot.documentoPdf);
+    adicionar(prot.documentoPdf, false);
+  }
+
+  return resultados;
+}
+
+/**
+ * Extrai todos os anexos submetidos pelo munícipe num protocolo (excluindo fichas geradas e placeholders)
+ */
+export function extrairAnexosProtocolo(prot?: CitizenProtocol | null): PdfAttachmentInput[] {
+  return obterAnexosEnviadosProtocolo(prot).filter(item => Boolean(item.id) || !isPlaceholderPdfDataUrl(item.dataUrl));
+}
+
+/**
+ * Extrai os documentos originais anexados num comunicado institucional
+ */
+export function obterAnexosEnviadosComunicado(c?: ComunicadoInstitucional | null): PdfAttachmentInput[] {
+  if (!c) return [];
+  const resultados: PdfAttachmentInput[] = [];
+  const vistos = new Set<string>();
+  const nomeFichaOficial = (c.fichaOficialPdf?.nome || '').trim().toLowerCase();
+
+  const adicionar = (item?: PdfAttachmentInput | null, isExplicitUserUpload = false) => {
+    if (!item) return;
+    const nome = (item.nome || '').trim();
+    const nomeLow = nome.toLowerCase();
+    if (nomeFichaOficial && nomeLow && nomeLow === nomeFichaOficial && !isExplicitUserUpload) {
+      return;
+    }
+    if (!isExplicitUserUpload && isNomeFichaGerada(nome)) {
+      return;
+    }
+    const temConteudoPotencial = Boolean(item.id) || Boolean(nome) || !isPlaceholderPdfDataUrl(item.dataUrl);
+    if (!temConteudoPotencial) return;
+
+    const chave = nomeLow ? `nome:${nomeLow}` : `id:${(item.id || '').trim()}`;
+    if (vistos.has(chave)) return;
+    vistos.add(chave);
+    resultados.push(item);
+  };
+
+  const extraAnexos = (c as any).anexos;
+  if (Array.isArray(extraAnexos)) {
+    for (const anx of extraAnexos) {
+      if (!anx) continue;
+      adicionar({
+        id: anx.id,
+        nome: anx.nomeOriginal || anx.nome,
+        tamanho: anx.tamanhoFormatado || anx.tamanho,
+        tipoMime: anx.tipoMime,
+        dataUrl: anx.urlPreview || anx.dataUrl
+      }, true);
+    }
+  }
+
+  if (c.documentoAnexo) {
+    adicionar(c.documentoAnexo, true);
+  }
+  if (c.documentoPdf) {
+    adicionar(c.documentoPdf, false);
   }
 
   return resultados;
@@ -1018,34 +1149,7 @@ export function extrairAnexosProtocolo(prot?: CitizenProtocol | null): PdfAttach
  * Extrai todos os anexos reais de um comunicado institucional
  */
 export function extrairAnexosComunicado(c?: ComunicadoInstitucional | null): PdfAttachmentInput[] {
-  if (!c) return [];
-  const resultados: PdfAttachmentInput[] = [];
-  const vistos = new Set<string>();
-
-  const adicionarSeValido = (item?: PdfAttachmentInput | null) => {
-    if (!item) return;
-    const nome = (item.nome || '').trim();
-    const isNomeFicha = /^ficha[_\s-]?oficial/i.test(nome);
-    if (isNomeFicha && (!item.dataUrl || isPlaceholderPdfDataUrl(item.dataUrl)) && !item.id) {
-      return;
-    }
-    const temConteudoPotencial = Boolean(item.id) || !isPlaceholderPdfDataUrl(item.dataUrl);
-    if (!temConteudoPotencial) return;
-
-    const chave = `${(item.id || '').trim()}|${nome.toLowerCase()}`;
-    if (vistos.has(chave)) return;
-    vistos.add(chave);
-    resultados.push(item);
-  };
-
-  if (c.documentoAnexo) {
-    adicionarSeValido(c.documentoAnexo);
-  }
-  if (c.documentoPdf) {
-    adicionarSeValido(c.documentoPdf);
-  }
-
-  return resultados;
+  return obterAnexosEnviadosComunicado(c).filter(item => Boolean(item.id) || !isPlaceholderPdfDataUrl(item.dataUrl));
 }
 
 function sanitizarParaWinAnsi(texto: string): string {
@@ -1174,6 +1278,7 @@ export async function gerarPdfUnificadoBytes(
 
   for (const anx of anexos) {
     if (!anx) continue;
+    if (isNomeFichaGerada(anx.nome)) continue;
     let url = anx.dataUrl || '';
     if ((!url || isPlaceholderPdfDataUrl(url)) && (anx.id || anx.nome)) {
       try {
@@ -1405,6 +1510,68 @@ export function descarregarPdfProtocolo(dados: PdfDocumentOptions, nomeArquivo?:
   } catch (err) {
     console.error('Erro ao gerar/descarregar PDF:', err);
   }
+}
+
+/**
+ * Descarrega exclusivamente a Ficha Oficial do processo (somente os dados do formulário timbrado, sem misturar anexos)
+ */
+export function descarregarSomenteFichaOficial(dados: PdfDocumentOptions, nomeArquivo?: string): void {
+  const numLimpo = (dados.numeroProtocolo || 'PROT-2026').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const finalName = nomeArquivo || `Ficha_Oficial_${numLimpo}.pdf`;
+  descarregarPdfProtocolo(dados, finalName);
+}
+
+/**
+ * Resolve o conteúdo real (dataUrl) de um documento anexado pelo utente/instituição
+ */
+export async function resolverAnexoEnviado(
+  anx?: PdfAttachmentInput | null
+): Promise<{ id?: string; nome: string; tamanho?: string; tipoMime?: string; dataUrl: string } | null> {
+  if (!anx) return null;
+  let url = anx.dataUrl || '';
+  if ((!url || isPlaceholderPdfDataUrl(url)) && (anx.id || anx.nome)) {
+    try {
+      url = await resolverDataUrlDocumento({ id: anx.id, dataUrl: url, nome: anx.nome });
+    } catch {
+      url = '';
+    }
+  }
+  if (!url || isPlaceholderPdfDataUrl(url)) return null;
+  return {
+    id: anx.id,
+    nome: (anx.nome || 'Documento_Enviado.pdf').trim(),
+    tamanho: anx.tamanho,
+    tipoMime: anx.tipoMime,
+    dataUrl: url
+  };
+}
+
+/**
+ * Descarrega exclusivamente o(s) documento(s) original(is) enviado(s) pelo munícipe/instituição.
+ * Nunca substitui pela Ficha Oficial do sistema.
+ */
+export async function descarregarAnexosEnviados(
+  anexos: PdfAttachmentInput[]
+): Promise<{ baixados: number; falhados: number; nomes: string[] }> {
+  let baixados = 0;
+  let falhados = 0;
+  const nomes: string[] = [];
+
+  for (let i = 0; i < anexos.length; i++) {
+    const resolvido = await resolverAnexoEnviado(anexos[i]);
+    if (!resolvido) {
+      falhados++;
+      continue;
+    }
+    descarregarPdfSeguro(resolvido.nome, resolvido.dataUrl);
+    baixados++;
+    nomes.push(resolvido.nome);
+    if (i < anexos.length - 1) {
+      await new Promise(resolve => setTimeout(resolve, 180));
+    }
+  }
+
+  return { baixados, falhados, nomes };
 }
 
 /**

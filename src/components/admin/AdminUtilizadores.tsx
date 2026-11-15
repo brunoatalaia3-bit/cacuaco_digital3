@@ -30,8 +30,10 @@ import {
   canEditUser,
   canDeleteUser,
   INFO_NIVEIS_ACESSO,
-  getNivelInfo
+  getNivelInfo,
+  normalizeDirecaoId
 } from '../../utils/rbac';
+import { DIRECAO_CONFIGS, getStoredDirecaoEntidades } from '../../data/direcoesEntidadesData';
 
 /*
  =========================================================================
@@ -130,14 +132,36 @@ export const getTodasInstituicoesOptions = (): InstituicaoOption[] => {
   // 1. Inserir instituições base estruturadas
   INSTITUICOES_BASE.forEach(i => optionsMap.set(i.id, i));
 
-  // 2. Inserir instituições dinâmicas cadastradas no sistema
+  // 2. Inserir instituições de todas as Direções Executivas (DIRECAO_CONFIGS)
+  Object.keys(DIRECAO_CONFIGS).forEach(dirKey => {
+    const ents = getStoredDirecaoEntidades(dirKey);
+    const canonicalDir = normalizeDirecaoId(dirKey);
+    ents.forEach(ent => {
+      optionsMap.set(ent.id, {
+        id: ent.id,
+        nome: ent.nome,
+        categoria: ent.categoriaLabel || ent.categoria || 'Unidade Municipal',
+        direcaoId: canonicalDir
+      });
+    });
+  });
+
+  // 3. Inserir instituições dinâmicas cadastradas no módulo unificado
   if (Array.isArray(dynamicInsts)) {
     dynamicInsts.forEach((inst: any) => {
-      let dir = inst.area_setorial || 'educacao';
+      let dir = inst.direcao_id
+        ? normalizeDirecaoId(inst.direcao_id)
+        : normalizeDirecaoId(inst.area_setorial || inst.categoria || 'educacao');
       if (inst.categoria === 'escola') dir = 'educacao';
       else if (inst.categoria === 'hospital' || inst.categoria === 'centro_saude' || inst.categoria === 'posto_saude') dir = 'saude';
-      else if (inst.categoria === 'mercado' || inst.categoria === 'armazem' || inst.categoria === 'cantina' || inst.categoria === 'feira') dir = 'promocao';
-      else if (inst.categoria === 'terminal' || inst.categoria === 'paragem') dir = 'transportes';
+      else if (inst.categoria === 'mercado' || inst.categoria === 'armazem' || inst.categoria === 'cantina' || inst.categoria === 'loja' || inst.categoria === 'feira') dir = 'promocao';
+      else if (inst.categoria === 'transporte' || inst.categoria === 'terminal' || inst.categoria === 'paragem') dir = 'transportes';
+      else if (inst.categoria === 'social') dir = 'social';
+      else if (inst.categoria === 'cultura' || inst.categoria === 'igreja') dir = 'cultura';
+      else if (inst.categoria === 'energia' || inst.categoria === 'ende') dir = 'energia';
+      else if (inst.categoria === 'infraestruturas') dir = 'infraestruturas';
+      else if (inst.categoria === 'cooperativa' || inst.categoria === 'pesca') dir = 'agricultura';
+      else if (inst.categoria === 'fiscalizacao') dir = 'fiscalizacao';
 
       const opt: InstituicaoOption = {
         id: inst.id,
