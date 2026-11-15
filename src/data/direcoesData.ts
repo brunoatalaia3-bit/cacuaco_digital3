@@ -204,6 +204,10 @@ export interface UnidadeGenerica {
     fotoUrl?: string;
     foto?: string;
   };
+  camposEspecificos?: Array<{ chave: string; label: string; valor: string }>;
+  servicos?: string[];
+  infraestruturas?: string[];
+  dirSchemaId?: string;
 }
 
 export interface DirecaoCompletaData {

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import {
   Phone, Mail, Clock, MapPin, CheckCircle2, MessageSquare, AlertTriangle,
-  Users, Search, FileText, Send, ArrowRight, AlertCircle, Store, Download, Smartphone
+  Users, Search, FileText, Send, ArrowRight, AlertCircle, Store, Download, Smartphone, Copy, Check
 } from 'lucide-react';
 import { Breadcrumb } from '../components/Breadcrumb';
 import { FileUpload, UploadedFileMock } from '../components/common/FileUpload';
@@ -13,7 +13,7 @@ import {
 import { apiConsultarProtocolo } from '../services/apiConfig';
 import { extrairChavesBuscaProtocolo } from '../services/firestoreService';
 import {
-  descarregarPdfProtocolo,
+  descarregarSomenteFichaOficial,
   converterProtocoloParaPdfOptions
 } from '../utils/pdfDocumentGenerator';
 
@@ -75,9 +75,10 @@ export const Contactos: React.FC = () => {
   const [consentError, setConsentError] = useState<string | null>(null);
 
   // Estados da Consulta de Protocolo
-  const [searchProtocolInput, setSearchProtocolInput] = useState('');
+  const [searchProtocolInput, setSearchProtocolInput] = useState(() => searchParams.get('codigo') || '');
   const [foundProtocol, setFoundProtocol] = useState<CitizenProtocol | null>(null);
   const [protocolSearchAttempted, setProtocolSearchAttempted] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
 
   const resetForm = () => {
     setFormNome('');
@@ -182,10 +183,9 @@ export const Contactos: React.FC = () => {
     setSubmitted(true);
   };
 
-  const handleSearchProtocol = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!searchProtocolInput.trim()) return;
-    const query = searchProtocolInput.trim();
+  const executarBuscaProtocolo = async (rawQuery: string) => {
+    const query = rawQuery.trim();
+    if (!query) return;
 
     try {
       const res = await apiConsultarProtocolo(query);
@@ -205,6 +205,8 @@ export const Contactos: React.FC = () => {
           prioridade: (p.prioridade || 'Média') as any,
           assunto: p.assunto || '',
           mensagem: p.mensagem || p.descricao || '',
+          anexos: p.anexos,
+          dadosCriacaoEntidade: p.dadosCriacaoEntidade,
           canalOrigem: p.canalOrigem || p.canal_origem,
           conselhoAlvo: p.conselhoAlvo || p.conselho_alvo,
           nomeConselhoAlvo: p.nomeConselhoAlvo || p.nome_conselho_alvo,
@@ -260,6 +262,21 @@ export const Contactos: React.FC = () => {
     setProtocolSearchAttempted(true);
   };
 
+  useEffect(() => {
+    const codigoUrl = searchParams.get('codigo') || '';
+    if (codigoUrl.trim()) {
+      setSearchProtocolInput(codigoUrl.trim());
+      setSelectedChannel('geral');
+      setActiveSubTab('protocolo');
+      executarBuscaProtocolo(codigoUrl.trim());
+    }
+  }, [searchParams]);
+
+  const handleSearchProtocol = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await executarBuscaProtocolo(searchProtocolInput);
+  };
+
   const getStatusColor = (status: CitizenProtocol['status']) => {
     switch (status) {
       case 'Recebido':
@@ -279,7 +296,7 @@ export const Contactos: React.FC = () => {
 
   const handleDownloadOfficialPdf = (prot: CitizenProtocol) => {
     const opts = converterProtocoloParaPdfOptions(prot);
-    descarregarPdfProtocolo(opts, `Documento_Oficial_${prot.protocolo}.pdf`);
+    descarregarSomenteFichaOficial(opts, `Ficha_Oficial_${prot.protocolo}.pdf`);
   };
 
   // Classes reutilizáveis limpas (sem gaiolas, inputs #f8fafc, borda fina #e2e8f0)
@@ -306,7 +323,24 @@ export const Contactos: React.FC = () => {
       <div className="border-t border-b border-[#e2e8f0] divide-y divide-[#e2e8f0] text-sm">
         <div className="py-2.5 flex items-center justify-between gap-4">
           <span className="text-[#64748b]">Número de Protocolo</span>
-          <strong className="font-mono text-[#0f172a]">{prot.protocolo}</strong>
+          <div className="flex items-center gap-2">
+            <strong className="font-mono text-[#0f172a] select-all">{prot.protocolo}</strong>
+            <button
+              type="button"
+              onClick={() => {
+                if (navigator.clipboard) {
+                  navigator.clipboard.writeText(prot.protocolo).catch(() => {});
+                }
+                setCopiedCode(true);
+                setTimeout(() => setCopiedCode(false), 2500);
+              }}
+              className="px-2 py-1 text-xs font-semibold bg-[#f8fafc] hover:bg-slate-100 border border-[#e2e8f0] rounded-md text-[#1e3a8a] inline-flex items-center gap-1 cursor-pointer"
+              title="Copiar número de protocolo"
+            >
+              {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>{copiedCode ? 'Copiado' : 'Copiar'}</span>
+            </button>
+          </div>
         </div>
         <div className="py-2.5 flex items-center justify-between gap-4">
           <span className="text-[#64748b]">Data de Registo</span>

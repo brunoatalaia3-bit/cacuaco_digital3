@@ -357,6 +357,7 @@ export async function apiCriarProtocolo(dados: {
   nomeConselhoAlvo?: string;
   organizacaoRepresentada?: string;
   setorResponsavel?: string;
+  status?: string;
 }): Promise<{ sucesso: boolean; id?: any; numeroProtocolo?: string; message?: string }> {
   try {
     const num = dados.protocolo || dados.numeroProtocolo || `PROT-2026-${Math.floor(100000 + Math.random() * 900000)}`;
@@ -365,11 +366,34 @@ export async function apiCriarProtocolo(dados: {
       const url = typeof doc.dataUrl === 'string' && doc.dataUrl.length <= 220000 ? doc.dataUrl : '';
       return { ...doc, dataUrl: url };
     };
+    const compactImg = (val: any) => {
+      if (typeof val !== 'string') return undefined;
+      return val.length <= 220000 ? val : undefined;
+    };
     const compactAnexos = Array.isArray(dados.anexos)
       ? dados.anexos.map((a: any) => ({
           ...a,
           urlPreview: typeof a?.urlPreview === 'string' && a.urlPreview.length <= 220000 ? a.urlPreview : ''
         }))
+      : undefined;
+
+    const entCompact = dados.dadosCriacaoEntidade
+      ? {
+          ...dados.dadosCriacaoEntidade,
+          foto_url: compactImg(dados.dadosCriacaoEntidade.foto_url),
+          responsavelFoto: compactImg(dados.dadosCriacaoEntidade.responsavelFoto),
+          director: dados.dadosCriacaoEntidade.director
+            ? {
+                ...dados.dadosCriacaoEntidade.director,
+                fotoUrl: compactImg(dados.dadosCriacaoEntidade.director.fotoUrl),
+                foto: compactImg(dados.dadosCriacaoEntidade.director.foto)
+              }
+            : undefined,
+          imagens: Array.isArray(dados.dadosCriacaoEntidade.imagens)
+            ? dados.dadosCriacaoEntidade.imagens.map((img: string) => compactImg(img)).filter(Boolean)
+            : undefined,
+          documentoPdf: compactDoc(dados.dadosCriacaoEntidade.documentoPdf)
+        }
       : undefined;
 
     const created = await fsCriarProtocolo({
@@ -391,16 +415,13 @@ export async function apiCriarProtocolo(dados: {
       nomeConselhoAlvo: dados.nomeConselhoAlvo,
       organizacaoRepresentada: dados.organizacaoRepresentada,
       setorResponsavel: dados.setorResponsavel || 'Atendimento Geral ao Munícipe',
-      status: 'Recebido',
+      status: dados.status || 'Recebido',
       dataSubmissao: new Date().toLocaleString('pt-PT'),
       anexos: compactAnexos,
       documentoAnexo: compactDoc(dados.documentoAnexo),
       fichaOficialPdf: compactDoc(dados.fichaOficialPdf),
       fotoUrl: typeof dados.fotoUrl === 'string' && dados.fotoUrl.length <= 220000 ? dados.fotoUrl : undefined,
-      dadosCriacaoEntidade: dados.dadosCriacaoEntidade ? {
-        ...dados.dadosCriacaoEntidade,
-        documentoPdf: compactDoc(dados.dadosCriacaoEntidade.documentoPdf)
-      } : undefined,
+      dadosCriacaoEntidade: entCompact,
       historicoTramitacao: [
         {
           data: new Date().toLocaleString('pt-PT'),

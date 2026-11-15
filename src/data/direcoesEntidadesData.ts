@@ -51,6 +51,7 @@ export interface DirecaoEntidade {
   infrastructurePhotos?: string[];
   foto_url?: string;
   imagens?: string[];
+  camposEspecificos?: Array<{ chave: string; label: string; valor: string }>;
 }
 
 export interface CategoriaConfig {

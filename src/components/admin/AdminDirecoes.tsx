@@ -28,10 +28,23 @@ import {
 } from '../../data/direcoesData';
 import { AdminEscolaDetalheModal } from './AdminEscolaDetalheModal';
 import { AdminSaudeDetalheModal } from './AdminSaudeDetalheModal';
-import { AdminUnidadeGenericaDetalheModal } from './AdminUnidadeGenericaDetalheModal';
-import { FotoUploadField } from '../common/FotoUploadField';
-import { getDefaultDirectorPhoto } from '../../data/direcoesEntidadesData';
-import { getStoredComunicadosInstitucionais, getStoredProtocols } from '../../data/municipalStore';
+import { CondicionalCamposForm } from '../common/CondicionalCamposForm';
+import { FotoSlotMatrix4 } from '../common/FotoSlotMatrix4';
+import { FichaInstitucionalResponsiva } from '../common/FichaInstitucionalResponsiva';
+import { ProtocoloConfirmacaoModal } from '../common/ProtocoloConfirmacaoModal';
+import { 
+  DIRECAO_CONFIGS,
+  addDirecaoEntidade,
+  getDefaultDirectorPhoto,
+  getDefaultDirecaoPhotos
+} from '../../data/direcoesEntidadesData';
+import {
+  getIdentidadeDirecao,
+  getSchemaCondicionalCategoria,
+  normalizarProtocoloParaFicha,
+  DadosFichaNormalizados
+} from '../../data/direcoesFormulariosSchema';
+import { getStoredComunicadosInstitucionais, getStoredProtocols, addProtocolo, CitizenProtocol } from '../../data/municipalStore';
 import { sortByArrivalOrder } from '../../utils/protocolDeduplication';
 import { matchesProtocolToDirecao, isMatchingDirecaoId } from '../../utils/rbac';
 import { 
@@ -88,6 +101,16 @@ export const AdminDirecoes: React.FC<AdminDirecoesProps> = ({
   const [newInstVisibilidade, setNewInstVisibilidade] = useState<VisibilidadeTipo>('publico');
   const [newInstDirectorFoto, setNewInstDirectorFoto] = useState('');
   const [newInstEdificioFoto, setNewInstEdificioFoto] = useState('');
+  const [newInstEdificioFoto2, setNewInstEdificioFoto2] = useState('');
+  const [newInstEdificioFoto3, setNewInstEdificioFoto3] = useState('');
+  const [newInstCamposValores, setNewInstCamposValores] = useState<Record<string, any>>({});
+  const [newInstServicos, setNewInstServicos] = useState<string[]>([]);
+  const [newInstInfra, setNewInstInfra] = useState<string[]>([]);
+  const [newInstIndicadorValor, setNewInstIndicadorValor] = useState('');
+  const [newInstIndicadorRotulo, setNewInstIndicadorRotulo] = useState('');
+  const [newInstErro, setNewInstErro] = useState('');
+  const [protocoloGerado, setProtocoloGerado] = useState<CitizenProtocol | null>(null);
+  const [selectedFichaProtocolo, setSelectedFichaProtocolo] = useState<CitizenProtocol | null>(null);
 
   // Modal for registering new project
   const [isNewProjectModalOpen, setIsNewProjectModalOpen] = useState(false);
@@ -192,10 +215,159 @@ export const AdminDirecoes: React.FC<AdminDirecoesProps> = ({
     saveStoredSaudeDetalhadas(newSaude);
   };
 
+  // Mapear IDs de direcoesData (dme/dms/dmpdei...) para chaves de direcoesFormulariosSchema
+  const mapAdminDirToSchemaId = (dirId?: string): string | null => {
+    switch (dirId) {
+      case 'dmpdei': return 'promocao';
+      case 'dmttm': return 'transportes';
+      case 'dmasctjd': return 'social';
+      case 'dmea': return 'energia';
+      case 'dmitahseu': return 'infraestruturas';
+      case 'dmapp': return 'agricultura';
+      case 'dmf': return 'fiscalizacao';
+      default: return null;
+    }
+  };
+
+  const getCategoriasParaDirecaoAtiva = (dirId?: string) => {
+    if (!dirId || dirId === 'dme' || dirId === 'dms') return [];
+    if (dirId === 'dmasctjd') {
+      return [
+        ...(DIRECAO_CONFIGS.social?.categorias || [])
+          .filter(c => c.id !== 'todos')
+          .map(c => ({ ...c, schemaDirId: 'social' })),
+        ...(DIRECAO_CONFIGS.cultura?.categorias || [])
+          .filter(c => c.id !== 'todos')
+          .map(c => ({ ...c, schemaDirId: 'cultura' }))
+      ];
+    }
+    const mapped = mapAdminDirToSchemaId(dirId);
+    if (!mapped || !DIRECAO_CONFIGS[mapped]) return [];
+    return DIRECAO_CONFIGS[mapped].categorias
+      .filter(c => c.id !== 'todos')
+      .map(c => ({ ...c, schemaDirId: mapped }));
+  };
+
+  const categoriasModalAtivas = getCategoriasParaDirecaoAtiva(activeDirecao?.id);
+  const categoriaModalSelecionada = categoriasModalAtivas.find(c => c.id === newInstTipo) || categoriasModalAtivas[0];
+  const schemaDirModalAtivo = categoriaModalSelecionada?.schemaDirId || mapAdminDirToSchemaId(activeDirecao?.id) || 'promocao';
+  const schemaCondicionalAtivo =
+    activeDirecao && activeDirecao.id !== 'dme' && activeDirecao.id !== 'dms'
+      ? getSchemaCondicionalCategoria(schemaDirModalAtivo, categoriaModalSelecionada?.id || newInstTipo)
+      : null;
+
+  const abrirModalNovaInstituicao = () => {
+    const cats = getCategoriasParaDirecaoAtiva(activeDirecao?.id);
+    const firstCat = cats[0];
+    setNewInstNome('');
+    setNewInstTipo(firstCat ? firstCat.id : '');
+    setNewInstBairro('');
+    setNewInstResponsavel('');
+    setNewInstTelefone('');
+    setNewInstDirectorFoto('');
+    setNewInstEdificioFoto('');
+    setNewInstEdificioFoto2('');
+    setNewInstEdificioFoto3('');
+    setNewInstCamposValores({});
+    setNewInstServicos([]);
+    setNewInstInfra([]);
+    setNewInstIndicadorValor('');
+    const firstSchema = firstCat ? getSchemaCondicionalCategoria(firstCat.schemaDirId, firstCat.id) : null;
+    setNewInstIndicadorRotulo(firstSchema?.rotuloIndicadorPadrao || '');
+    setNewInstErro('');
+    setIsNewInstModalOpen(true);
+  };
+
+  const handleTipoCategoriaModalChange = (novoTipoId: string) => {
+    setNewInstTipo(novoTipoId);
+    setNewInstCamposValores({});
+    setNewInstServicos([]);
+    setNewInstInfra([]);
+    setNewInstIndicadorValor('');
+    const catMatch = categoriasModalAtivas.find(c => c.id === novoTipoId);
+    const sch = catMatch ? getSchemaCondicionalCategoria(catMatch.schemaDirId, catMatch.id) : null;
+    setNewInstIndicadorRotulo(sch?.rotuloIndicadorPadrao || '');
+    setNewInstErro('');
+  };
+
+  const handleCampoCondicionalModalChange = (chave: string, valor: any) => {
+    setNewInstCamposValores(prev => ({ ...prev, [chave]: valor }));
+    if (schemaCondicionalAtivo) {
+      const def = schemaCondicionalAtivo.camposEspecificos.find(c => c.chave === chave);
+      if (def?.alimentaIndicadorPrincipal) {
+        setNewInstIndicadorValor(String(valor ?? ''));
+        if (def.rotuloIndicadorDerivado) {
+          setNewInstIndicadorRotulo(def.rotuloIndicadorDerivado);
+        }
+      }
+    }
+    if (newInstErro) setNewInstErro('');
+  };
+
   // Handle Register New Institution
   const handleCadastrarInstituicao = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newInstNome.trim() || !activeDirecao) return;
+    if (!newInstNome.trim() || !activeDirecao) {
+      setNewInstErro('Preencha o Nome Oficial da Unidade antes de continuar.');
+      return;
+    }
+
+    const dirFotoLimpa = newInstDirectorFoto.trim();
+    const f1 = newInstEdificioFoto.trim();
+    const f2 = newInstEdificioFoto2.trim();
+    const f3 = newInstEdificioFoto3.trim();
+
+    if (!dirFotoLimpa || !f1 || !f2 || !f3) {
+      setNewInstErro('As 4 fotografias são obrigatórias (Foto do Director/Coordenador + Foto 1 Capa + Foto 2 Infraestrutura + Foto 3 Espaço Complementar).');
+      return;
+    }
+
+    const fotosInstituicao = [f1, f2, f3];
+
+    let camposEspecificosLista: Array<{ chave: string; label: string; valor: string }> = [];
+    let catLabelFinal = newInstTipo || activeDirecao.nome;
+    let indPrincipalValor = newInstIndicadorValor.trim() || 'Registado';
+    let indPrincipalRotulo = newInstIndicadorRotulo.trim() || 'Capacidade / Indicador';
+
+    if (activeDirecao.id !== 'dme' && activeDirecao.id !== 'dms' && schemaCondicionalAtivo) {
+      for (const campo of schemaCondicionalAtivo.camposEspecificos) {
+        if (!campo.obrigatorio) continue;
+        const val = newInstCamposValores[campo.chave];
+        const vazio = Array.isArray(val) ? val.length === 0 : !String(val ?? '').trim();
+        if (vazio) {
+          setNewInstErro(`O campo específico "${campo.label}" é obrigatório para ${schemaCondicionalAtivo.label}.`);
+          return;
+        }
+      }
+
+      if (newInstServicos.length === 0) {
+        setNewInstErro('Selecione ou adicione pelo menos 1 serviço oferecido para preencher a Ficha Institucional.');
+        return;
+      }
+
+      if (newInstInfra.length === 0) {
+        setNewInstErro('Selecione ou adicione pelo menos 1 infraestrutura disponível para preencher a Ficha Institucional.');
+        return;
+      }
+
+      camposEspecificosLista = schemaCondicionalAtivo.camposEspecificos
+        .map((campo) => {
+          const raw = newInstCamposValores[campo.chave];
+          const valStr = Array.isArray(raw) ? raw.join(', ') : String(raw ?? '').trim();
+          if (!valStr) return null;
+          const comUnidade =
+            campo.unidade && !valStr.toLowerCase().includes(campo.unidade.toLowerCase())
+              ? `${valStr} ${campo.unidade}`
+              : valStr;
+          return { chave: campo.chave, label: campo.label, valor: comUnidade };
+        })
+        .filter((x): x is { chave: string; label: string; valor: string } => Boolean(x));
+
+      catLabelFinal = categoriaModalSelecionada?.singularLabel || schemaCondicionalAtivo.label;
+      if (!newInstIndicadorRotulo.trim()) {
+        indPrincipalRotulo = schemaCondicionalAtivo.rotuloIndicadorPadrao;
+      }
+    }
 
     if (activeDirecao.id === 'dme') {
       const novaEscola: EscolaDetalhada = {
@@ -217,11 +389,11 @@ export const AdminDirecoes: React.FC<AdminDirecoesProps> = ({
         diretor: {
           nome: newInstResponsavel || 'A Designar',
           cargo: 'Director(a) da Escola',
-          foto: newInstDirectorFoto
+          foto: dirFotoLimpa
         },
         estado: 'Ativa',
         visibilidade: newInstVisibilidade,
-        fotos: newInstEdificioFoto ? [newInstEdificioFoto] : [],
+        fotos: fotosInstituicao,
         infraestrutura: {
           salas: 12,
           laboratorios: 1,
@@ -281,7 +453,7 @@ export const AdminDirecoes: React.FC<AdminDirecoesProps> = ({
         servicos: ['Consultas Gerais', 'Vacinação', 'Planeamento Familiar'],
         estado: 'Ativa',
         visibilidade: newInstVisibilidade,
-        fotos: [],
+        fotos: fotosInstituicao,
         infraestrutura: {
           consultorios: 4,
           salaTratamento: true,
@@ -321,18 +493,31 @@ export const AdminDirecoes: React.FC<AdminDirecoesProps> = ({
       saveStoredSaudeDetalhadas(updated);
 
     } else {
-      // General institution for other directorates
+      const resumoCampos = camposEspecificosLista.map(c => `${c.label}: ${c.valor}`).join(' | ');
       const novaUnidadeGeral: UnidadeGenerica = {
         id: `inst-${Date.now()}`,
         nome: newInstNome.trim(),
-        categoria: newInstTipo || 'Posto / Equipamento',
+        categoria: catLabelFinal,
         distrito: newInstDistrito,
         localizacaoTexto: `${newInstDistrito} - ${newInstBairro || 'Centro'}`,
         responsavel: newInstResponsavel || 'Encarregado',
         contacto: newInstTelefone || '+244 923 000 000',
         estado: 'Ativa',
-        detalhes: 'Unidade sob gestão direta da Direção Municipal.',
-        visibilidade: newInstVisibilidade
+        capacidadeOuTamanho: `${indPrincipalValor} (${indPrincipalRotulo})`,
+        detalhes: resumoCampos || 'Unidade sob gestão direta da Direção Municipal.',
+        visibilidade: newInstVisibilidade,
+        fotoUrl: fotosInstituicao[0],
+        fotos: fotosInstituicao,
+        director: {
+          nome: newInstResponsavel || 'Responsável da Unidade',
+          cargo: 'Director / Coordenador',
+          fotoUrl: dirFotoLimpa,
+          foto: dirFotoLimpa
+        },
+        camposEspecificos: camposEspecificosLista,
+        servicos: newInstServicos,
+        infraestruturas: newInstInfra,
+        dirSchemaId: schemaDirModalAtivo
       };
 
       const updatedDirs = direcoes.map(dir => {
@@ -346,15 +531,105 @@ export const AdminDirecoes: React.FC<AdminDirecoesProps> = ({
       });
       setDirecoes(updatedDirs);
       saveStoredDirecoesData(updatedDirs);
+
+      // Sincronizar também com o catálogo unificado da Direção
+      if (schemaDirModalAtivo) {
+        addDirecaoEntidade(schemaDirModalAtivo, {
+          dirId: schemaDirModalAtivo,
+          nome: newInstNome.trim(),
+          categoria: categoriaModalSelecionada?.id || newInstTipo || 'outro',
+          categoriaLabel: catLabelFinal,
+          tipoGestao: 'publica',
+          distrito: newInstDistrito,
+          bairro: newInstBairro || 'Vila Sede',
+          responsavelNome: newInstResponsavel || 'Responsável da Unidade',
+          responsavelCargo: 'Director / Coordenador',
+          responsavelFoto: dirFotoLimpa,
+          director: {
+            nome: newInstResponsavel || 'Responsável da Unidade',
+            cargo: 'Director / Coordenador',
+            fotoUrl: dirFotoLimpa,
+            foto: dirFotoLimpa
+          },
+          telefone: newInstTelefone || '+244 923 000 000',
+          status: 'Ativo',
+          indicadorPrincipal: {
+            valor: indPrincipalValor,
+            rotulo: indPrincipalRotulo
+          },
+          servicos: newInstServicos,
+          infraestruturas: newInstInfra,
+          camposEspecificos: camposEspecificosLista,
+          detalhesTexto: resumoCampos || undefined,
+          foto_url: fotosInstituicao[0],
+          imagens: fotosInstituicao,
+          infrastructurePhotos: fotosInstituicao
+        });
+      }
     }
 
+    const prot = addProtocolo({
+      servicoId: `cadastro-dir-${activeDirecao.id}`,
+      servicoNome: `Registo de Unidade — ${activeDirecao.nome}`,
+      tipo: 'cadastro_direto',
+      categoria: activeDirecao.nome,
+      direcaoDestino: activeDirecao.id,
+      statusInicial: 'Concluído',
+      skipComunicado: true,
+      cidadaoNome: newInstResponsavel || 'Responsável da Unidade',
+      cidadaoTelefone: newInstTelefone || '+244 923 000 000',
+      cidadaoEmail: userEmail || activeDirecao.directorEmail,
+      distrito: newInstDistrito,
+      bairro: newInstBairro || 'Vila Sede',
+      assunto: `Cadastro de Unidade: ${newInstNome.trim()}`,
+      mensagem: `Unidade "${newInstNome.trim()}" (${catLabelFinal}) registada diretamente sob a ${activeDirecao.nome}.`,
+      dadosCriacaoEntidade: {
+        tipoEntidade: activeDirecao.id === 'dme' ? 'escola' : activeDirecao.id === 'dms' ? 'hospital' : 'outra',
+        direcaoId: activeDirecao.id === 'dme' ? 'educacao' : activeDirecao.id === 'dms' ? 'saude' : schemaDirModalAtivo,
+        nomeEntidade: newInstNome.trim(),
+        categoria: catLabelFinal,
+        distrito: newInstDistrito,
+        bairro: newInstBairro || 'Vila Sede',
+        responsavelNome: newInstResponsavel || 'Responsável da Unidade',
+        responsavelCargo: 'Director / Responsável',
+        responsavelFoto: dirFotoLimpa,
+        director: {
+          nome: newInstResponsavel || 'Responsável da Unidade',
+          cargo: 'Director / Responsável',
+          fotoUrl: dirFotoLimpa,
+          foto: dirFotoLimpa
+        },
+        telefone: newInstTelefone || '+244 923 000 000',
+        indicadorPrincipal: {
+          valor: indPrincipalValor,
+          rotulo: indPrincipalRotulo
+        },
+        camposEspecificos: camposEspecificosLista,
+        cursosOuServicos: newInstServicos,
+        infraestruturas: newInstInfra,
+        foto_url: fotosInstituicao[0],
+        imagens: fotosInstituicao
+      }
+    });
+
+    setProtocoloGerado(prot);
     setIsNewInstModalOpen(false);
     setNewInstNome('');
     setNewInstTipo('');
     setNewInstBairro('');
     setNewInstResponsavel('');
     setNewInstTelefone('');
-    onShowFeedback('Nova instituição / unidade cadastrada com sucesso sob esta Direção!');
+    setNewInstDirectorFoto('');
+    setNewInstEdificioFoto('');
+    setNewInstEdificioFoto2('');
+    setNewInstEdificioFoto3('');
+    setNewInstCamposValores({});
+    setNewInstServicos([]);
+    setNewInstInfra([]);
+    setNewInstIndicadorValor('');
+    setNewInstIndicadorRotulo('');
+    setNewInstErro('');
+    onShowFeedback(`Nova instituição cadastrada com protocolo ${prot.protocolo} sob ${activeDirecao.sigla}!`);
   };
 
   // Handle Add Project
@@ -868,7 +1143,8 @@ export const AdminDirecoes: React.FC<AdminDirecoesProps> = ({
 
                 {isGestorDirecao && (
                   <button
-                    onClick={() => setIsNewInstModalOpen(true)}
+                    type="button"
+                    onClick={abrirModalNovaInstituicao}
                     className="px-3.5 py-2 bg-blue-800 hover:bg-blue-900 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs shrink-0"
                   >
                     <Plus className="w-3.5 h-3.5" />
@@ -1371,6 +1647,17 @@ export const AdminDirecoes: React.FC<AdminDirecoesProps> = ({
                           </div>
 
                           <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-auto">
+                            {p.dadosCriacaoEntidade && (
+                              <button
+                                type="button"
+                                onClick={() => setSelectedFichaProtocolo(p)}
+                                className="px-3 py-1.5 bg-[#1054A3] hover:bg-blue-800 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                                title="Abrir Ficha Institucional responsiva completa"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                                <span>Ver Ficha</span>
+                              </button>
+                            )}
                             {(() => {
                               const anexosProt = obterAnexosEnviadosProtocolo(p);
                               if (anexosProt.length === 0) return null;
@@ -1559,147 +1846,220 @@ export const AdminDirecoes: React.FC<AdminDirecoesProps> = ({
       )}
 
       {/* MODAL 3: CADASTRAR NOVA INSTITUIÇÃO */}
-      {isNewInstModalOpen && activeDirecao && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-lg rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
-            <div className="p-4 bg-slate-900 text-white flex items-center justify-between">
-              <div>
-                <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">{activeDirecao.sigla}</span>
-                <h3 className="font-bold text-sm">Cadastrar Nova Instituição / Unidade</h3>
-              </div>
-              <button 
-                onClick={() => setIsNewInstModalOpen(false)}
-                className="p-1 rounded bg-slate-800 text-slate-400 hover:text-white"
+      {isNewInstModalOpen && activeDirecao && (() => {
+        const schemaDir = schemaDirModalAtivo || mapAdminDirToSchemaId(activeDirecao.id) || (activeDirecao.id === 'dme' ? 'educacao' : activeDirecao.id === 'dms' ? 'saude' : 'promocao');
+        const identidadeModal = getIdentidadeDirecao(schemaDir);
+        const usaFunilCondicional = activeDirecao.id !== 'dme' && activeDirecao.id !== 'dms' && categoriasModalAtivas.length > 0;
+
+        return (
+          <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+            <div className="bg-white w-full max-w-3xl rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-auto max-h-[92vh] flex flex-col">
+              <div
+                className="p-4 sm:p-5 text-white flex items-center justify-between shrink-0"
+                style={{ backgroundColor: identidadeModal.corHex }}
               >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleCadastrarInstituicao} className="p-5 space-y-3.5 text-xs text-slate-800">
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Nome Oficial da Unidade</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Ex: Escola Primária nº 4050 / Posto de Saúde Comunitário"
-                  value={newInstNome}
-                  onChange={(e) => setNewInstNome(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Tipo / Categoria</label>
-                  <input
-                    type="text"
-                    placeholder="Ex: Pública / Comparticipada / Posto"
-                    value={newInstTipo}
-                    onChange={(e) => setNewInstTipo(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs"
-                  />
+                  <span className="text-[10px] text-white/80 font-bold uppercase tracking-wider">
+                    {activeDirecao.sigla} · {activeDirecao.nome}
+                  </span>
+                  <h3 className="font-bold text-sm sm:text-base">
+                    Cadastrar Nova Instituição / Unidade
+                  </h3>
                 </div>
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Distrito Urbano</label>
-                  <select
-                    value={newInstDistrito}
-                    onChange={(e) => setNewInstDistrito(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs"
-                  >
-                    <option value="Cacuaco Sede">Cacuaco Sede</option>
-                    <option value="Kikolo">Kikolo</option>
-                    <option value="Mulenvos">Mulenvos</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Bairro</label>
-                  <input
-                    type="text"
-                    placeholder="Ex: Vidrul / Boa Esperança"
-                    value={newInstBairro}
-                    onChange={(e) => setNewInstBairro(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Responsável / Encarregado</label>
-                  <input
-                    type="text"
-                    placeholder="Nome do Diretor / Chefe"
-                    value={newInstResponsavel}
-                    onChange={(e) => setNewInstResponsavel(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Telefone de Contacto</label>
-                  <input
-                    type="text"
-                    placeholder="+244 923 000 000"
-                    value={newInstTelefone}
-                    onChange={(e) => setNewInstTelefone(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Visibilidade no Portal</label>
-                  <select
-                    value={newInstVisibilidade}
-                    onChange={(e) => setNewInstVisibilidade(e.target.value as any)}
-                    className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs font-semibold"
-                  >
-                    <option value="publico">Público (Munícipes)</option>
-                    <option value="interno">Interno (Apenas Direção)</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-200">
-                <FotoUploadField
-                  label="Fotografia do Director / Responsável"
-                  sublabel="Upload de imagem local (WebP) ou link URL"
-                  fotoUrl={newInstDirectorFoto}
-                  onChange={(url) => setNewInstDirectorFoto(url)}
-                  preset="perfil"
-                  variant="avatar"
-                  placeholderPhoto={getDefaultDirectorPhoto(0)}
-                />
-                <FotoUploadField
-                  label="Fotografia do Edifício / Fachada"
-                  sublabel="Upload de foto da instituição ou link URL"
-                  fotoUrl={newInstEdificioFoto}
-                  onChange={(url) => setNewInstEdificioFoto(url)}
-                  preset="instituicao"
-                  variant="card"
-                  previewShape="video"
-                />
-              </div>
-
-              <div className="pt-3 border-t border-slate-200 flex items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setIsNewInstModalOpen(false)}
-                  className="px-3 py-1.5 bg-slate-200 text-slate-700 font-bold rounded-lg text-xs"
+                  className="p-1.5 rounded-lg bg-white/15 text-white hover:bg-white/25 cursor-pointer"
                 >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-1.5 bg-blue-800 text-white font-bold rounded-lg text-xs"
-                >
-                  Cadastrar Unidade
+                  <X className="w-4 h-4" />
                 </button>
               </div>
-            </form>
+
+              <form onSubmit={handleCadastrarInstituicao} className="p-5 space-y-5 text-xs text-slate-800 overflow-y-auto flex-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div className="sm:col-span-2">
+                    <label className="block font-bold text-slate-700 mb-1">Nome Oficial da Unidade *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Ex: Mercado Municipal do Kicolo / Centro de Apoio / Loja"
+                      value={newInstNome}
+                      onChange={(e) => setNewInstNome(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs focus:bg-white focus:outline-none focus:border-[#1054A3]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">
+                      {usaFunilCondicional ? 'Categoria da Unidade (Funil Específico) *' : 'Tipo / Categoria'}
+                    </label>
+                    {usaFunilCondicional ? (
+                      <select
+                        value={categoriaModalSelecionada?.id || newInstTipo}
+                        onChange={(e) => handleTipoCategoriaModalChange(e.target.value)}
+                        className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs font-semibold focus:bg-white focus:outline-none focus:border-[#1054A3]"
+                      >
+                        {categoriasModalAtivas.map((c) => (
+                          <option key={`${c.schemaDirId}-${c.id}`} value={c.id}>
+                            {c.singularLabel}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        type="text"
+                        placeholder="Ex: Pública / Comparticipada / Posto"
+                        value={newInstTipo}
+                        onChange={(e) => setNewInstTipo(e.target.value)}
+                        className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs focus:bg-white focus:outline-none focus:border-[#1054A3]"
+                      />
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Distrito Urbano</label>
+                    <select
+                      value={newInstDistrito}
+                      onChange={(e) => setNewInstDistrito(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs focus:bg-white focus:outline-none focus:border-[#1054A3]"
+                    >
+                      <option value="Cacuaco Sede">Cacuaco Sede</option>
+                      <option value="Kikolo">Kikolo</option>
+                      <option value="Mulenvos">Mulenvos</option>
+                      <option value="Sequele">Sequele</option>
+                      <option value="Funda">Funda</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Bairro</label>
+                    <input
+                      type="text"
+                      placeholder="Ex: Vidrul / Boa Esperança"
+                      value={newInstBairro}
+                      onChange={(e) => setNewInstBairro(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs focus:bg-white focus:outline-none focus:border-[#1054A3]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Responsável / Director(a)</label>
+                    <input
+                      type="text"
+                      placeholder="Nome do Director / Chefe"
+                      value={newInstResponsavel}
+                      onChange={(e) => setNewInstResponsavel(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs focus:bg-white focus:outline-none focus:border-[#1054A3]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Telefone de Contacto</label>
+                    <input
+                      type="text"
+                      placeholder="+244 923 000 000"
+                      value={newInstTelefone}
+                      onChange={(e) => setNewInstTelefone(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs focus:bg-white focus:outline-none focus:border-[#1054A3]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Visibilidade no Portal</label>
+                    <select
+                      value={newInstVisibilidade}
+                      onChange={(e) => setNewInstVisibilidade(e.target.value as any)}
+                      className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs font-semibold focus:bg-white focus:outline-none focus:border-[#1054A3]"
+                    >
+                      <option value="publico">Público (Munícipes)</option>
+                      <option value="interno">Interno (Apenas Direção)</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Campos Condicionais Específicos para as 8 Direções Executivas */}
+                {usaFunilCondicional && schemaCondicionalAtivo && (
+                  <CondicionalCamposForm
+                    schema={schemaCondicionalAtivo}
+                    valoresCampos={newInstCamposValores}
+                    onCampoChange={handleCampoCondicionalModalChange}
+                    servicosSelecionados={newInstServicos}
+                    onServicosChange={setNewInstServicos}
+                    infraestruturasSelecionadas={newInstInfra}
+                    onInfraestruturasChange={setNewInstInfra}
+                    indicadorValor={newInstIndicadorValor}
+                    onIndicadorValorChange={setNewInstIndicadorValor}
+                    indicadorRotulo={newInstIndicadorRotulo}
+                    onIndicadorRotuloChange={setNewInstIndicadorRotulo}
+                    corHex={identidadeModal.corHex}
+                  />
+                )}
+
+                {/* Matriz Obrigatória das 4 Fotografias + Pré-visualização ao vivo na Ficha */}
+                <FotoSlotMatrix4
+                  directorFoto={newInstDirectorFoto}
+                  onDirectorFotoChange={(url) => {
+                    setNewInstDirectorFoto(url);
+                    if (newInstErro) setNewInstErro('');
+                  }}
+                  foto1={newInstEdificioFoto}
+                  onFoto1Change={(url) => {
+                    setNewInstEdificioFoto(url);
+                    if (newInstErro) setNewInstErro('');
+                  }}
+                  foto2={newInstEdificioFoto2}
+                  onFoto2Change={(url) => {
+                    setNewInstEdificioFoto2(url);
+                    if (newInstErro) setNewInstErro('');
+                  }}
+                  foto3={newInstEdificioFoto3}
+                  onFoto3Change={(url) => {
+                    setNewInstEdificioFoto3(url);
+                    if (newInstErro) setNewInstErro('');
+                  }}
+                  directorNomePreview={newInstResponsavel || 'Director / Responsável'}
+                  directorCargoPreview="Director / Coordenador da Unidade"
+                  instituicaoNomePreview={newInstNome || 'Nova Instituição / Unidade'}
+                  corHex={identidadeModal.corHex}
+                  erroValidacao={Boolean(newInstErro)}
+                  onRestoreDefaults={() => {
+                    const defaults = getDefaultDirecaoPhotos(schemaDir);
+                    setNewInstDirectorFoto(getDefaultDirectorPhoto(0));
+                    setNewInstEdificioFoto(defaults[0] || '/IMG-20260703-WA0032.jpg');
+                    setNewInstEdificioFoto2(defaults[1] || '/cacuaco_sede_banner_1790785538665.jpg');
+                    setNewInstEdificioFoto3(defaults[2] || defaults[0] || '/IMG-20260703-WA0032.jpg');
+                    setNewInstErro('');
+                  }}
+                />
+
+                {newInstErro && (
+                  <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl flex items-start gap-2 text-rose-800 text-xs font-medium">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+                    <span>{newInstErro}</span>
+                  </div>
+                )}
+
+                <div className="pt-3 border-t border-slate-200 flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsNewInstModalOpen(false)}
+                    className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-5 py-2 text-white font-bold rounded-xl text-xs cursor-pointer shadow-xs"
+                    style={{ backgroundColor: identidadeModal.corHex }}
+                  >
+                    Cadastrar Unidade e Gerar Protocolo
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* MODAL 4: REGISTAR NOVO PROJETO */}
       {isNewProjectModalOpen && activeDirecao && (
@@ -1911,17 +2271,127 @@ export const AdminDirecoes: React.FC<AdminDirecoesProps> = ({
         />
       )}
 
-      {/* MODAL DETALHE DE UNIDADE GENÉRICA (DIRECÇÃO -> INSTITUIÇÕES -> EQUIPAMENTO/POLO) */}
-      {selectedGenerica && (
-        <AdminUnidadeGenericaDetalheModal
-          unidade={selectedGenerica}
-          isOpen={!!selectedGenerica}
-          onClose={() => setSelectedGenerica(null)}
-          direcaoNome={activeDirecao?.nome}
-          direcaoSigla={activeDirecao?.sigla}
-          userRole={userRole}
-          isReadOnly={isEffectiveReadOnly}
-        />
+      {/* MODAL DETALHE DE UNIDADE GENÉRICA COM FICHA INSTITUCIONAL RESPONSIVA */}
+      {selectedGenerica && (() => {
+        const schemaDir = selectedGenerica.dirSchemaId || mapAdminDirToSchemaId(activeDirecao?.id) || 'promocao';
+        const identidade = getIdentidadeDirecao(schemaDir);
+        const fotosUnidade = (selectedGenerica.fotos && selectedGenerica.fotos.length > 0
+          ? selectedGenerica.fotos
+          : selectedGenerica.fotoUrl
+            ? [selectedGenerica.fotoUrl]
+            : []
+        );
+        const slotTitulos = [
+          'Foto 1: Capa Principal (Fachada)',
+          'Foto 2: Infraestrutura Interior / Operacional',
+          'Foto 3: Espaço / Equipamento Complementar'
+        ];
+        const dadosNormalizados: DadosFichaNormalizados = {
+          identidade,
+          nomeEntidade: selectedGenerica.nome,
+          categoriaLabel: selectedGenerica.categoria,
+          tipoGestaoLabel: selectedGenerica.visibilidade === 'publico' ? 'Pública' : 'Interna',
+          codigoReferencia: selectedGenerica.id.toUpperCase(),
+          status: selectedGenerica.estado || 'Ativa',
+          distrito: selectedGenerica.distrito || 'Cacuaco Sede',
+          bairro: selectedGenerica.localizacaoTexto || 'Vila Sede',
+          indicadorPrincipal: {
+            valor: selectedGenerica.capacidadeOuTamanho || 'Registada',
+            rotulo: 'Capacidade / Indicador'
+          },
+          directorNome: selectedGenerica.director?.nome || selectedGenerica.responsavel || 'Responsável',
+          directorCargo: selectedGenerica.director?.cargo || 'Director / Responsável',
+          directorTelefone: selectedGenerica.contacto,
+          directorFoto: selectedGenerica.director?.fotoUrl || selectedGenerica.director?.foto || getDefaultDirectorPhoto(0),
+          imagensInstituicao: fotosUnidade.slice(0, 3).map((url, idx) => ({
+            slot: idx + 1,
+            titulo: slotTitulos[idx] || `Foto ${idx + 1}: Instalação`,
+            url
+          })),
+          camposEspecificos: selectedGenerica.camposEspecificos || [],
+          servicos: selectedGenerica.servicos || [],
+          infraestruturas: selectedGenerica.infraestruturas || [],
+          detalhesTexto: selectedGenerica.detalhes
+        };
+
+        return (
+          <div
+            onClick={() => setSelectedGenerica(null)}
+            className="fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-4xl my-auto max-h-[92vh] overflow-y-auto rounded-2xl animate-in zoom-in-95 duration-150"
+            >
+              <FichaInstitucionalResponsiva
+                dados={dadosNormalizados}
+                onClose={() => setSelectedGenerica(null)}
+                onDownloadPdf={() => {
+                  const fileName = `Ficha_Oficial_${selectedGenerica.nome.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
+                  descarregarSomenteFichaOficial(
+                    {
+                      titulo: identidade.tituloFicha,
+                      numeroProtocolo: selectedGenerica.id.toUpperCase(),
+                      cidadaoNome: dadosNormalizados.directorNome,
+                      cidadaoTelefone: selectedGenerica.contacto,
+                      distrito: selectedGenerica.distrito,
+                      bairro: selectedGenerica.localizacaoTexto,
+                      assunto: `${identidade.sigla} — ${selectedGenerica.nome}`,
+                      mensagem: selectedGenerica.detalhes,
+                      dataSubmissao: new Date().toLocaleDateString('pt-PT'),
+                      setorResponsavel: identidade.nomeOficial,
+                      direcaoId: schemaDir,
+                      status: selectedGenerica.estado,
+                      dadosCriacaoEntidade: {
+                        nomeEntidade: selectedGenerica.nome,
+                        categoria: selectedGenerica.categoria,
+                        tipoGestao: dadosNormalizados.tipoGestaoLabel,
+                        distrito: selectedGenerica.distrito,
+                        bairro: selectedGenerica.localizacaoTexto,
+                        responsavelNome: dadosNormalizados.directorNome,
+                        responsavelCargo: dadosNormalizados.directorCargo,
+                        responsavelFoto: dadosNormalizados.directorFoto,
+                        telefone: selectedGenerica.contacto,
+                        indicadorPrincipal: dadosNormalizados.indicadorPrincipal,
+                        camposEspecificos: dadosNormalizados.camposEspecificos,
+                        cursosOuServicos: dadosNormalizados.servicos,
+                        infraestruturas: dadosNormalizados.infraestruturas,
+                        foto_url: fotosUnidade[0],
+                        imagens: fotosUnidade
+                      }
+                    },
+                    fileName
+                  );
+                  onShowFeedback(`A descarregar Ficha Oficial (${fileName})`);
+                }}
+              />
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* MODAL DA FICHA INSTITUCIONAL DE PROTOCOLO RECEBIDO */}
+      {selectedFichaProtocolo && (
+        <div
+          onClick={() => setSelectedFichaProtocolo(null)}
+          className="fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-4xl my-auto max-h-[92vh] overflow-y-auto rounded-2xl animate-in zoom-in-95 duration-150"
+          >
+            <FichaInstitucionalResponsiva
+              dados={normalizarProtocoloParaFicha(selectedFichaProtocolo)}
+              onClose={() => setSelectedFichaProtocolo(null)}
+              onDownloadPdf={() => {
+                const opts = converterProtocoloParaPdfOptions(selectedFichaProtocolo);
+                const cleanNum = (selectedFichaProtocolo.protocolo || 'PROC').replace(/[^a-zA-Z0-9_-]/g, '_');
+                descarregarSomenteFichaOficial(opts, `Ficha_Oficial_${cleanNum}.pdf`);
+                onShowFeedback(`A descarregar Ficha Oficial (${selectedFichaProtocolo.protocolo})`);
+              }}
+            />
+          </div>
+        </div>
       )}
 
       {/* MODAL: EDITAR DADOS DA DIREÇÃO (EXCLUSIVO DO GESTOR TITULAR) */}
@@ -2050,6 +2520,13 @@ export const AdminDirecoes: React.FC<AdminDirecoesProps> = ({
           </div>
         </div>
       )}
+
+      <ProtocoloConfirmacaoModal
+        protocolo={protocoloGerado}
+        titulo="Unidade Registada com Sucesso!"
+        subtitulo="O código de protocolo oficial foi gerado para rastreamento e gestão na Administração."
+        onClose={() => setProtocoloGerado(null)}
+      />
 
     </div>
   );

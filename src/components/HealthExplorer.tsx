@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { 
   HeartPulse, 
   MapPin, 
@@ -26,7 +27,7 @@ import {
   Star
 } from 'lucide-react';
 import { addProtocolo, CitizenProtocol, getStoredHealthFacilities, saveHealthFacilities, HealthFacility, sincronizarInstituicoesComFirestore, normalizeHealthFacility } from '../data/municipalStore';
-import { descarregarPdfSeguro, converterProtocoloParaPdfOptions } from '../utils/pdfDocumentGenerator';
+import { descarregarPdfSeguro, descarregarSomenteFichaOficial, converterProtocoloParaPdfOptions } from '../utils/pdfDocumentGenerator';
 import { fsSubscreverInstituicoes } from '../services/firestoreService';
 import { FotoUploadField } from './common/FotoUploadField';
 import { getDefaultDirectorPhoto, getDefaultDirecaoPhotos } from '../data/direcoesEntidadesData';
@@ -274,6 +275,8 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
   const isGestorDirecaoSaude = userRole === 'gestor_direcao' || (userRole === 'gestor_institucional' && userDirecaoScope === 'saude');
   const isAdmin = userRole === 'admin_geral' || userRole === 'admin_auxiliar';
 
+  const navigate = useNavigate();
+
   // Regra de Permissões:
   // - Cadastro exclusivo do Gestor de Direção de Saúde
   // - Administrador Geral em modo leitura
@@ -301,6 +304,7 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
 
   // Estado do Modal de Requerimento de Abertura / Registo
   const [showAddModal, setShowAddModal] = useState(false);
+  const [formErro, setFormErro] = useState<string | null>(null);
   const [protocoloGerado, setProtocoloGerado] = useState<CitizenProtocol | null>(null);
   const [protocoloCopiado, setProtocoloCopiado] = useState(false);
 
@@ -313,6 +317,8 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
   const [newNeighborhood, setNewNeighborhood] = useState('');
   const [newStreet, setNewStreet] = useState('');
   const [promotorNome, setPromotorNome] = useState('');
+  const [directorCargo, setDirectorCargo] = useState('Director Clínico / Coordenador');
+  const [directorFoto, setDirectorFoto] = useState('');
   const [promotorTelefone, setPromotorTelefone] = useState('');
   const [promotorEmail, setPromotorEmail] = useState('');
   const [promotorDoc, setPromotorDoc] = useState('');
@@ -327,6 +333,8 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
   const [newHours, setNewHours] = useState('Segunda a Sábado, das 08:00 às 20:00 (Urgências 24h)');
   const [observacoesRequerimento, setObservacoesRequerimento] = useState('');
   const [fotoFachadaSaude, setFotoFachadaSaude] = useState('');
+  const [fotoInfra1Saude, setFotoInfra1Saude] = useState('');
+  const [fotoInfra2Saude, setFotoInfra2Saude] = useState('');
 
   // Anexos PDF (Opcional — suporta um ou mais ficheiros)
   const [pdfAnexos, setPdfAnexos] = useState<Array<{ id: string; nome: string; tamanho: string; dataUrl: string }>>([]);
@@ -396,14 +404,15 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
 
   const handleSubmitRequerimentoSaude = (e: React.FormEvent) => {
     e.preventDefault();
+    setFormErro(null);
 
     if (!newName.trim()) {
-      alert('Por favor, informe o Nome Oficial da Unidade de Saúde.');
+      setFormErro('Por favor, informe o Nome Oficial da Unidade de Saúde.');
       return;
     }
 
     if (!promotorNome.trim() || !promotorTelefone.trim()) {
-      alert('Por favor, informe o Nome do Promotor / Responsável e o Contacto Telefónico.');
+      setFormErro('Por favor, informe o Nome do Promotor / Director e o Contacto Telefónico.');
       return;
     }
 
@@ -415,6 +424,9 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
       tipoMime: 'application/pdf'
     }));
     const firstAnexo = pdfAnexos[0];
+    const imagensUnidade = [fotoFachadaSaude, fotoInfra1Saude, fotoInfra2Saude]
+      .map(s => s.trim())
+      .filter(Boolean);
 
     // Criar o Protocolo Oficial na base municipal
     const novoProt = addProtocolo({
@@ -438,7 +450,14 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
         bairro: newNeighborhood.trim() || 'Vila Sede',
         rua: newStreet.trim() || 'Rua Principal',
         responsavelNome: promotorNome.trim(),
-        responsavelCargo: 'Promotor / Responsável Técnico',
+        responsavelCargo: directorCargo.trim() || 'Director Clínico / Promotor',
+        responsavelFoto: directorFoto.trim() || undefined,
+        director: {
+          nome: promotorNome.trim(),
+          cargo: directorCargo.trim() || 'Director Clínico / Promotor',
+          fotoUrl: directorFoto.trim() || undefined,
+          foto: directorFoto.trim() || undefined
+        },
         telefone: promotorTelefone.trim(),
         email: promotorEmail.trim(),
         tipoGestao: newType,
@@ -447,8 +466,8 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
         cursosOuServicos: newServices ? newServices.split(',').map(s => s.trim()) : ['Consultas de Clínica Geral', 'Atendimento de Enfermagem', 'Urgências'],
         infraestruturas: newInfrastructures ? newInfrastructures.split(',').map(i => i.trim()) : ['Gabinete de Consulta', 'Sala de Observação', 'Posto de Enfermagem'],
         turnosOuHorario: [newHours || '08:00 - 20:00'],
-        foto_url: fotoFachadaSaude || undefined,
-        imagens: fotoFachadaSaude ? [fotoFachadaSaude] : undefined,
+        foto_url: imagensUnidade[0] || undefined,
+        imagens: imagensUnidade.length > 0 ? imagensUnidade : undefined,
         observacoes: observacoesRequerimento,
         documentoPdf: firstAnexo ? {
           id: firstAnexo.id,
@@ -459,15 +478,17 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
       }
     });
 
-    const isHospital = newCategory.toLowerCase().includes('hospital') || newName.toLowerCase().includes('hospital');
     const novaFacility: HealthFacility = {
       id: `health-${Date.now()}`,
       name: newName.trim(),
       type: newType,
       category: newCategory,
       rating: 5.0,
-      foto_url: fotoFachadaSaude || undefined,
-      imagens: fotoFachadaSaude ? [fotoFachadaSaude] : undefined,
+      directorNome: promotorNome.trim(),
+      directorCargo: directorCargo.trim() || 'Director Clínico',
+      foto_director_url: directorFoto.trim() || undefined,
+      foto_url: imagensUnidade[0] || undefined,
+      imagens: imagensUnidade.length > 0 ? imagensUnidade : undefined,
       statusText: canRectifyHealth ? 'Aberto e Em Funcionamento' : 'Em Processo de Licenciamento',
       location: {
         district: newDistrict,
@@ -508,6 +529,8 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
     // Reset Form
     setNewName('');
     setPromotorNome('');
+    setDirectorCargo('Director Clínico / Coordenador');
+    setDirectorFoto('');
     setPromotorTelefone('');
     setPromotorEmail('');
     setPromotorDoc('');
@@ -516,6 +539,8 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
     setNewServices('');
     setNewInfrastructures('');
     setFotoFachadaSaude('');
+    setFotoInfra1Saude('');
+    setFotoInfra2Saude('');
     setObservacoesRequerimento('');
   };
 
@@ -1651,15 +1676,48 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
                 </div>
               </div>
 
-              {/* Section 5: Fotografia da Fachada / Estabelecimento de Saúde */}
-              <div className="space-y-2">
-                <FotoUploadField
-                  id="foto-upload-saude"
-                  label="Fotografia da Fachada / Entrada da Unidade de Saúde"
-                  sublabel="Carregue a foto frontal da unidade clínica ou hospital para vistoria e catálogo público"
-                  fotoUrl={fotoFachadaSaude}
-                  onChange={setFotoFachadaSaude}
-                />
+              {formErro && (
+                <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs font-semibold text-rose-700 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{formErro}</span>
+                </div>
+              )}
+
+              {/* Section 5: Registo Fotográfico (4 Fotos: Director + 3 Instalações) */}
+              <div className="space-y-4">
+                <h4 className="text-xs font-bold text-rose-700 uppercase tracking-wider border-b pb-1.5">
+                  5. Registo Fotográfico (Director + 3 Fotos da Unidade de Saúde)
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <FotoUploadField
+                    id="foto-director-saude"
+                    label="Foto do Director Clínico / Coordenador"
+                    sublabel="Carregue do dispositivo ou cole o URL da fotografia do director"
+                    fotoUrl={directorFoto}
+                    onChange={setDirectorFoto}
+                  />
+                  <FotoUploadField
+                    id="foto-upload-saude"
+                    label="Foto 1 — Fachada Principal da Unidade"
+                    sublabel="Carregue ou cole o URL da foto frontal da clínica ou hospital"
+                    fotoUrl={fotoFachadaSaude}
+                    onChange={setFotoFachadaSaude}
+                  />
+                  <FotoUploadField
+                    id="foto-infra1-saude"
+                    label="Foto 2 — Área Clínica / Consultórios"
+                    sublabel="Imagem interna das instalações clínicas (Upload ou URL)"
+                    fotoUrl={fotoInfra1Saude}
+                    onChange={setFotoInfra1Saude}
+                  />
+                  <FotoUploadField
+                    id="foto-infra2-saude"
+                    label="Foto 3 — Urgências / Equipamentos"
+                    sublabel="Terceira foto complementar da unidade (Upload ou URL)"
+                    fotoUrl={fotoInfra2Saude}
+                    onChange={setFotoInfra2Saude}
+                  />
+                </div>
               </div>
 
               {/* Section 6: Observações / Justificativa */}
@@ -1892,7 +1950,7 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
                         type="button"
                         onClick={() => {
                           const opts = converterProtocoloParaPdfOptions(protocoloGerado);
-                          descarregarPdfSeguro(`Ficha_Oficial_${protocoloGerado.protocolo}.pdf`, undefined, opts);
+                          descarregarSomenteFichaOficial(opts, `Ficha_Oficial_${protocoloGerado.protocolo}.pdf`);
                         }}
                         className="font-bold text-white bg-emerald-700 hover:bg-emerald-800 px-3 py-1.5 rounded-lg flex items-center gap-1 text-xs cursor-pointer shadow-xs transition-colors"
                       >
@@ -1919,7 +1977,19 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
             </div>
 
             {/* Footer */}
-            <div className="border-t border-[#DEE2E6] p-4 bg-slate-50 flex items-center justify-end">
+            <div className="border-t border-[#DEE2E6] p-4 bg-slate-50 flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const codigo = protocoloGerado.protocolo;
+                  setProtocoloGerado(null);
+                  navigate(`/contactos?tab=protocolo&codigo=${encodeURIComponent(codigo)}`);
+                }}
+                className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold uppercase tracking-wider rounded-lg transition-colors cursor-pointer shadow-xs inline-flex items-center gap-1.5"
+              >
+                <Search className="w-4 h-4" />
+                <span>Acompanhar Andamento</span>
+              </button>
               <button
                 type="button"
                 onClick={() => setProtocoloGerado(null)}

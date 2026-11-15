@@ -1,25 +1,58 @@
-import React, { useState } from 'react';
-import { Store, CheckCircle2, Send, RotateCcw, Download, Smartphone, FileText, ArrowRight } from 'lucide-react';
+import React, { useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { CheckCircle2, Send, RotateCcw, Download, Smartphone, AlertCircle, Search, Copy, Check } from 'lucide-react';
 import { 
   createNewProtocol, 
   ProtocolItem, 
   saveCadastramentoComercial, 
   addComunicadoInstitucional 
 } from '../data/municipalStore';
-import { addDirecaoEntidade } from '../data/direcoesEntidadesData';
+import { addDirecaoEntidade, getDefaultDirectorPhoto, getDefaultDirecaoPhotos } from '../data/direcoesEntidadesData';
 import { apiCriarInstituicao } from '../services/apiConfig';
 import { 
-  descarregarPdfSeguro, 
+  descarregarSomenteFichaOficial, 
   converterProtocoloParaPdfOptions 
 } from '../utils/pdfDocumentGenerator';
+import {
+  getIdentidadeDirecao,
+  getSchemaCondicionalCategoria,
+  normalizarProtocoloParaFicha
+} from '../data/direcoesFormulariosSchema';
+import { CondicionalCamposForm } from './common/CondicionalCamposForm';
+import { FotoSlotMatrix4 } from './common/FotoSlotMatrix4';
+import { FichaInstitucionalResponsiva } from './common/FichaInstitucionalResponsiva';
+
+const CATEGORIAS_COMERCIAIS = [
+  { id: 'loja', label: 'Loja Comercial' },
+  { id: 'mercado', label: 'Praça / Mercado Municipal' },
+  { id: 'cantina', label: 'Cantina / Minimercado' },
+  { id: 'armazem', label: 'Armazém / Depósito' },
+  { id: 'restaurante', label: 'Restaurante / Lanchonete' },
+  { id: 'empresa', label: 'Empresa / Prestador de Serviços' },
+  { id: 'igreja', label: 'Igreja / Local de Culto' },
+  { id: 'outro', label: 'Outro Estabelecimento Económico' }
+];
 
 interface CadastramentoComercialFormProps {
   onCancel?: () => void;
 }
 
 export const CadastramentoComercialForm: React.FC<CadastramentoComercialFormProps> = ({ onCancel }) => {
+  const navigate = useNavigate();
   const [submitted, setSubmitted] = useState(false);
   const [generatedProtocol, setGeneratedProtocol] = useState<ProtocolItem | null>(null);
+  const [protocoloCopiado, setProtocoloCopiado] = useState(false);
+  const [formErro, setFormErro] = useState<string | null>(null);
+  const [fotoErroValidacao, setFotoErroValidacao] = useState(false);
+
+  const identidade = useMemo(() => getIdentidadeDirecao('promocao'), []);
+
+  // Categoria Comercial (Funil Condicional)
+  const [cadCategoria, setCadCategoria] = useState<string>('loja');
+  const schemaCondicional = useMemo(
+    () => getSchemaCondicionalCategoria('promocao', cadCategoria),
+    [cadCategoria]
+  );
 
   // Estados do formulário
   const [cadDenominacao, setCadDenominacao] = useState('');
@@ -35,11 +68,49 @@ export const CadastramentoComercialForm: React.FC<CadastramentoComercialFormProp
   const [cadDistrito, setCadDistrito] = useState('Cacuaco Sede');
   const [cadBairro, setCadBairro] = useState('');
   const [cadRua, setCadRua] = useState('');
+  const [cadHorario, setCadHorario] = useState('08:00 - 18:00 (Segunda a Sábado)');
   const [cadResponsavel, setCadResponsavel] = useState('');
+  const [cadResponsavelCargo, setCadResponsavelCargo] = useState('Director / Gerente Comercial');
   const [cadTelefone, setCadTelefone] = useState('');
   const [cadEmail, setCadEmail] = useState('');
 
+  // Campos Condicionais 1:1 + Indicador + Serviços + Infraestruturas
+  const [camposValores, setCamposValores] = useState<Record<string, any>>({});
+  const [servicosSelecionados, setServicosSelecionados] = useState<string[]>([]);
+  const [infraSelecionadas, setInfraSelecionadas] = useState<string[]>([]);
+  const [indicadorValor, setIndicadorValor] = useState('');
+  const [indicadorRotulo, setIndicadorRotulo] = useState(
+    () => getSchemaCondicionalCategoria('promocao', 'loja')?.rotuloIndicadorPadrao || 'Postos de Emprego'
+  );
+
+  // 4 Fotografias Obrigatórias
+  const [directorFoto, setDirectorFoto] = useState('');
+  const [foto1, setFoto1] = useState('');
+  const [foto2, setFoto2] = useState('');
+  const [foto3, setFoto3] = useState('');
+
+  const handleAlterarCategoria = (novaCat: string) => {
+    setCadCategoria(novaCat);
+    const sch = getSchemaCondicionalCategoria('promocao', novaCat);
+    setCamposValores({});
+    setServicosSelecionados([]);
+    setInfraSelecionadas([]);
+    setIndicadorValor('');
+    setIndicadorRotulo(sch?.rotuloIndicadorPadrao || 'Capacidade / Utentes');
+  };
+
+  const handleRestoreDefaultsFotos = () => {
+    const defaults = getDefaultDirecaoPhotos(cadCategoria, 'promocao');
+    setFoto1(defaults[0] || '');
+    setFoto2(defaults[1] || '');
+    setFoto3(defaults[2] || defaults[0] || '');
+    if (!directorFoto) setDirectorFoto(getDefaultDirectorPhoto(0));
+    setFotoErroValidacao(false);
+  };
+
   const handleResetCadastramento = () => {
+    const sch = getSchemaCondicionalCategoria('promocao', 'loja');
+    setCadCategoria('loja');
     setCadDenominacao('');
     setCadNif('');
     setCadObjectoSocial('');
@@ -53,45 +124,133 @@ export const CadastramentoComercialForm: React.FC<CadastramentoComercialFormProp
     setCadDistrito('Cacuaco Sede');
     setCadBairro('');
     setCadRua('');
+    setCadHorario('08:00 - 18:00 (Segunda a Sábado)');
     setCadResponsavel('');
+    setCadResponsavelCargo('Director / Gerente Comercial');
     setCadTelefone('');
     setCadEmail('');
+    setCamposValores({});
+    setServicosSelecionados([]);
+    setInfraSelecionadas([]);
+    setIndicadorValor('');
+    setIndicadorRotulo(sch?.rotuloIndicadorPadrao || 'Postos de Emprego');
+    setDirectorFoto('');
+    setFoto1('');
+    setFoto2('');
+    setFoto3('');
+    setFormErro(null);
+    setFotoErroValidacao(false);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!cadDenominacao || !cadNif || !cadResponsavel || !cadTelefone) {
-      alert('Por favor preencha todos os campos obrigatórios (*).');
+    setFormErro(null);
+    setFotoErroValidacao(false);
+
+    if (!cadDenominacao.trim() || !cadNif.trim() || !cadResponsavel.trim() || !cadTelefone.trim() || !cadBairro.trim()) {
+      setFormErro('Por favor, preencha todos os campos obrigatórios de identificação, morada e contacto (*).');
       return;
     }
 
-    // Determinar categoria do estabelecimento
-    const objLower = (cadObjectoSocial + ' ' + cadTipoImovel + ' ' + cadDenominacao).toLowerCase();
-    const cat = 
-      objLower.includes('mercado') ? 'mercado' :
-      objLower.includes('loja') ? 'loja' :
-      objLower.includes('cantina') ? 'cantina' :
-      objLower.includes('armaz') ? 'armazem' :
-      objLower.includes('restaurante') || objLower.includes('lanchonete') ? 'restaurante' :
-      objLower.includes('igreja') ? 'igreja' :
-      objLower.includes('empresa') ? 'empresa' : 'loja';
+    if (schemaCondicional) {
+      for (const campo of schemaCondicional.camposEspecificos) {
+        if (!campo.obrigatorio) continue;
+        const val = camposValores[campo.chave];
+        const vazio = Array.isArray(val) ? val.length === 0 : !String(val ?? '').trim();
+        if (vazio) {
+          setFormErro(`Preencha o campo obrigatório para ${schemaCondicional.label}: "${campo.label}".`);
+          return;
+        }
+      }
+    }
 
-    const catLabel = cat === 'mercado' ? 'Mercado Municipal' : cat === 'cantina' ? 'Cantina' : cat === 'armazem' ? 'Armazém' : cat === 'restaurante' ? 'Restaurante' : cat === 'igreja' ? 'Igreja' : 'Loja Comercial';
+    if (!indicadorValor.trim() || !indicadorRotulo.trim()) {
+      setFormErro('Informe o Valor e o Rótulo do Indicador Principal para a Ficha Institucional.');
+      return;
+    }
+
+    if (servicosSelecionados.length === 0) {
+      setFormErro('Selecione ou adicione pelo menos 1 Serviço Oferecido pelo estabelecimento.');
+      return;
+    }
+
+    if (infraSelecionadas.length === 0) {
+      setFormErro('Selecione ou adicione pelo menos 1 Infraestrutura Disponível.');
+      return;
+    }
+
+    if (!directorFoto.trim() || !foto1.trim() || !foto2.trim() || !foto3.trim()) {
+      setFotoErroValidacao(true);
+      setFormErro('Todas as 4 fotografias são obrigatórias (Director, Foto 1 Capa, Foto 2 Infraestrutura e Foto 3 Espaço Complementar).');
+      return;
+    }
+
+    const cat = cadCategoria;
+    const catLabel = CATEGORIAS_COMERCIAIS.find(c => c.id === cat)?.label || 'Estabelecimento Comercial';
+
+    const camposEspecificosSerializados: Array<{ chave: string; label: string; valor: string }> = [];
+    if (schemaCondicional) {
+      schemaCondicional.camposEspecificos.forEach((campo) => {
+        const raw = camposValores[campo.chave];
+        const valStr = Array.isArray(raw) ? raw.join(', ') : String(raw ?? '').trim();
+        if (!valStr) return;
+        const valorFormatado =
+          campo.unidade && !valStr.toLowerCase().includes(campo.unidade.toLowerCase())
+            ? `${valStr} ${campo.unidade}`
+            : valStr;
+        camposEspecificosSerializados.push({
+          chave: campo.chave,
+          label: campo.label,
+          valor: valorFormatado
+        });
+      });
+    }
+
+    const extrasFiscais: Array<{ chave: string; label: string; valor: string }> = [
+      { chave: 'nif', label: 'NIF Fiscal', valor: cadNif.trim() },
+      { chave: 'ramo_atividade', label: 'Objecto Social / Actividade', valor: cadObjectoSocial.trim() || catLabel },
+      { chave: 'inicio_actividade', label: 'Início de Actividade', valor: cadInicioActividade || 'Imediato' },
+      { chave: 'tipo_imovel', label: 'Regime do Imóvel', valor: cadTipoImovel || 'Imóvel Comercial' },
+      { chave: 'paga_ip', label: 'Imposto Predial (IP)', valor: cadPagaIp || 'Declarado' },
+      { chave: 'epal', label: 'Água Potável (EPAL)', valor: cadEpal || 'Não especificado' },
+      { chave: 'ende', label: 'Energia Eléctrica (ENDE)', valor: cadEnde || 'Não especificado' },
+      {
+        chave: 'recolha_lixo',
+        label: 'Recolha de Resíduos',
+        valor: `${cadRecolhaLixo || 'Não especificado'}${cadEmpresaLixo ? ` (${cadEmpresaLixo})` : ''}`
+      }
+    ];
+    extrasFiscais.forEach((item) => {
+      if (!camposEspecificosSerializados.some(c => c.chave === item.chave)) {
+        camposEspecificosSerializados.push(item);
+      }
+    });
+
+    const infraPhotosFinal = [foto1.trim(), foto2.trim(), foto3.trim()];
+    const directorFotoFinal = directorFoto.trim();
 
     const dadosCriacaoEntidade = {
+      direcaoId: 'promocao',
       tipoEntidade: cat as any,
-      nomeEntidade: cadDenominacao,
-      sigla: cadDenominacao.slice(0, 8).toUpperCase(),
+      nomeEntidade: cadDenominacao.trim(),
+      sigla: cadDenominacao.trim().slice(0, 8).toUpperCase(),
       distrito: cadDistrito,
-      bairro: cadBairro || 'Vila Sede',
-      rua: cadRua,
-      responsavelNome: cadResponsavel,
-      responsavelCargo: 'Titular / Gerente Comercial',
-      telefone: cadTelefone,
-      email: cadEmail || undefined,
+      bairro: cadBairro.trim(),
+      rua: cadRua.trim() || 'Principal',
+      responsavelNome: cadResponsavel.trim(),
+      responsavelCargo: cadResponsavelCargo.trim() || 'Titular / Gerente Comercial',
+      responsavelFoto: directorFotoFinal,
+      director: {
+        nome: cadResponsavel.trim(),
+        cargo: cadResponsavelCargo.trim() || 'Titular / Gerente Comercial',
+        fotoUrl: directorFotoFinal,
+        foto: directorFotoFinal
+      },
+      telefone: cadTelefone.trim(),
+      email: cadEmail.trim() || undefined,
       categoria: catLabel,
-      ramoAtividade: cadObjectoSocial || 'Comércio Retalhista',
-      nif: cadNif,
+      ramoAtividade: cadObjectoSocial.trim() || catLabel,
+      nif: cadNif.trim(),
       inicioActividade: cadInicioActividade || 'Imediato',
       tipoImovel: cadTipoImovel || 'Imóvel Comercial',
       pagaIp: cadPagaIp || 'Declarado',
@@ -100,83 +259,91 @@ export const CadastramentoComercialForm: React.FC<CadastramentoComercialFormProp
       recolhaLixo: cadRecolhaLixo || 'Sim',
       empresaLixo: cadEmpresaLixo,
       tipoGestao: 'privada' as const,
-      cursosOuServicos: [cadObjectoSocial || 'Comércio Retalhista', `Início de Actividade: ${cadInicioActividade || 'N/D'}`],
-      infraestruturas: [
-        `Imóvel: ${cadTipoImovel || 'Comercial'}`,
-        `Imposto Predial (IP): ${cadPagaIp || 'Declarado'}`,
-        `Água EPAL: ${cadEpal || 'Sim'}`,
-        `Energia ENDE: ${cadEnde || 'Sim'}`,
-        `Recolha de Resíduos: ${cadRecolhaLixo || 'Sim'}${cadEmpresaLixo ? ` (${cadEmpresaLixo})` : ''}`
-      ],
-      observacoesTecnicas: `Ficha cadastral de estabelecimento comercial sob NIF ${cadNif}. Actividade: ${cadObjectoSocial || 'Comércio'}. Requerente: ${cadResponsavel} (${cadTelefone} / ${cadEmail || 'Sem email'}).`
+      turnosOuHorario: [cadHorario.trim() || '08:00 - 18:00'],
+      indicadorPrincipal: {
+        valor: indicadorValor.trim(),
+        rotulo: indicadorRotulo.trim()
+      },
+      camposEspecificos: camposEspecificosSerializados,
+      cursosOuServicos: servicosSelecionados,
+      infraestruturas: infraSelecionadas,
+      foto_url: infraPhotosFinal[0],
+      imagens: infraPhotosFinal,
+      observacoesTecnicas: `Ficha cadastral de estabelecimento comercial (${catLabel}) sob NIF ${cadNif.trim()}. Actividade: ${cadObjectoSocial.trim() || catLabel}. Requerente: ${cadResponsavel.trim()} (${cadTelefone.trim()}).`
     };
 
+    const resumoCampos = camposEspecificosSerializados
+      .map(c => `- ${c.label}: ${c.valor}`)
+      .join('\n');
+
     const created = createNewProtocol({
-      cidadaoNome: cadResponsavel,
-      cidadaoEmail: cadEmail || undefined,
-      cidadaoTelefone: cadTelefone,
-      bi: cadNif,
+      cidadaoNome: cadResponsavel.trim(),
+      cidadaoEmail: cadEmail.trim() || undefined,
+      cidadaoTelefone: cadTelefone.trim(),
+      bi: cadNif.trim(),
       distrito: cadDistrito,
-      bairro: cadBairro || 'N/A',
-      tipoPedido: 'Pedido de Serviço',
-      categoria: 'Direção de Promoção do Desenvolvimento Económico Integrado',
+      bairro: cadBairro.trim(),
+      tipoPedido: 'Requerimento de Criação de Entidade',
+      categoria: identidade.nomeOficial,
+      canalOrigem: 'cadastramento',
       prioridade: 'Alta',
-      assunto: `Cadastramento & Licenciamento Comercial: ${cadDenominacao}`,
-      mensagem: `FICHA DE CADASTRAMENTO DE ESTABELECIMENTO COMERCIAL:
-- Denominação Comercial: ${cadDenominacao}
-- NIF: ${cadNif}
-- Objecto Social: ${cadObjectoSocial}
-- Início de Actividade: ${cadInicioActividade || 'Não especificado'}
-- Imóvel: ${cadTipoImovel || 'N/D'}
-- Imposto Predial: ${cadPagaIp || 'N/D'}
-- EPAL (Água): ${cadEpal || 'N/D'}
-- ENDE (Energia): ${cadEnde || 'N/D'}
-- Recolha de Lixo: ${cadRecolhaLixo || 'N/D'} ${cadEmpresaLixo ? `(${cadEmpresaLixo})` : ''}
-- Localização: ${cadDistrito}, Bairro ${cadBairro || 'Vila Sede'}, Rua/Ref: ${cadRua || 'Principal'}
-- Responsável: ${cadResponsavel} (${cadTelefone} / ${cadEmail || 'Sem email'})`,
+      assunto: `Cadastramento & Licenciamento Comercial (${catLabel}): ${cadDenominacao.trim()}`,
+      mensagem: `FICHA DE CADASTRAMENTO DE ESTABELECIMENTO COMERCIAL (${catLabel}):\n- Denominação Comercial: ${cadDenominacao.trim()}\n- Indicador Principal: ${indicadorRotulo.trim()} = ${indicadorValor.trim()}\n${resumoCampos}\n- Localização: ${cadDistrito}, Bairro ${cadBairro.trim()}, Rua/Ref: ${cadRua.trim() || 'Principal'}\n- Responsável: ${cadResponsavel.trim()} (${cadTelefone.trim()}${cadEmail ? ` / ${cadEmail}` : ''})`,
       dadosCriacaoEntidade,
       consentimentoDados: true
     });
 
     addDirecaoEntidade('promocao', {
       dirId: 'promocao',
-      nome: cadDenominacao,
+      nome: cadDenominacao.trim(),
       categoria: cat,
       categoriaLabel: catLabel,
       tipoGestao: 'privada',
       distrito: cadDistrito,
-      bairro: cadBairro || 'Vila Sede',
-      rua: cadRua || undefined,
-      responsavelNome: cadResponsavel,
-      responsavelCargo: 'Titular / Gerente',
-      telefone: cadTelefone,
-      email: cadEmail || undefined,
+      bairro: cadBairro.trim(),
+      rua: cadRua.trim() || undefined,
+      responsavelNome: cadResponsavel.trim(),
+      responsavelCargo: cadResponsavelCargo.trim() || 'Titular / Gerente Comercial',
+      responsavelFoto: directorFotoFinal,
+      fotoUrl: directorFotoFinal,
+      director: {
+        nome: cadResponsavel.trim(),
+        cargo: cadResponsavelCargo.trim() || 'Titular / Gerente Comercial',
+        fotoUrl: directorFotoFinal,
+        foto: directorFotoFinal
+      },
+      telefone: cadTelefone.trim(),
+      email: cadEmail.trim() || undefined,
+      horario: cadHorario.trim() || '08:00 - 18:00',
       status: 'Regularizado',
       indicadorPrincipal: {
-        valor: 'Cadastrado',
-        rotulo: 'Situação Cadastral'
+        valor: indicadorValor.trim(),
+        rotulo: indicadorRotulo.trim()
       },
-      servicos: [cadObjectoSocial || 'Comércio Retalhista', 'Registo Comercial Regularizado'],
-      infraestruturas: [cadTipoImovel || 'Imóvel Comercial'],
-      detalhesTexto: `Estabelecimento comercial cadastrado formalmente sob o NIF ${cadNif}. Início de atividade: ${cadInicioActividade || 'N/D'}.`,
-      nifOuAlvara: cadNif
+      camposEspecificos: camposEspecificosSerializados,
+      servicos: servicosSelecionados,
+      infraestruturas: infraSelecionadas,
+      infrastructurePhotos: infraPhotosFinal,
+      imagens: infraPhotosFinal,
+      detalhesTexto: `Estabelecimento comercial (${catLabel}) cadastrado formalmente sob o NIF ${cadNif.trim()}.`,
+      nifOuAlvara: cadNif.trim()
     });
 
     // 1. Guardar no Firestore na coleção de cadastramentos_comerciais
     saveCadastramentoComercial({
       id: `cad-${Date.now()}`,
       protocolo: created.protocolo,
-      razaoSocial: cadDenominacao,
-      nomeFantasia: cadDenominacao,
-      nif: cadNif,
-      ramoAtividade: cadObjectoSocial || 'Comércio Retalhista',
+      razaoSocial: cadDenominacao.trim(),
+      nomeFantasia: cadDenominacao.trim(),
+      nif: cadNif.trim(),
+      ramoAtividade: cadObjectoSocial.trim() || catLabel,
       tipoEstabelecimento: cat,
       distrito: cadDistrito,
-      bairro: cadBairro || 'Vila Sede',
-      rua: cadRua || '',
-      responsavelNome: cadResponsavel,
-      telefone: cadTelefone,
-      email: cadEmail || '',
+      bairro: cadBairro.trim(),
+      rua: cadRua.trim() || '',
+      responsavelNome: cadResponsavel.trim(),
+      telefone: cadTelefone.trim(),
+      email: cadEmail.trim() || '',
       estado: 'Pendente_Validacao',
       dataSubmissao: new Date().toLocaleDateString('pt-PT')
     });
@@ -184,47 +351,49 @@ export const CadastramentoComercialForm: React.FC<CadastramentoComercialFormProp
     // 2. Registar no catálogo unificado
     apiCriarInstituicao({
       id: `inst-com-${Date.now()}`,
-      nome: cadDenominacao,
+      nome: cadDenominacao.trim(),
       categoria: (cat === 'mercado' ? 'mercado' : cat === 'cantina' ? 'cantina' : cat === 'armazem' ? 'armazem' : 'outra') as any,
-      sigla: cadDenominacao.slice(0, 8).toUpperCase(),
+      sigla: cadDenominacao.trim().slice(0, 8).toUpperCase(),
       tipo_gestao: 'privada',
-      nivel_ensino_ou_especialidade: cadObjectoSocial || 'Comércio e Serviços',
+      nivel_ensino_ou_especialidade: cadObjectoSocial.trim() || catLabel,
       area_setorial: 'Serviços Municipais',
       distrito: cadDistrito,
-      bairro: cadBairro || 'Vila Sede',
-      rua: cadRua || '',
-      responsavel_nome: cadResponsavel,
-      responsavel_cargo: 'Gerente / Proprietário',
-      telefone: cadTelefone,
-      email: cadEmail || '',
+      bairro: cadBairro.trim(),
+      rua: cadRua.trim() || '',
+      responsavel_nome: cadResponsavel.trim(),
+      responsavel_cargo: cadResponsavelCargo.trim() || 'Gerente / Proprietário',
+      telefone: cadTelefone.trim(),
+      email: cadEmail.trim() || '',
+      foto_url: infraPhotosFinal[0],
+      imagens: infraPhotosFinal,
       status_operacional: 'Ativa',
       approval_status: 'Pendente'
     }).catch(() => {});
 
-    // 3. Emitir comunicação por SMS institucional COM O PDF ANEXADO
+    // 3. Emitir comunicação por SMS institucional COM A FICHA OFICIAL ANEXADA
     addComunicadoInstitucional({
       protocolo: created.protocolo,
       fluxo: 'instituicao_para_direcao',
       canal: 'sms',
       urgencia: 'Prioritária',
-      remetenteNome: cadResponsavel,
-      remetenteCargo: 'Titular / Gerente Comercial',
-      remetenteTelefone: cadTelefone,
-      remetenteEmail: cadEmail || undefined,
+      remetenteNome: cadResponsavel.trim(),
+      remetenteCargo: cadResponsavelCargo.trim() || 'Titular / Gerente Comercial',
+      remetenteTelefone: cadTelefone.trim(),
+      remetenteEmail: cadEmail.trim() || undefined,
       destinatarioTipo: 'direcao_setorial',
-      destinatarioNome: 'Direção Municipal de Promoção Económica e Desenvolvimento',
+      destinatarioNome: identidade.nomeOficial,
       direcaoDestinoId: 'promocao',
-      direcaoDestinoNome: 'Direção Municipal de Promoção Económica',
+      direcaoDestinoNome: identidade.nomeOficial,
       tipoComunicado: 'SMS de Cadastramento Comercial',
-      assunto: `Novo Cadastramento: ${cadDenominacao} (${cat.toUpperCase()})`,
-      mensagem: `Estabelecimento "${cadDenominacao}" (NIF: ${cadNif}) submeteu ficha cadastral para o distrito ${cadDistrito}, Bairro ${cadBairro}. Protocolo oficial: ${created.protocolo}.`,
+      assunto: `Novo Cadastramento: ${cadDenominacao.trim()} (${catLabel})`,
+      mensagem: `Estabelecimento "${cadDenominacao.trim()}" (NIF: ${cadNif.trim()}) submeteu ficha cadastral para o distrito ${cadDistrito}, Bairro ${cadBairro.trim()}. Protocolo oficial: ${created.protocolo}.`,
       documentoPdf: created.documentoPdf,
-      cidadaoNome: cadResponsavel,
-      cidadaoTelefone: cadTelefone,
-      cidadaoBairro: cadBairro || 'Cacuaco',
+      cidadaoNome: cadResponsavel.trim(),
+      cidadaoTelefone: cadTelefone.trim(),
+      cidadaoBairro: cadBairro.trim(),
       protocoloOriginal: created.protocolo,
       smsEntregue: true,
-      smsNumeroDestino: cadTelefone
+      smsNumeroDestino: cadTelefone.trim()
     });
 
     setGeneratedProtocol(created);
@@ -234,94 +403,116 @@ export const CadastramentoComercialForm: React.FC<CadastramentoComercialFormProp
   if (submitted && generatedProtocol) {
     const handleDownloadPdf = () => {
       const pdfOpts = converterProtocoloParaPdfOptions(generatedProtocol);
-      const pdfNome = `Ficha_Oficial_${generatedProtocol.protocolo}.pdf`;
-      descarregarPdfSeguro(pdfNome, undefined, pdfOpts);
+      const pdfNome = `Ficha_Oficial_${identidade.sigla}_${generatedProtocol.protocolo}.pdf`;
+      descarregarSomenteFichaOficial(pdfOpts, pdfNome);
     };
 
     return (
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-sm text-center space-y-5 max-w-2xl mx-auto my-4 animate-in fade-in duration-300">
-        <div className="w-16 h-16 bg-emerald-100 text-emerald-700 rounded-2xl flex items-center justify-center mx-auto shadow-xs">
-          <CheckCircle2 className="w-10 h-10" />
-        </div>
-
-        <div className="space-y-1">
-          <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
-            Registo Efetuado • Ficha Oficial Emitida
-          </span>
-          <h3 className="text-xl sm:text-2xl font-black text-slate-900">
-            Cadastramento Comercial Submetido com Sucesso!
-          </h3>
-          <p className="text-xs text-slate-600 leading-relaxed max-w-lg mx-auto">
-            A ficha de cadastramento do estabelecimento <strong className="text-slate-900">{cadDenominacao}</strong> deu entrada formal na Direcção Municipal de Promoção do Desenvolvimento Económico Integrado.
-          </p>
-        </div>
-
-        {/* CÓDIGO DO PROTOCOLO */}
-        <div className="bg-slate-50 border-2 border-dashed border-[#0F52BA]/30 rounded-xl p-4 space-y-1">
-          <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
-            Número Oficial de Protocolo
-          </span>
-          <div className="font-mono font-black text-[#0F52BA] text-xl sm:text-2xl tracking-wide">
-            {generatedProtocol.protocolo}
+      <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-8 shadow-sm space-y-6 max-w-4xl mx-auto my-4 animate-in fade-in duration-300">
+        <div className="text-center space-y-4">
+          <div className="w-14 h-14 bg-emerald-100 text-emerald-700 rounded-2xl flex items-center justify-center mx-auto shadow-xs">
+            <CheckCircle2 className="w-8 h-8" />
           </div>
-          <p className="text-[11px] text-slate-500">
-            Guarde este código para acompanhar o processo presencialmente ou na consulta de protocolos do portal.
-          </p>
-        </div>
 
-        {/* ALERTA DE NOTIFICAÇÃO SMS */}
-        <div className="bg-emerald-50/80 border border-emerald-200 rounded-xl p-3.5 text-left text-xs text-emerald-900 flex items-start gap-3">
-          <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0 mt-0.5 shadow-2xs">
-            <Smartphone className="w-4 h-4" />
-          </div>
-          <div className="space-y-1 flex-1">
-            <div className="flex items-center justify-between">
-              <strong className="font-extrabold text-emerald-950">Notificação por SMS Emitida</strong>
-              <span className="text-[10px] font-mono bg-white px-2 py-0.2 rounded text-emerald-700 font-bold border border-emerald-200">
-                SMS • Registada
-              </span>
-            </div>
-            <p className="text-[11px] leading-relaxed text-emerald-800">
-              Uma mensagem SMS de confirmação com os dados da ficha e o número de protocolo foi enviada para o seu contacto <strong className="font-mono text-emerald-950">{cadTelefone}</strong>.
+          <div className="space-y-1">
+            <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded border border-emerald-200 inline-block">
+              Registo Efetuado · Ficha Oficial Emitida
+            </span>
+            <h3 className="text-xl sm:text-2xl font-black text-slate-900">
+              Cadastramento Comercial Submetido com Sucesso!
+            </h3>
+            <p className="text-xs text-slate-600 leading-relaxed max-w-lg mx-auto">
+              A ficha do estabelecimento <strong className="text-slate-900">{cadDenominacao}</strong> deu entrada formal na {identidade.nomeOficial}.
             </p>
           </div>
+
+          {/* CÓDIGO DO PROTOCOLO */}
+          <div className="bg-slate-50 border-2 border-dashed rounded-xl p-4 max-w-md mx-auto space-y-1.5" style={{ borderColor: `${identidade.corHex}55` }}>
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
+              Número Oficial de Protocolo
+            </span>
+            <div className="flex items-center justify-center gap-2">
+              <div className="font-mono font-black text-xl sm:text-2xl tracking-wide" style={{ color: identidade.corHex }}>
+                {generatedProtocol.protocolo}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(generatedProtocol.protocolo);
+                  setProtocoloCopiado(true);
+                  setTimeout(() => setProtocoloCopiado(false), 2000);
+                }}
+                className="p-1.5 bg-white border border-slate-200 hover:bg-slate-100 rounded-md cursor-pointer text-slate-600"
+                title="Copiar código"
+              >
+                {protocoloCopiado ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+              </button>
+            </div>
+            <p className="text-[11px] text-slate-500">
+              Guarde este código para acompanhar o andamento do processo no Portal do Cidadão.
+            </p>
+          </div>
+
+          {/* ALERTA DE NOTIFICAÇÃO SMS */}
+          <div className="bg-emerald-50/80 border border-emerald-200 rounded-xl p-3.5 text-left text-xs text-emerald-900 flex items-start gap-3 max-w-2xl mx-auto">
+            <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0 mt-0.5 shadow-2xs">
+              <Smartphone className="w-4 h-4" />
+            </div>
+            <div className="space-y-1 flex-1">
+              <div className="flex items-center justify-between">
+                <strong className="font-extrabold text-emerald-950">Notificação por SMS Emitida</strong>
+                <span className="text-[10px] font-mono bg-white px-2 py-0.2 rounded text-emerald-700 font-bold border border-emerald-200">
+                  SMS · Registada
+                </span>
+              </div>
+              <p className="text-[11px] leading-relaxed text-emerald-800">
+                Uma mensagem SMS de confirmação com os dados da ficha e o número de protocolo foi enviada para o seu contacto <strong className="font-mono text-emerald-950">{cadTelefone}</strong>.
+              </p>
+            </div>
+          </div>
+
+          {/* BOTÕES DE AÇÃO */}
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+            <button
+              type="button"
+              onClick={handleDownloadPdf}
+              className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-xl text-xs transition-all cursor-pointer shadow-md inline-flex items-center justify-center gap-2"
+            >
+              <Download className="w-4 h-4" />
+              Descarregar Ficha Oficial (PDF)
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigate(`/contactos?tab=protocolo&codigo=${encodeURIComponent(generatedProtocol.protocolo)}`)}
+              className="px-5 py-2.5 text-white font-bold rounded-xl text-xs transition-all cursor-pointer inline-flex items-center justify-center gap-2"
+              style={{ backgroundColor: identidade.corHex }}
+            >
+              <Search className="w-4 h-4" />
+              Acompanhar Andamento
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSubmitted(false);
+                setGeneratedProtocol(null);
+                handleResetCadastramento();
+              }}
+              className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl text-xs transition-all cursor-pointer inline-flex items-center justify-center gap-2"
+            >
+              <RotateCcw className="w-4 h-4 text-slate-600" />
+              Novo Cadastramento
+            </button>
+          </div>
         </div>
 
-        {/* TRATAMENTO E ORIENTAÇÃO AO MUNÍCIPE */}
-        <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-left text-xs text-slate-700 space-y-2">
-          <strong className="font-extrabold text-slate-900 block flex items-center gap-1.5 text-xs">
-            <Store className="w-4 h-4 text-[#0F52BA]" />
-            Próximos Passos & Tratamento Administrativo:
-          </strong>
-          <p className="text-[11px] text-slate-600 leading-relaxed">
-            1. A Direção Municipal de Promoção Económica procederá à verificação da conformidade do NIF e da morada informada.<br/>
-            2. Após deferimento pelo Diretor Municipal, <strong className="text-slate-900">receberá uma nova SMS oficial com a data e horário agendados</strong> para comparecer na Administração Municipal com os documentos necessários para a assinatura do termo e levantamento da licença.
-          </p>
-        </div>
-
-        {/* BOTÕES DE AÇÃO: DOWNLOAD PDF E NOVO CADASTRAMENTO */}
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-          <button
-            type="button"
-            onClick={handleDownloadPdf}
-            className="w-full sm:w-auto px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-xl text-xs transition-all cursor-pointer shadow-md flex items-center justify-center gap-2"
-          >
-            <Download className="w-4 h-4" />
-            Descarregar Ficha Oficial (PDF)
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setSubmitted(false);
-              setGeneratedProtocol(null);
-              handleResetCadastramento();
-            }}
-            className="w-full sm:w-auto px-6 py-3 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl text-xs transition-all cursor-pointer flex items-center justify-center gap-2"
-          >
-            <RotateCcw className="w-4 h-4 text-slate-600" />
-            Novo Cadastramento
-          </button>
+        {/* PRÉ-VISUALIZAÇÃO RESPONSIVA DA FICHA INSTITUCIONAL COM IDENTIDADE COMERCIAL */}
+        <div className="pt-4 border-t border-slate-200 text-left">
+          <FichaInstitucionalResponsiva
+            dados={normalizarProtocoloParaFicha(generatedProtocol)}
+            embedded
+          />
         </div>
       </div>
     );
@@ -329,36 +520,70 @@ export const CadastramentoComercialForm: React.FC<CadastramentoComercialFormProp
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6 max-w-4xl mx-auto text-left animate-in fade-in duration-300">
-      {/* BANNER PRINCIPAL DO FORMULÁRIO */}
-      <div className="bg-white border border-slate-300 rounded-2xl p-6 sm:p-8 shadow-xs border-t-8 border-t-[#0F52BA]">
-        <div className="flex items-center gap-3 border-b border-slate-100 pb-4 mb-4">
-          <div className="w-12 h-12 rounded-xl bg-[#0F52BA] text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-xs">
-            <Store className="w-6 h-6 text-white" />
-          </div>
-          <div>
-            <span className="text-[10px] font-black text-slate-500 uppercase tracking-wider block">
-              ADMINISTRAÇÃO MUNICIPAL DE CACUACO
-            </span>
-            <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-              FICHA DE CADASTRAMENTO DE ESTABELECIMENTOS COMERCIAIS
-            </h2>
-            <p className="text-xs font-bold text-[#0F52BA] mt-0.5">
-              Direcção Municipal de Promoção do Desenvolvimento Económico Integrado
-            </p>
+      {/* BANNER PRINCIPAL DO FORMULÁRIO COM IDENTIDADE COMERCIAL */}
+      <div
+        className="bg-white border border-slate-300 rounded-2xl p-5 sm:p-6 shadow-xs border-t-8 space-y-1"
+        style={{ borderTopColor: identidade.corHex }}
+      >
+        <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
+          Administração Municipal de Cacuaco · {identidade.sigla}
+        </span>
+        <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+          {identidade.tituloFicha}
+        </h2>
+        <p className="text-xs font-semibold" style={{ color: identidade.corHex }}>
+          {identidade.nomeOficial}
+        </p>
+      </div>
+
+      {formErro && (
+        <div className="bg-rose-50 border border-rose-300 text-rose-800 p-3.5 rounded-xl flex items-center gap-2.5 text-xs font-bold">
+          <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+          <span>{formErro}</span>
+        </div>
+      )}
+
+      {/* CARD 0: FUNIL CONDICIONAL — ESCOLHA DO TIPO DE ESTABELECIMENTO */}
+      <div className="bg-white border border-slate-300 rounded-2xl shadow-xs overflow-hidden">
+        <div
+          className="text-white px-5 py-3 font-bold text-xs uppercase tracking-wider"
+          style={{ backgroundColor: identidade.corHex }}
+        >
+          1. Tipologia do Estabelecimento
+        </div>
+        <div className="p-5 space-y-3">
+          <label className="block text-xs font-bold text-slate-800">
+            Selecione a categoria exata do estabelecimento *
+          </label>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            {CATEGORIAS_COMERCIAIS.map((cat) => {
+              const active = cadCategoria === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => handleAlterarCategoria(cat.id)}
+                  className={`p-3 rounded-xl border text-left text-xs font-bold transition-all cursor-pointer ${
+                    active
+                      ? 'text-white shadow-sm'
+                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                  }`}
+                  style={active ? { backgroundColor: identidade.corHex, borderColor: identidade.corHex } : undefined}
+                >
+                  {cat.label}
+                </button>
+              );
+            })}
           </div>
         </div>
-        <p className="text-xs text-slate-600 leading-relaxed">
-          Formulário oficial para cadastramento, recadastramento e regularização de estabelecimentos comerciais, prestadores de serviços, oficinas, unidades agroprocessadoras e agentes de comércio no município de Cacuaco.
-        </p>
       </div>
 
       {/* CARD 1: DADOS DA EMPRESA / ESTABELECIMENTO */}
       <div className="bg-white border border-slate-300 rounded-2xl shadow-xs overflow-hidden">
-        <div className="bg-[#0F52BA] text-white px-6 py-3.5 font-bold text-xs uppercase tracking-wider flex items-center justify-between">
-          <span>Dados da Empresa / Estabelecimento</span>
-          <span className="text-[10px] bg-white/20 px-2 py-0.5 rounded text-white font-bold">Identificação</span>
+        <div className="bg-[#0F52BA] text-white px-5 py-3 font-bold text-xs uppercase tracking-wider">
+          2. Dados da Empresa / Estabelecimento
         </div>
-        <div className="p-6 sm:p-8 space-y-5">
+        <div className="p-5 sm:p-6 space-y-4">
           <div>
             <label className="block text-xs font-bold text-slate-800 mb-1">
               Denominação Fiscal de Cacuaco / Comercial *
@@ -420,11 +645,10 @@ export const CadastramentoComercialForm: React.FC<CadastramentoComercialFormProp
 
       {/* CARD 2: SOBRE O IMÓVEL */}
       <div className="bg-white border border-slate-300 rounded-2xl shadow-xs overflow-hidden">
-        <div className="bg-[#0F52BA] text-white px-6 py-3.5 font-bold text-xs uppercase tracking-wider flex items-center justify-between">
-          <span>Sobre o Imóvel</span>
-          <span className="text-[10px] bg-white/20 px-2 py-0.5 rounded text-white font-bold">Instalações</span>
+        <div className="bg-[#0F52BA] text-white px-5 py-3 font-bold text-xs uppercase tracking-wider">
+          3. Sobre o Imóvel
         </div>
-        <div className="p-6 sm:p-8 space-y-5">
+        <div className="p-5 sm:p-6 space-y-4">
           <div>
             <label className="block text-xs font-bold text-slate-800 mb-2">
               O imóvel é: *
@@ -433,7 +657,7 @@ export const CadastramentoComercialForm: React.FC<CadastramentoComercialFormProp
               required
               value={cadTipoImovel}
               onChange={(e) => setCadTipoImovel(e.target.value)}
-              className="w-full px-4 py-3 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:ring-2 focus:ring-[#0F52BA] focus:bg-white focus:outline-none transition-all cursor-pointer"
+              className="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:ring-2 focus:ring-[#0F52BA] focus:bg-white focus:outline-none transition-all cursor-pointer"
             >
               <option value="">Seleccionar...</option>
               <option value="Próprio">Próprio</option>
@@ -448,36 +672,91 @@ export const CadastramentoComercialForm: React.FC<CadastramentoComercialFormProp
 
       {/* CARD 3: IMPOSTO PREDIAL & SERVIÇOS BÁSICOS */}
       <div className="bg-white border border-slate-300 rounded-2xl shadow-xs overflow-hidden">
-        <div className="bg-[#0F52BA] text-white px-6 py-3.5 font-bold text-xs uppercase tracking-wider flex items-center justify-between">
-          <span>Imposto Predial & Serviços Básicos</span>
-          <span className="text-[10px] bg-white/20 px-2 py-0.5 rounded text-white font-bold">Serviços</span>
+        <div className="bg-[#0F52BA] text-white px-5 py-3 font-bold text-xs uppercase tracking-wider">
+          4. Imposto Predial & Serviços Básicos
         </div>
-        <div className="p-6 sm:p-8 space-y-6">
+        <div className="p-5 sm:p-6 divide-y divide-slate-200">
           {/* Imposto Predial */}
-          <div className="border border-slate-200 rounded-xl p-4 bg-slate-50/50 space-y-3">
-            <label className="block text-xs font-bold text-slate-800">Imposto Predial</label>
-            <div className="flex items-center justify-between text-xs max-w-sm">
-              <span className="text-slate-700 font-medium">Paga o IP?</span>
-              <div className="flex items-center gap-6">
-                <label className="flex items-center gap-2 cursor-pointer font-bold text-slate-800">
+          <div className="pb-4 flex items-center justify-between text-xs">
+            <span className="text-slate-800 font-bold">Imposto Predial (Paga o IP?)</span>
+            <div className="flex items-center gap-6">
+              <label className="flex items-center gap-2 cursor-pointer font-bold text-slate-800">
+                <input
+                  type="radio"
+                  name="pagaIp"
+                  value="Sim"
+                  checked={cadPagaIp === 'Sim'}
+                  onChange={() => setCadPagaIp('Sim')}
+                  className="w-4 h-4 text-[#0F52BA] focus:ring-[#0F52BA]"
+                />
+                <span>Sim</span>
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer font-bold text-slate-800">
+                <input
+                  type="radio"
+                  name="pagaIp"
+                  value="Não"
+                  checked={cadPagaIp === 'Não'}
+                  onChange={() => setCadPagaIp('Não')}
+                  className="w-4 h-4 text-[#0F52BA] focus:ring-[#0F52BA]"
+                />
+                <span>Não</span>
+              </label>
+            </div>
+          </div>
+
+          {/* Conexões de Água & Energia */}
+          <div className="py-4 grid grid-cols-1 sm:grid-cols-2 gap-6">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-slate-800 font-bold">EPAL (Água Potável)</span>
+              <div className="flex items-center gap-4">
+                <label className="flex items-center gap-1.5 cursor-pointer text-xs font-bold">
                   <input
                     type="radio"
-                    name="pagaIp"
+                    name="epal"
                     value="Sim"
-                    checked={cadPagaIp === 'Sim'}
-                    onChange={() => setCadPagaIp('Sim')}
-                    className="w-4 h-4 text-[#0F52BA] focus:ring-[#0F52BA]"
+                    checked={cadEpal === 'Sim'}
+                    onChange={() => setCadEpal('Sim')}
+                    className="w-4 h-4 text-[#0F52BA]"
                   />
                   <span>Sim</span>
                 </label>
-                <label className="flex items-center gap-2 cursor-pointer font-bold text-slate-800">
+                <label className="flex items-center gap-1.5 cursor-pointer text-xs font-bold">
                   <input
                     type="radio"
-                    name="pagaIp"
+                    name="epal"
                     value="Não"
-                    checked={cadPagaIp === 'Não'}
-                    onChange={() => setCadPagaIp('Não')}
-                    className="w-4 h-4 text-[#0F52BA] focus:ring-[#0F52BA]"
+                    checked={cadEpal === 'Não'}
+                    onChange={() => setCadEpal('Não')}
+                    className="w-4 h-4 text-[#0F52BA]"
+                  />
+                  <span>Não</span>
+                </label>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-slate-800 font-bold">ENDE (Energia Eléctrica)</span>
+              <div className="flex items-center gap-4">
+                <label className="flex items-center gap-1.5 cursor-pointer text-xs font-bold">
+                  <input
+                    type="radio"
+                    name="ende"
+                    value="Sim"
+                    checked={cadEnde === 'Sim'}
+                    onChange={() => setCadEnde('Sim')}
+                    className="w-4 h-4 text-[#0F52BA]"
+                  />
+                  <span>Sim</span>
+                </label>
+                <label className="flex items-center gap-1.5 cursor-pointer text-xs font-bold">
+                  <input
+                    type="radio"
+                    name="ende"
+                    value="Não"
+                    checked={cadEnde === 'Não'}
+                    onChange={() => setCadEnde('Não')}
+                    className="w-4 h-4 text-[#0F52BA]"
                   />
                   <span>Não</span>
                 </label>
@@ -485,71 +764,8 @@ export const CadastramentoComercialForm: React.FC<CadastramentoComercialFormProp
             </div>
           </div>
 
-          {/* Conexões de Água & Energia */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="border border-slate-200 rounded-xl p-4 bg-slate-50/50 space-y-3">
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-800 font-bold">EPAL (Água Potável)</span>
-                <div className="flex items-center gap-4">
-                  <label className="flex items-center gap-1.5 cursor-pointer text-xs font-bold">
-                    <input
-                      type="radio"
-                      name="epal"
-                      value="Sim"
-                      checked={cadEpal === 'Sim'}
-                      onChange={() => setCadEpal('Sim')}
-                      className="w-4 h-4 text-[#0F52BA]"
-                    />
-                    <span>Sim</span>
-                  </label>
-                  <label className="flex items-center gap-1.5 cursor-pointer text-xs font-bold">
-                    <input
-                      type="radio"
-                      name="epal"
-                      value="Não"
-                      checked={cadEpal === 'Não'}
-                      onChange={() => setCadEpal('Não')}
-                      className="w-4 h-4 text-[#0F52BA]"
-                    />
-                    <span>Não</span>
-                  </label>
-                </div>
-              </div>
-            </div>
-
-            <div className="border border-slate-200 rounded-xl p-4 bg-slate-50/50 space-y-3">
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-800 font-bold">ENDE (Energia Eléctrica)</span>
-                <div className="flex items-center gap-4">
-                  <label className="flex items-center gap-1.5 cursor-pointer text-xs font-bold">
-                    <input
-                      type="radio"
-                      name="ende"
-                      value="Sim"
-                      checked={cadEnde === 'Sim'}
-                      onChange={() => setCadEnde('Sim')}
-                      className="w-4 h-4 text-[#0F52BA]"
-                    />
-                    <span>Sim</span>
-                  </label>
-                  <label className="flex items-center gap-1.5 cursor-pointer text-xs font-bold">
-                    <input
-                      type="radio"
-                      name="ende"
-                      value="Não"
-                      checked={cadEnde === 'Não'}
-                      onChange={() => setCadEnde('Não')}
-                      className="w-4 h-4 text-[#0F52BA]"
-                    />
-                    <span>Não</span>
-                  </label>
-                </div>
-              </div>
-            </div>
-          </div>
-
           {/* Recolha de Lixo */}
-          <div className="border border-slate-200 rounded-xl p-4 bg-slate-50/50 space-y-4">
+          <div className="pt-4 space-y-3">
             <div className="flex items-center justify-between text-xs">
               <span className="text-slate-800 font-bold">Empresa de recolha de lixo</span>
               <div className="flex items-center gap-4">
@@ -606,11 +822,10 @@ export const CadastramentoComercialForm: React.FC<CadastramentoComercialFormProp
 
       {/* CARD 4: LOCALIZAÇÃO & RESPONSÁVEL */}
       <div className="bg-white border border-slate-300 rounded-2xl shadow-xs overflow-hidden">
-        <div className="bg-[#0F52BA] text-white px-6 py-3.5 font-bold text-xs uppercase tracking-wider flex items-center justify-between">
-          <span>Localização e Contactos do Responsável</span>
-          <span className="text-[10px] bg-white/20 px-2 py-0.5 rounded text-white font-bold">Contactos</span>
+        <div className="bg-[#0F52BA] text-white px-5 py-3 font-bold text-xs uppercase tracking-wider">
+          5. Localização e Contactos do Responsável
         </div>
-        <div className="p-6 sm:p-8 space-y-5">
+        <div className="p-5 sm:p-6 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-bold text-slate-800 mb-1">Distrito Urbano *</label>
@@ -651,7 +866,7 @@ export const CadastramentoComercialForm: React.FC<CadastramentoComercialFormProp
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-slate-100">
             <div>
-              <label className="block text-xs font-bold text-slate-800 mb-1">Nome do Responsável / Gerente *</label>
+              <label className="block text-xs font-bold text-slate-800 mb-1">Nome do Director / Responsável *</label>
               <input
                 type="text"
                 required
@@ -685,6 +900,86 @@ export const CadastramentoComercialForm: React.FC<CadastramentoComercialFormProp
               />
             </div>
           </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+            <div>
+              <label className="block text-xs font-bold text-slate-800 mb-1">Cargo do Responsável</label>
+              <input
+                type="text"
+                value={cadResponsavelCargo}
+                onChange={(e) => setCadResponsavelCargo(e.target.value)}
+                placeholder="Ex: Director / Gerente Comercial"
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-[#0F52BA] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-800 mb-1">Horário de Atendimento</label>
+              <input
+                type="text"
+                value={cadHorario}
+                onChange={(e) => setCadHorario(e.target.value)}
+                placeholder="Ex: 08:00 - 18:00 (Segunda a Sábado)"
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-[#0F52BA] focus:outline-none"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* CARD 5: ESPECIFICAÇÕES TÉCNICAS CONDICIONAIS + INDICADOR + SERVIÇOS & INFRAESTRUTURAS */}
+      {schemaCondicional && (
+        <div className="bg-white border border-slate-300 rounded-2xl shadow-xs overflow-hidden">
+          <div
+            className="text-white px-5 py-3 font-bold text-xs uppercase tracking-wider"
+            style={{ backgroundColor: identidade.corHex }}
+          >
+            6. Dados Técnicos, Serviços & Infraestruturas ({schemaCondicional.label})
+          </div>
+          <div className="p-5 sm:p-6">
+            <CondicionalCamposForm
+              schema={schemaCondicional}
+              valoresCampos={camposValores}
+              onCampoChange={(chave, val) => setCamposValores(prev => ({ ...prev, [chave]: val }))}
+              servicosSelecionados={servicosSelecionados}
+              onServicosChange={setServicosSelecionados}
+              infraestruturasSelecionadas={infraSelecionadas}
+              onInfraestruturasChange={setInfraSelecionadas}
+              indicadorValor={indicadorValor}
+              onIndicadorValorChange={setIndicadorValor}
+              indicadorRotulo={indicadorRotulo}
+              onIndicadorRotuloChange={setIndicadorRotulo}
+              corHex={identidade.corHex}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* CARD 6: GESTÃO FOTOGRÁFICA OBRIGATÓRIA DAS 4 IMAGENS */}
+      <div className="bg-white border border-slate-300 rounded-2xl shadow-xs overflow-hidden">
+        <div
+          className="text-white px-5 py-3 font-bold text-xs uppercase tracking-wider"
+          style={{ backgroundColor: identidade.corHex }}
+        >
+          7. Registo Fotográfico Obrigatório (4 Imagens)
+        </div>
+        <div className="p-5 sm:p-6">
+          <FotoSlotMatrix4
+            directorFoto={directorFoto}
+            onDirectorFotoChange={setDirectorFoto}
+            foto1={foto1}
+            onFoto1Change={setFoto1}
+            foto2={foto2}
+            onFoto2Change={setFoto2}
+            foto3={foto3}
+            onFoto3Change={setFoto3}
+            directorNomePreview={cadResponsavel}
+            directorCargoPreview={cadResponsavelCargo}
+            instituicaoNomePreview={cadDenominacao}
+            corHex={identidade.corHex}
+            erroValidacao={fotoErroValidacao}
+            onRestoreDefaults={handleRestoreDefaultsFotos}
+          />
         </div>
       </div>
 

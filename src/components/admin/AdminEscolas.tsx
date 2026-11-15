@@ -10,12 +10,15 @@ import {
   saveSchoolsList, 
   ESCOLAS_INICIAIS,
   getDefaultCategoryPhotos,
-  sincronizarInstituicoesComFirestore
+  sincronizarInstituicoesComFirestore,
+  addProtocolo,
+  CitizenProtocol
 } from '../../data/municipalStore';
 import { getDefaultDirectorPhoto } from '../../data/direcoesEntidadesData';
 import { apiCriarInstituicao, apiEditarInstituicao, apiEliminarInstituicao } from '../../services/apiConfig';
 import { apiData } from '../../services/apiData';
 import { FotoUploadField } from '../common/FotoUploadField';
+import { ProtocoloConfirmacaoModal } from '../common/ProtocoloConfirmacaoModal';
 import { CursoSelectorField, isNivelComCursos } from '../CursoSelectorField';
 import { comprimirArquivoParaDataUrl } from '../../utils/imageOptimizer';
 import { usePagination } from '../../hooks/usePagination';
@@ -58,6 +61,7 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
   const [showModal, setShowModal] = useState(false);
   const [viewingSchool, setViewingSchool] = useState<Escola | null>(null);
   const [editingSchoolId, setEditingSchoolId] = useState<string | null>(null);
+  const [protocoloGerado, setProtocoloGerado] = useState<CitizenProtocol | null>(null);
 
   // Formulário Estruturado - Todos os Campos de Ficha Escolar
   const [nome, setNome] = useState('');
@@ -361,6 +365,52 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
     apiData.saveSchool(schoolObject)
       .then(() => onShowFeedback(editingSchoolId ? `Escola "${nome.trim()}" atualizada na base de dados.` : `Escola "${nome.trim()}" criada e publicada com sucesso.`))
       .catch(err => console.warn('Erro ao salvar escola via apiData:', err));
+
+    if (!editingSchoolId) {
+      const novoProt = addProtocolo({
+        servicoId: 'cadastro-escola',
+        servicoNome: 'Cadastro Direto de Instituição Escolar',
+        tipo: 'cadastro_direto',
+        categoria: 'Educação',
+        direcaoDestino: 'educacao',
+        statusInicial: 'Concluído',
+        skipComunicado: true,
+        cidadaoNome: directorNomeFinal,
+        cidadaoTelefone: schoolObject.contactos.telefone,
+        cidadaoEmail: schoolObject.contactos.email,
+        distrito: schoolObject.localizacao.distrito,
+        bairro: schoolObject.localizacao.bairro,
+        assunto: `Cadastro Escolar Registado: ${schoolObject.nome}`,
+        mensagem: `Registo direto da instituição escolar "${schoolObject.nome}" no catálogo municipal pela Direção Municipal da Educação.`,
+        dadosCriacaoEntidade: {
+          tipoEntidade: 'escola',
+          nomeEntidade: schoolObject.nome,
+          tipoGestao: schoolObject.tipo_gestao,
+          categoria: schoolObject.nivel_ensino,
+          distrito: schoolObject.localizacao.distrito,
+          bairro: schoolObject.localizacao.bairro,
+          rua: schoolObject.localizacao.rua,
+          responsavelNome: directorNomeFinal,
+          responsavelCargo: directorCargoFinal,
+          responsavelFoto: directorFotoFinal,
+          director: {
+            nome: directorNomeFinal,
+            cargo: directorCargoFinal,
+            fotoUrl: directorFotoFinal,
+            foto: directorFotoFinal
+          },
+          telefone: schoolObject.contactos.telefone,
+          email: schoolObject.contactos.email,
+          capacidadeQtd: schoolObject.estatisticas.alunos_qtd,
+          cursosOuServicos: schoolObject.cursos,
+          infraestruturas: schoolObject.infraestruturas,
+          turnosOuHorario: schoolObject.turnos,
+          foto_url: fotosFinais[0],
+          imagens: fotosFinais
+        }
+      });
+      setProtocoloGerado(novoProt);
+    }
 
     setShowModal(false);
   };
@@ -1004,20 +1054,20 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
                   </div>
                 </div>
 
-                {/* Fotografias da Infraestrutura (Opcional - Mínimo 2 Fotos) */}
+                {/* Fotografias da Infraestrutura (3 Fotos + Foto do Director = 4 Fotos) */}
                 <div className="space-y-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-slate-800 text-xs flex items-center gap-1.5">
                       <ImageIcon className="w-3.5 h-3.5 text-[#1054A3]" />
-                      <span>Fotografias da Infraestrutura Escolar (Opcional)</span>
+                      <span>Fotografias da Infraestrutura Escolar (3 Imagens)</span>
                     </span>
                     <span className="text-[10px] font-bold text-slate-500 bg-white px-2 py-0.5 rounded border border-slate-200">
-                      Opcional
+                      Upload ou URL
                     </span>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <FotoUploadField
-                      label="Foto 1: Fachada Principal / Exterior"
+                      label="Foto 1: Fachada Principal"
                       fotoUrl={foto1}
                       onChange={(url) => setFoto1(url)}
                       preset="instituicao"
@@ -1025,9 +1075,17 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
                       previewShape="video"
                     />
                     <FotoUploadField
-                      label="Foto 2: Instalações / Salas de Aula"
+                      label="Foto 2: Salas de Aula"
                       fotoUrl={foto2}
                       onChange={(url) => setFoto2(url)}
+                      preset="instituicao"
+                      variant="card"
+                      previewShape="video"
+                    />
+                    <FotoUploadField
+                      label="Foto 3: Pátio / Infraestrutura"
+                      fotoUrl={foto3}
+                      onChange={(url) => setFoto3(url)}
                       preset="instituicao"
                       variant="card"
                       previewShape="video"
@@ -2039,6 +2097,13 @@ export const AdminEscolas: React.FC<AdminEscolasProps> = ({
           </div>
         </div>
       )}
+
+      <ProtocoloConfirmacaoModal
+        protocolo={protocoloGerado}
+        titulo="Escola Registada com Sucesso!"
+        subtitulo="A instituição escolar foi registada com número de protocolo oficial para controlo e consulta."
+        onClose={() => setProtocoloGerado(null)}
+      />
 
     </div>
   );

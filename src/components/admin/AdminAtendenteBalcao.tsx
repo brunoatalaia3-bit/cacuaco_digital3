@@ -7,6 +7,8 @@ import {
   User, 
   ChevronDown, 
   ChevronUp, 
+  ChevronLeft,
+  ChevronRight,
   Download, 
   X, 
   RefreshCw,
@@ -18,7 +20,9 @@ import {
   Eye, 
   MessageSquare,
   Building2,
-  Share2
+  Share2,
+  Camera,
+  Image as ImageIcon
 } from 'lucide-react';
 import { 
   getStoredProtocols, 
@@ -44,9 +48,13 @@ import {
   obterAnexosEnviadosComunicado,
   resolverAnexoEnviado,
   descarregarAnexosEnviados,
+  extrairFotosItemBalcao,
+  descarregarImagemSegura,
+  FotoExtraidaBalcao,
   PdfDocumentOptions,
   PdfAttachmentInput
 } from '../../utils/pdfDocumentGenerator';
+import { resolverDataUrlDocumento } from '../../utils/attachmentStorage';
 import { ComunicadoInstitucional } from '../../types';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { db } from '../../firebase/config';
@@ -54,6 +62,8 @@ import { apiEditarProtocolo, apiReencaminharProtocoloTransacional } from '../../
 import { deduplicateProtocols, sortByArrivalOrder } from '../../utils/protocolDeduplication';
 import { usePagination } from '../../hooks/usePagination';
 import { PaginationControls } from '../common/PaginationControls';
+import { FichaInstitucionalResponsiva } from '../common/FichaInstitucionalResponsiva';
+import { normalizarProtocoloParaFicha } from '../../data/direcoesFormulariosSchema';
 
 interface AdminAtendenteBalcaoProps {
   userRole?: string;
@@ -89,6 +99,7 @@ interface ItemDocumentoUnificado {
   documentoPdf?: { nome: string; dataUrl?: string };
   documentoAnexo?: { nome: string; dataUrl?: string };
   fotoUrl?: string;
+  fotos: FotoExtraidaBalcao[];
 }
 
 export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
@@ -128,9 +139,20 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
   const [replyingMap, setReplyingMap] = useState<Record<string, boolean>>({});
   const [replyTextMap, setReplyTextMap] = useState<Record<string, string>>({});
 
+  // Reencaminhamento completo da SMS (escolha livre: munícipe, direções ou administração)
+  const [forwardSmsOpenMap, setForwardSmsOpenMap] = useState<Record<string, boolean>>({});
+  const [forwardSmsModeMap, setForwardSmsModeMap] = useState<Record<string, 'municipe' | 'direcao' | 'admin_geral'>>({});
+  const [forwardSmsPhoneMap, setForwardSmsPhoneMap] = useState<Record<string, string>>({});
+  const [forwardSmsDirMap, setForwardSmsDirMap] = useState<Record<string, string>>({});
+  const [forwardSmsTextMap, setForwardSmsTextMap] = useState<Record<string, string>>({});
+
+  // Cache de URLs de fotos resolvidas do IndexedDB
+  const [resolvedPhotoUrls, setResolvedPhotoUrls] = useState<Record<string, string>>({});
+
   // Modais de visualização
   const [selectedPdfModal, setSelectedPdfModal] = useState<{ nome: string; dataUrl: string } | null>(null);
-  const [selectedPhotoModal, setSelectedPhotoModal] = useState<{ url: string; titulo: string } | null>(null);
+  const [selectedPhotoModal, setSelectedPhotoModal] = useState<{ fotos: FotoExtraidaBalcao[]; index: number; titulo: string } | null>(null);
+  const [selectedFichaModal, setSelectedFichaModal] = useState<CitizenProtocol | null>(null);
 
   const isSectoral = Boolean(direcaoId && direcaoId !== 'geral' && direcaoId !== 'todos');
 
@@ -257,6 +279,8 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
         dataUrl: p.anexos[0].urlPreview
       } : (nonFichaEntPdf || nonFichaProtPdf));
 
+      const fotosExtraidas = extrairFotosItemBalcao(p, undefined);
+
       lista.push({
         id: `prot-${p.id}`,
         tipoItem: 'protocolo',
@@ -274,7 +298,8 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
         rawProtocol: p,
         documentoPdf: p.fichaOficialPdf || p.documentoPdf,
         documentoAnexo: docAnexo,
-        fotoUrl: p.fotoUrl || p.dadosCriacaoEntidade?.foto_url || p.dadosCriacaoEntidade?.imagens?.[0]
+        fotoUrl: fotosExtraidas[0]?.url || p.fotoUrl || p.dadosCriacaoEntidade?.foto_url || p.dadosCriacaoEntidade?.imagens?.[0],
+        fotos: fotosExtraidas
       });
     });
 
@@ -317,6 +342,8 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
         ? comDocPdf
         : undefined;
 
+      const fotosCom = extrairFotosItemBalcao(undefined, c);
+
       lista.push({
         id: `com-${c.id}`,
         tipoItem: 'comunicado',
@@ -333,7 +360,9 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
         mensagem: c.mensagem || '',
         rawComunicado: c,
         documentoPdf: c.fichaOficialPdf || c.documentoPdf,
-        documentoAnexo: c.documentoAnexo || comNonFichaPdf
+        documentoAnexo: c.documentoAnexo || comNonFichaPdf,
+        fotoUrl: fotosCom[0]?.url || c.fotoUrl,
+        fotos: fotosCom
       });
     });
 
@@ -386,6 +415,35 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
     mode: 'pages'
   });
 
+  // Resolver imagens armazenadas por anexoId no IndexedDB para exibição em grelha separada
+  useEffect(() => {
+    let cancelado = false;
+    const pendentes: FotoExtraidaBalcao[] = [];
+    pagination.paginatedItems.forEach(item => {
+      item.fotos.forEach(f => {
+        if (!f.url && f.anexoId && !resolvedPhotoUrls[f.id]) {
+          pendentes.push(f);
+        }
+      });
+    });
+    if (pendentes.length === 0) return;
+
+    (async () => {
+      const updates: Record<string, string> = {};
+      for (const f of pendentes) {
+        try {
+          const url = await resolverDataUrlDocumento({ id: f.anexoId, dataUrl: f.url, nome: f.nome });
+          if (url) updates[f.id] = url;
+        } catch {}
+      }
+      if (!cancelado && Object.keys(updates).length > 0) {
+        setResolvedPhotoUrls(prev => ({ ...prev, ...updates }));
+      }
+    })();
+
+    return () => { cancelado = true; };
+  }, [pagination.paginatedItems, resolvedPhotoUrls]);
+
   // Alternar expansão de conteúdo do cartão
   const toggleExpand = (id: string) => {
     setExpandedMap(prev => ({ ...prev, [id]: !prev[id] }));
@@ -399,6 +457,116 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
   // Alternar formulário de resposta rápida
   const toggleReplying = (id: string) => {
     setReplyingMap(prev => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  // Verifica se o registo permite Reencaminhar SMS completa
+  const canForwardSmsItem = (item: ItemDocumentoUnificado): boolean => {
+    if (item.tipoItem === 'comunicado') return true;
+    if (item.tipoItem === 'protocolo') {
+      const s = (item.status || '').toLowerCase();
+      return (
+        s.includes('aprov') ||
+        s.includes('homolog') ||
+        s.includes('valid') ||
+        s.includes('convoc') ||
+        s.includes('conclu') ||
+        s.includes('cadastr') ||
+        s.includes('encaminh') ||
+        s.includes('respond')
+      );
+    }
+    return false;
+  };
+
+  // Abrir/fechar painel de Reencaminhamento de SMS Completa pré-preenchido sem truncagem
+  const toggleForwardSms = (item: ItemDocumentoUnificado) => {
+    const opening = !forwardSmsOpenMap[item.id];
+    setForwardSmsOpenMap(prev => ({ ...prev, [item.id]: opening }));
+    if (opening) {
+      if (!forwardSmsModeMap[item.id]) {
+        setForwardSmsModeMap(prev => ({ ...prev, [item.id]: 'municipe' }));
+      }
+      if (forwardSmsPhoneMap[item.id] === undefined) {
+        const defaultTel =
+          item.rawProtocol?.cidadaoTelefone ||
+          item.rawComunicado?.cidadaoTelefone ||
+          item.rawComunicado?.remetenteTelefone ||
+          item.rawComunicado?.smsNumeroDestino ||
+          '';
+        setForwardSmsPhoneMap(prev => ({ ...prev, [item.id]: defaultTel }));
+      }
+      if (!forwardSmsDirMap[item.id]) {
+        setForwardSmsDirMap(prev => ({
+          ...prev,
+          [item.id]: item.rawProtocol ? getDefaultDestino(item.rawProtocol) : 'educacao'
+        }));
+      }
+      if (forwardSmsTextMap[item.id] === undefined) {
+        const fullSms =
+          item.rawComunicado?.mensagem ||
+          item.rawProtocol?.respostaOficial ||
+          item.mensagem ||
+          item.titulo;
+        setForwardSmsTextMap(prev => ({ ...prev, [item.id]: fullSms }));
+      }
+    }
+  };
+
+  const resolveFotosParaUso = async (fotos: FotoExtraidaBalcao[]): Promise<FotoExtraidaBalcao[]> => {
+    const out: FotoExtraidaBalcao[] = [];
+    for (const f of fotos) {
+      let url = f.url || resolvedPhotoUrls[f.id] || '';
+      if (!url && f.anexoId) {
+        try {
+          url = (await resolverDataUrlDocumento({ id: f.anexoId, dataUrl: '', nome: f.nome })) || '';
+        } catch {}
+      }
+      if (url) {
+        out.push({ ...f, url });
+      }
+    }
+    return out;
+  };
+
+  const handleAbrirVisorFotos = async (item: ItemDocumentoUnificado, startIdx = 0) => {
+    const resolvidas = await resolveFotosParaUso(item.fotos);
+    if (resolvidas.length === 0) {
+      onShowFeedback?.('Nenhuma fotografia disponível para visualização neste registo.');
+      return;
+    }
+    setSelectedPhotoModal({
+      fotos: resolvidas,
+      index: Math.min(Math.max(0, startIdx), resolvidas.length - 1),
+      titulo: item.titulo
+    });
+  };
+
+  const handleBaixarFotoIndividual = async (foto: FotoExtraidaBalcao) => {
+    let url = foto.url || resolvedPhotoUrls[foto.id] || '';
+    if (!url && foto.anexoId) {
+      url = (await resolverDataUrlDocumento({ id: foto.anexoId, dataUrl: '', nome: foto.nome })) || '';
+    }
+    if (!url) {
+      onShowFeedback?.(`Não foi possível descarregar a imagem "${foto.nome}".`);
+      return;
+    }
+    descarregarImagemSegura(foto.nome, url);
+    onShowFeedback?.(`A descarregar fotografia: ${foto.nome}`);
+  };
+
+  const handleBaixarTodasFotos = async (fotos: FotoExtraidaBalcao[]) => {
+    const resolvidas = await resolveFotosParaUso(fotos);
+    if (resolvidas.length === 0) {
+      onShowFeedback?.('Não há fotografias disponíveis para download.');
+      return;
+    }
+    for (let i = 0; i < resolvidas.length; i++) {
+      descarregarImagemSegura(resolvidas[i].nome, resolvidas[i].url);
+      if (i < resolvidas.length - 1) {
+        await new Promise(resolve => setTimeout(resolve, 180));
+      }
+    }
+    onShowFeedback?.(`Download concluído de ${resolvidas.length} fotografia(s) separada(s).`);
   };
 
   // Sugestão de destino municipal
@@ -584,6 +752,128 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
     if (onShowFeedback) {
       onShowFeedback(`Resposta enviada com sucesso para ${item.remetente}.`);
     }
+  };
+
+  // Reencaminhamento integral da SMS (com escolha livre: munícipe, direções ou administração)
+  const handleEnviarReencaminhamentoSms = async (item: ItemDocumentoUnificado) => {
+    const modo = forwardSmsModeMap[item.id] || 'municipe';
+    const textoCompleto = (forwardSmsTextMap[item.id] || '').trim();
+    const telefoneDestino = (forwardSmsPhoneMap[item.id] || '').trim();
+    const dirDestino = forwardSmsDirMap[item.id] || 'educacao';
+
+    if (!textoCompleto) {
+      onShowFeedback?.('Por favor, insira o conteúdo completo da SMS a reencaminhar.');
+      return;
+    }
+
+    if (modo === 'municipe' && !telefoneDestino) {
+      onShowFeedback?.('Informe o número de telefone do munícipe para envio da SMS.');
+      return;
+    }
+
+    const normDir = isSectoral ? normalizeDirecaoId(direcaoId) : '';
+    const senderDirId = isSectoral ? `atendente_setorial_${normDir}` : 'atendimento';
+    const senderDirNome = isSectoral
+      ? `Atendente Setorial (${direcaoNome || normDir})`
+      : 'Balcão Único / Atendente Geral';
+
+    let destinatarioTipo: 'admin_geral' | 'direcao' | 'atendente' = 'admin_geral';
+    let destinatarioNome = 'Administração Municipal Geral';
+    let direcaoDestinoId = 'admin_geral';
+    let direcaoDestinoNome = 'Administração Geral';
+    let destinoDescricao = 'Administração Geral';
+
+    if (modo === 'municipe') {
+      destinatarioTipo = 'atendente';
+      destinatarioNome = `${item.rawProtocol?.cidadaoNome || item.remetente || 'Munícipe'} (${telefoneDestino})`;
+      direcaoDestinoId = 'municipe_sms';
+      direcaoDestinoNome = `SMS Munícipe (${telefoneDestino})`;
+      destinoDescricao = `Munícipe (${telefoneDestino})`;
+    } else if (modo === 'direcao') {
+      destinatarioTipo = 'direcao';
+      direcaoDestinoId = dirDestino;
+      direcaoDestinoNome = getDestinoLabel(dirDestino);
+      destinatarioNome = direcaoDestinoNome;
+      destinoDescricao = direcaoDestinoNome;
+    }
+
+    const rawCom = item.rawComunicado;
+    const rawProt = item.rawProtocol;
+    const nowStr = new Date().toLocaleDateString('pt-PT') + ' às ' + new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
+
+    addComunicadoInstitucional({
+      protocolo: item.numero,
+      protocoloOriginal: rawCom?.protocoloOriginal || rawProt?.protocolo || item.numero,
+      assunto: `[REENCAMINHAMENTO SMS] ${item.titulo}`,
+      mensagem: textoCompleto,
+      fluxo: 'atendente_para_admin',
+      canal: 'sms',
+      urgencia: (item.prioridade === 'Urgente' || item.prioridade === 'Alta') ? 'Prioritária' : 'Normal',
+      remetenteNome: userNome || senderDirNome,
+      remetenteCargo: userCargo || 'Técnico de Atendimento ao Munícipe',
+      remetenteEmail: userEmail || 'atendimento@cacuaco.gov.ao',
+      direcaoOrigemId: senderDirId,
+      direcaoOrigemNome: senderDirNome,
+      destinatarioTipo,
+      destinatarioNome,
+      direcaoDestinoId,
+      direcaoDestinoNome,
+      tipoComunicado: 'SMS Reencaminhada na Íntegra',
+      documentoPdf: rawCom?.fichaOficialPdf || rawProt?.fichaOficialPdf || rawCom?.documentoPdf || rawProt?.documentoPdf,
+      fichaOficialPdf: rawCom?.fichaOficialPdf || rawProt?.fichaOficialPdf,
+      documentoAnexo: rawCom?.documentoAnexo || rawProt?.documentoAnexo,
+      anexos: rawProt?.anexos || rawCom?.anexos,
+      fotoUrl: item.fotoUrl,
+      cidadaoNome: rawProt?.cidadaoNome || rawCom?.cidadaoNome || item.remetente,
+      cidadaoTelefone: telefoneDestino || rawProt?.cidadaoTelefone || rawCom?.cidadaoTelefone,
+      smsEntregue: true,
+      smsOperadora: 'Unitel',
+      smsNumeroDestino: telefoneDestino || undefined,
+      status: 'Enviado por SMS'
+    });
+
+    if (rawProt) {
+      const novoHist = [
+        ...(rawProt.historicoTramitacao || []),
+        {
+          data: nowStr,
+          acao: `SMS Completa Reencaminhada para ${destinoDescricao}`,
+          responsavel: userNome || 'Atendente Balcão',
+          setor: senderDirNome,
+          observacao: textoCompleto
+        }
+      ];
+      const updatedList = protocolos.map(p =>
+        (p.id === rawProt.id || p.protocolo === rawProt.protocolo)
+          ? { ...p, historicoTramitacao: novoHist }
+          : p
+      );
+      saveStoredProtocols(updatedList);
+      setProtocolos(updatedList);
+      apiEditarProtocolo({
+        id: rawProt.id,
+        protocolo: rawProt.protocolo,
+        historicoTramitacao: novoHist
+      }).catch(() => {});
+    }
+
+    logAuditEvent({
+      utilizadorNome: userNome || 'Atendente Balcão',
+      utilizadorEmail: userEmail || 'atendente@cacuaco.gov.ao',
+      cargo: userCargo || 'Atendente Balcão Único',
+      acao: 'REENCAMINHAMENTO_SMS_COMPLETA',
+      modulo: 'atendimento',
+      detalhes: `SMS completa do protocolo ${item.numero} reencaminhada para ${destinoDescricao}`
+    });
+
+    addNotification({
+      titulo: 'SMS Reencaminhada na Íntegra',
+      mensagem: `A mensagem completa de "${item.numero}" foi reencaminhada para ${destinoDescricao}.`,
+      tipo: 'documento'
+    });
+
+    setForwardSmsOpenMap(prev => ({ ...prev, [item.id]: false }));
+    onShowFeedback?.(`SMS completa reencaminhada com sucesso para ${destinoDescricao}.`);
   };
 
   const getAnexosDoItemBalcao = (item: ItemDocumentoUnificado): PdfAttachmentInput[] => {
@@ -871,12 +1161,25 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
 
                   {/* Linha de Ações Simples e Diretas */}
                   <div className="flex items-center gap-1.5 shrink-0 self-start sm:self-auto flex-wrap sm:flex-nowrap">
-                    {/* Botão Ficha Oficial */}
+                    {/* Botão Ver Ficha Institucional Responsiva (para processos com entidade) */}
+                    {item.rawProtocol?.dadosCriacaoEntidade && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedFichaModal(item.rawProtocol!)}
+                        className="px-2.5 py-1 bg-[#1054A3] hover:bg-blue-800 text-white text-xs font-semibold rounded-md flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
+                        title="Visualizar Ficha Institucional responsiva completa com identidade da Direção"
+                      >
+                        <Building2 className="w-3.5 h-3.5" />
+                        <span>Ver Ficha</span>
+                      </button>
+                    )}
+
+                    {/* Botão Ficha Oficial (PDF) */}
                     <button
                       type="button"
                       onClick={() => handleBaixarFichaOficial(item)}
                       className="px-2.5 py-1 bg-white hover:bg-slate-100 text-[#1054A3] text-xs font-semibold rounded-md border border-slate-300 flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
-                      title="Abrir ou descarregar a Ficha Oficial timbrada"
+                      title="Abrir ou descarregar a Ficha Oficial timbrada em PDF"
                     >
                       <FileText className="w-3.5 h-3.5 text-[#1054A3]" />
                       <span>Ficha Oficial</span>
@@ -898,6 +1201,19 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
                         </button>
                       );
                     })()}
+
+                    {/* Botão Fotos (N) se houver imagens no Fale Connosco ou no Requerimento */}
+                    {item.fotos.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => handleAbrirVisorFotos(item, 0)}
+                        className="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-semibold rounded-md border border-indigo-200 flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
+                        title={`Ver todas as ${item.fotos.length} fotografia(s) separada(s)`}
+                      >
+                        <Camera className="w-3.5 h-3.5 text-indigo-700" />
+                        <span>Fotos ({item.fotos.length})</span>
+                      </button>
+                    )}
 
                     {/* Botão Encaminhar (se for protocolo) */}
                     {item.tipoItem === 'protocolo' && (
@@ -930,6 +1246,23 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
                       >
                         <MessageSquare className="w-3.5 h-3.5 text-slate-600" />
                         <span>Responder</span>
+                      </button>
+                    )}
+
+                    {/* Botão Reencaminhar SMS Completa (SMS recebidas e aprovações de criação de instituição) */}
+                    {canForwardSmsItem(item) && (
+                      <button
+                        type="button"
+                        onClick={() => toggleForwardSms(item)}
+                        className={`px-2.5 py-1 text-xs font-semibold rounded-md border flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs ${
+                          forwardSmsOpenMap[item.id]
+                            ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                            : 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700'
+                        }`}
+                        title="Reencaminhar a SMS completa para munícipe, direções ou administração"
+                      >
+                        <Share2 className="w-3.5 h-3.5" />
+                        <span>Reencaminhar SMS</span>
                       </button>
                     )}
 
@@ -1034,9 +1367,131 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
                   </div>
                 )}
 
-                {/* PAINEL EXPANSÍVEL DE CONTEÚDO E NOTAS */}
+                {/* PAINEL DE REENCAMINHAMENTO INTEGRAL DA SMS */}
+                {forwardSmsOpenMap[item.id] && (
+                  <div className="pt-2 border-t border-emerald-100 mt-2 space-y-3 animate-in fade-in duration-150 bg-emerald-50/50 p-3.5 rounded-lg border border-emerald-200">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] font-extrabold text-emerald-900 uppercase flex items-center gap-1.5">
+                        <Smartphone className="w-3.5 h-3.5 text-emerald-700" />
+                        Reencaminhar SMS na Íntegra ({item.numero})
+                      </span>
+                      <span className="text-[10px] text-emerald-700 font-medium">
+                        Escolha livremente o destinatário e envie todo o texto completo
+                      </span>
+                    </div>
+
+                    {/* Escolha Livre do Destinatário */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setForwardSmsModeMap(prev => ({ ...prev, [item.id]: 'municipe' }))}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                          (forwardSmsModeMap[item.id] || 'municipe') === 'municipe'
+                            ? 'bg-emerald-700 text-white border-emerald-700'
+                            : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                        }`}
+                      >
+                        Munícipe (Telefone)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setForwardSmsModeMap(prev => ({ ...prev, [item.id]: 'direcao' }))}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                          forwardSmsModeMap[item.id] === 'direcao'
+                            ? 'bg-emerald-700 text-white border-emerald-700'
+                            : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                        }`}
+                      >
+                        Direção Municipal
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setForwardSmsModeMap(prev => ({ ...prev, [item.id]: 'admin_geral' }))}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                          forwardSmsModeMap[item.id] === 'admin_geral'
+                            ? 'bg-emerald-700 text-white border-emerald-700'
+                            : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                        }`}
+                      >
+                        Administração Geral
+                      </button>
+                    </div>
+
+                    {(forwardSmsModeMap[item.id] || 'municipe') === 'municipe' && (
+                      <div>
+                        <label className="text-[10px] font-bold text-slate-700 uppercase block mb-1">
+                          Número de Telefone do Munícipe *
+                        </label>
+                        <input
+                          type="tel"
+                          placeholder="Ex: +244 923 000 000"
+                          value={forwardSmsPhoneMap[item.id] || ''}
+                          onChange={(e) => setForwardSmsPhoneMap(prev => ({ ...prev, [item.id]: e.target.value }))}
+                          className="w-full text-xs p-2 bg-white border border-slate-300 rounded-lg font-mono text-slate-800 focus:outline-none focus:border-emerald-700"
+                        />
+                      </div>
+                    )}
+
+                    {forwardSmsModeMap[item.id] === 'direcao' && (
+                      <div>
+                        <label className="text-[10px] font-bold text-slate-700 uppercase block mb-1">
+                          Selecionar Direção Destinatária *
+                        </label>
+                        <select
+                          value={forwardSmsDirMap[item.id] || 'educacao'}
+                          onChange={(e) => setForwardSmsDirMap(prev => ({ ...prev, [item.id]: e.target.value }))}
+                          className="w-full text-xs p-2 bg-white border border-slate-300 rounded-lg font-bold text-slate-800 focus:outline-none focus:border-emerald-700"
+                        >
+                          <option value="educacao">Direção de Educação</option>
+                          <option value="saude">Direção de Saúde</option>
+                          <option value="promocao">Direção de Promoção Económica e Comércio</option>
+                          <option value="social">Direção de Ação Social e Solidariedade</option>
+                          <option value="transportes">Direção de Transportes</option>
+                          <option value="cultura">Direção de Cultura, Turismo, Juventude e Desportos</option>
+                          <option value="energia">Direção de Energia e Águas</option>
+                          <option value="obras">Direção de Obras e Infraestruturas</option>
+                          <option value="agricultura">Direção de Agricultura e Pescas</option>
+                          <option value="fiscalizacao">Direção de Fiscalização</option>
+                          <option value="ambiente">Direção de Ambiente</option>
+                        </select>
+                      </div>
+                    )}
+
+                    <div>
+                      <label className="text-[10px] font-bold text-slate-700 uppercase block mb-1">
+                        Texto Completo da SMS (Sem Cortes):
+                      </label>
+                      <textarea
+                        rows={4}
+                        value={forwardSmsTextMap[item.id] || ''}
+                        onChange={(e) => setForwardSmsTextMap(prev => ({ ...prev, [item.id]: e.target.value }))}
+                        className="w-full text-xs p-2.5 bg-white border border-slate-300 rounded-lg text-slate-800 leading-relaxed focus:outline-none focus:border-emerald-700"
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setForwardSmsOpenMap(prev => ({ ...prev, [item.id]: false }))}
+                        className="px-3 py-1.5 bg-white border border-slate-300 text-slate-700 text-xs font-semibold rounded-lg cursor-pointer hover:bg-slate-50"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleEnviarReencaminhamentoSms(item)}
+                        className="px-4 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                        <span>Reencaminhar SMS Completa</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* PAINEL EXPANSÍVEL DE CONTEÚDO, NOTAS E TODAS AS FOTOS SEPARADAS */}
                 {isExpanded && (
-                  <div className="pt-2 border-t border-slate-100 mt-2 text-xs text-slate-700 space-y-2 animate-in fade-in duration-150">
+                  <div className="pt-2 border-t border-slate-100 mt-2 text-xs text-slate-700 space-y-3 animate-in fade-in duration-150">
                     {item.mensagem && (
                       <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-200">
                         <span className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Conteúdo:</span>
@@ -1046,25 +1501,79 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
                       </div>
                     )}
 
-                    {/* Foto da fachada / ocorrência se houver */}
-                    {item.fotoUrl && (
-                      <div className="flex items-center gap-2.5 p-2 bg-slate-50 rounded-lg border border-slate-200">
-                        <img
-                          src={item.fotoUrl}
-                          alt="Registo Fotográfico"
-                          onClick={() => setSelectedPhotoModal({ url: item.fotoUrl!, titulo: item.titulo })}
-                          className="w-14 h-14 object-cover rounded-md border border-slate-300 cursor-pointer hover:opacity-85"
-                        />
-                        <div className="min-w-0">
-                          <span className="text-[10px] font-bold text-slate-500 uppercase block">Fotografia Anexada</span>
+                    {/* Grelha Separada com Todas as Fotos (Fale Connosco e Requerimento Oficial) */}
+                    {item.fotos.length > 0 && (
+                      <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] font-extrabold text-slate-800 uppercase flex items-center gap-1.5">
+                            <ImageIcon className="w-3.5 h-3.5 text-[#1054A3]" />
+                            <span>Fotografias Anexadas em Separado ({item.fotos.length})</span>
+                          </span>
                           <button
                             type="button"
-                            onClick={() => setSelectedPhotoModal({ url: item.fotoUrl!, titulo: item.titulo })}
-                            className="text-xs text-[#1054A3] hover:underline font-semibold mt-0.5 inline-flex items-center gap-1"
+                            onClick={() => handleBaixarTodasFotos(item.fotos)}
+                            className="px-2.5 py-1 bg-[#1054A3] hover:bg-blue-800 text-white text-[11px] font-bold rounded-lg inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                           >
-                            <Eye className="w-3 h-3" />
-                            <span>Ver Imagem Ampliada</span>
+                            <Download className="w-3.5 h-3.5" />
+                            <span>Descarregar Todas ({item.fotos.length})</span>
                           </button>
+                        </div>
+
+                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
+                          {item.fotos.map((foto, fIdx) => {
+                            const src = foto.url || resolvedPhotoUrls[foto.id] || '';
+                            return (
+                              <div
+                                key={foto.id}
+                                className="bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col shadow-2xs"
+                              >
+                                <div
+                                  onClick={() => handleAbrirVisorFotos(item, fIdx)}
+                                  className="aspect-video bg-slate-100 relative overflow-hidden cursor-pointer group"
+                                >
+                                  {src ? (
+                                    <img
+                                      src={src}
+                                      alt={foto.nome}
+                                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                                    />
+                                  ) : (
+                                    <div className="w-full h-full flex items-center justify-center text-slate-400 text-[10px] font-medium">
+                                      A carregar...
+                                    </div>
+                                  )}
+                                  <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-slate-900/75 text-white text-[9px] font-bold">
+                                    {foto.categoria}
+                                  </span>
+                                </div>
+                                <div className="p-2 flex flex-col gap-1.5 flex-1 justify-between">
+                                  <span className="text-[10px] font-semibold text-slate-700 truncate" title={foto.nome}>
+                                    {foto.nome}
+                                  </span>
+                                  <div className="flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleAbrirVisorFotos(item, fIdx)}
+                                      className="flex-1 py-1 px-1.5 bg-slate-100 hover:bg-blue-50 text-[#1054A3] text-[10px] font-bold rounded inline-flex items-center justify-center gap-1 cursor-pointer"
+                                      title="Ver foto ampliada"
+                                    >
+                                      <Eye className="w-3 h-3" />
+                                      <span>Ampliar</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleBaixarFotoIndividual(foto)}
+                                      className="py-1 px-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[10px] font-bold rounded inline-flex items-center justify-center gap-1 cursor-pointer border border-emerald-200"
+                                      title="Descarregar esta fotografia"
+                                    >
+                                      <Download className="w-3 h-3" />
+                                      <span>Baixar</span>
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })}
                         </div>
                       </div>
                     )}
@@ -1152,33 +1661,136 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
         </div>
       )}
 
-      {/* MODAL DE FOTOGRAFIA AMPLIADA */}
-      {selectedPhotoModal && (
-        <div 
-          onClick={() => setSelectedPhotoModal(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs cursor-pointer"
-        >
+      {/* MODAL DE VISOR AMPLIADO DE FOTOGRAFIAS SEPARADAS (COM NAVEGAÇÃO E DOWNLOAD) */}
+      {selectedPhotoModal && selectedPhotoModal.fotos.length > 0 && (() => {
+        const currentFoto = selectedPhotoModal.fotos[selectedPhotoModal.index] || selectedPhotoModal.fotos[0];
+        const total = selectedPhotoModal.fotos.length;
+        return (
           <div 
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl max-w-2xl w-full overflow-hidden shadow-2xl border border-slate-200 animate-in zoom-in-95 duration-150 cursor-default"
+            onClick={() => setSelectedPhotoModal(null)}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs cursor-pointer"
           >
-            <div className="bg-[#1054A3] text-white p-3.5 flex items-center justify-between">
-              <span className="font-bold text-xs truncate">{selectedPhotoModal.titulo}</span>
-              <button
-                type="button"
-                onClick={() => setSelectedPhotoModal(null)}
-                className="p-1 hover:bg-white/20 rounded-lg text-white cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+            <div 
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-2xl max-w-3xl w-full overflow-hidden shadow-2xl border border-slate-200 animate-in zoom-in-95 duration-150 cursor-default flex flex-col max-h-[90vh]"
+            >
+              <div className="bg-[#1054A3] text-white p-3.5 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="text-[10px] font-bold uppercase text-blue-200 block">
+                    {currentFoto.categoria} • Foto {selectedPhotoModal.index + 1} de {total}
+                  </span>
+                  <span className="font-bold text-xs truncate block">{selectedPhotoModal.titulo}</span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleBaixarFotoIndividual(currentFoto)}
+                    className="px-2.5 py-1 bg-white/15 hover:bg-white/25 text-white rounded-lg text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                    title="Descarregar esta fotografia"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Descarregar</span>
+                  </button>
+                  {total > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => handleBaixarTodasFotos(selectedPhotoModal.fotos)}
+                      className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                      title="Descarregar todas as fotografias"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Todas ({total})</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPhotoModal(null)}
+                    className="p-1.5 hover:bg-white/20 rounded-lg text-white cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="relative p-3 bg-slate-900 flex items-center justify-center flex-1 min-h-[300px]">
+                {total > 1 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedPhotoModal(prev =>
+                        prev ? { ...prev, index: (prev.index - 1 + total) % total } : null
+                      )
+                    }
+                    className="absolute left-3 top-1/2 -translate-y-1/2 p-2 bg-black/55 hover:bg-black/80 text-white rounded-full cursor-pointer transition-colors"
+                    title="Foto Anterior"
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
+                )}
+
+                <img
+                  src={currentFoto.url}
+                  alt={currentFoto.nome}
+                  className="max-h-[60vh] w-auto max-w-full object-contain rounded-lg shadow-xs"
+                />
+
+                {total > 1 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedPhotoModal(prev =>
+                        prev ? { ...prev, index: (prev.index + 1) % total } : null
+                      )
+                    }
+                    className="absolute right-3 top-1/2 -translate-y-1/2 p-2 bg-black/55 hover:bg-black/80 text-white rounded-full cursor-pointer transition-colors"
+                    title="Próxima Foto"
+                  >
+                    <ChevronRight className="w-5 h-5" />
+                  </button>
+                )}
+              </div>
+
+              {total > 1 && (
+                <div className="p-2.5 bg-slate-100 border-t border-slate-200 flex items-center gap-2 overflow-x-auto">
+                  {selectedPhotoModal.fotos.map((f, idx) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setSelectedPhotoModal(prev => (prev ? { ...prev, index: idx } : null))}
+                      className={`relative w-16 h-12 rounded-md overflow-hidden border-2 shrink-0 cursor-pointer transition-all ${
+                        idx === selectedPhotoModal.index ? 'border-[#1054A3] ring-2 ring-blue-200' : 'border-transparent opacity-70 hover:opacity-100'
+                      }`}
+                    >
+                      <img src={f.url} alt={f.nome} className="w-full h-full object-cover" />
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
-            <div className="p-3 bg-slate-900 flex items-center justify-center">
-              <img
-                src={selectedPhotoModal.url}
-                alt={selectedPhotoModal.titulo}
-                className="max-h-[70vh] w-auto object-contain rounded-lg shadow-xs"
-              />
-            </div>
+          </div>
+        );
+      })()}
+
+      {/* MODAL DA FICHA INSTITUCIONAL RESPONSIVA */}
+      {selectedFichaModal && (
+        <div
+          onClick={() => setSelectedFichaModal(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/65 backdrop-blur-xs overflow-y-auto"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-4xl my-auto max-h-[92vh] overflow-y-auto rounded-2xl animate-in zoom-in-95 duration-150"
+          >
+            <FichaInstitucionalResponsiva
+              dados={normalizarProtocoloParaFicha(selectedFichaModal)}
+              onDownloadPdf={() => {
+                const opts = converterProtocoloParaPdfOptions(selectedFichaModal);
+                const cleanNum = (selectedFichaModal.protocolo || 'PROC').replace(/[^a-zA-Z0-9_-]/g, '_');
+                descarregarSomenteFichaOficial(opts, `Ficha_Oficial_${cleanNum}.pdf`);
+                onShowFeedback?.(`A descarregar Ficha Oficial (${selectedFichaModal.protocolo})`);
+              }}
+              onClose={() => setSelectedFichaModal(null)}
+            />
           </div>
         </div>
       )}

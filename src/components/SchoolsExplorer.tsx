@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { 
   GraduationCap, 
   Search, 
@@ -22,7 +23,7 @@ import {
   FileDown
 } from 'lucide-react';
 import { Escola, getStoredSchools, saveSchoolsList, addProtocolo, CitizenProtocol, sincronizarInstituicoesComFirestore, normalizeEscola } from '../data/municipalStore';
-import { descarregarPdfSeguro, converterProtocoloParaPdfOptions } from '../utils/pdfDocumentGenerator';
+import { descarregarPdfSeguro, descarregarSomenteFichaOficial, converterProtocoloParaPdfOptions } from '../utils/pdfDocumentGenerator';
 import { CursoSelectorField, isNivelComCursos } from './CursoSelectorField';
 import { fsSubscreverInstituicoes } from '../services/firestoreService';
 import { FotoUploadField } from './common/FotoUploadField';
@@ -335,6 +336,7 @@ const ESCOLAS_INICIAIS: Escola[] = [
 ];
 
 export const SchoolsExplorer: React.FC = () => {
+  const navigate = useNavigate();
   const [escolas, setEscolas] = useState<Escola[]>(() => getStoredSchools());
 
   useEffect(() => {
@@ -375,13 +377,17 @@ export const SchoolsExplorer: React.FC = () => {
   const [novoEmail, setNovoEmail] = useState('');
   const [novoHorario, setNovoHorario] = useState('07:30 - 17:30 (Segunda a Sexta)');
 
-  // Campos do Promotor / Requerente
+  // Campos do Promotor / Requerente / Director
   const [promotorNome, setPromotorNome] = useState('');
+  const [directorCargo, setDirectorCargo] = useState('Director / Coordenador');
+  const [directorFoto, setDirectorFoto] = useState('');
   const [promotorTelefone, setPromotorTelefone] = useState('');
   const [promotorDoc, setPromotorDoc] = useState('');
   const [promotorEmail, setPromotorEmail] = useState('');
   const [observacoesRequerimento, setObservacoesRequerimento] = useState('');
   const [fotoFachadaEscola, setFotoFachadaEscola] = useState('');
+  const [fotoInfra1, setFotoInfra1] = useState('');
+  const [fotoInfra2, setFotoInfra2] = useState('');
 
   // Anexos PDF (Opcional — suporta um ou mais ficheiros)
   const [pdfAnexos, setPdfAnexos] = useState<Array<{ id: string; nome: string; tamanho: string; dataUrl: string }>>([]);
@@ -501,6 +507,9 @@ export const SchoolsExplorer: React.FC = () => {
       tipoMime: 'application/pdf'
     }));
     const firstAnexo = pdfAnexos[0];
+    const imagensInstituicao = [fotoFachadaEscola, fotoInfra1, fotoInfra2]
+      .map(s => s.trim())
+      .filter(Boolean);
 
     const protocolo = addProtocolo({
       servicoId: 'licenciamento-escola',
@@ -510,6 +519,7 @@ export const SchoolsExplorer: React.FC = () => {
       cidadaoNome: promotorNome || 'Cidadão Promotor / Requerente',
       cidadaoTelefone: promotorTelefone || novoTelefone || '+244 900 000 000',
       cidadaoEmail: promotorEmail || novoEmail || undefined,
+      bi: promotorDoc.trim() || undefined,
       distrito: novoDistrito,
       bairro: novoBairro || 'Cacuaco Sede',
       direcaoDestino: 'Direção Municipal da Educação',
@@ -523,15 +533,22 @@ export const SchoolsExplorer: React.FC = () => {
         bairro: novoBairro || 'Sede',
         rua: novaRua || 'Rua Principal',
         responsavelNome: promotorNome || 'Cidadão Requerente',
-        responsavelCargo: 'Promotor / Director Geral',
+        responsavelCargo: directorCargo || 'Director / Coordenador',
+        responsavelFoto: directorFoto.trim() || undefined,
+        director: {
+          nome: promotorNome || 'Cidadão Requerente',
+          cargo: directorCargo || 'Director / Coordenador',
+          fotoUrl: directorFoto.trim() || undefined,
+          foto: directorFoto.trim() || undefined
+        },
         telefone: promotorTelefone || novoTelefone,
         email: promotorEmail || novoEmail,
         capacidadeQtd: novosAlunosQtd,
         cursosOuServicos: novosCursos ? novosCursos.split(',').map(s => s.trim()) : [],
         infraestruturas: novasInfraestruturas ? novasInfraestruturas.split(',').map(s => s.trim()) : [],
         turnosOuHorario: [novoHorario],
-        foto_url: fotoFachadaEscola || undefined,
-        imagens: fotoFachadaEscola ? [fotoFachadaEscola] : undefined,
+        foto_url: imagensInstituicao[0] || undefined,
+        imagens: imagensInstituicao.length > 0 ? imagensInstituicao : undefined,
         observacoes: observacoesRequerimento,
         documentoPdf: firstAnexo ? {
           id: firstAnexo.id,
@@ -553,6 +570,10 @@ export const SchoolsExplorer: React.FC = () => {
     setNovosCursos('');
     setNovasInfraestruturas('');
     setFotoFachadaEscola('');
+    setFotoInfra1('');
+    setFotoInfra2('');
+    setDirectorFoto('');
+    setDirectorCargo('Director / Coordenador');
     setNovoTelefone('');
     setNovoEmail('');
     setPromotorNome('');
@@ -1534,30 +1555,63 @@ export const SchoolsExplorer: React.FC = () => {
                 </div>
               </div>
 
-              {/* Section 6: Fotografia das Instalações */}
+              {/* Section 6: Fotografias do Director e da Escola (4 Fotos: Director + 3 Instalações) */}
               <div className="space-y-4">
-                <h4 className="text-xs font-bold text-[#1054A3] uppercase tracking-wider border-b pb-1.5">6. Fotografia da Fachada & Instalações</h4>
-                <FotoUploadField
-                  id="foto-upload-escola"
-                  label="Fotografia da Fachada / Portão Principal da Escola"
-                  sublabel="Carregue a foto frontal do edifício escolar para vistoria prévia e identificação no catálogo"
-                  fotoUrl={fotoFachadaEscola}
-                  onChange={setFotoFachadaEscola}
-                />
+                <h4 className="text-xs font-bold text-[#1054A3] uppercase tracking-wider border-b pb-1.5">6. Registo Fotográfico (Director + 3 Fotos da Escola)</h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <FotoUploadField
+                    id="foto-director-escola"
+                    label="Foto do Director / Coordenador"
+                    sublabel="Carregue do dispositivo ou cole o URL da foto do responsável"
+                    fotoUrl={directorFoto}
+                    onChange={setDirectorFoto}
+                  />
+                  <FotoUploadField
+                    id="foto-upload-escola"
+                    label="Foto 1 — Fachada Principal da Escola"
+                    sublabel="Carregue do dispositivo ou cole o URL da fachada exterior"
+                    fotoUrl={fotoFachadaEscola}
+                    onChange={setFotoFachadaEscola}
+                  />
+                  <FotoUploadField
+                    id="foto-infra1-escola"
+                    label="Foto 2 — Salas de Aula / Infraestrutura"
+                    sublabel="Imagem interior ou bloco pedagógico (Upload ou URL)"
+                    fotoUrl={fotoInfra1}
+                    onChange={setFotoInfra1}
+                  />
+                  <FotoUploadField
+                    id="foto-infra2-escola"
+                    label="Foto 3 — Pátio / Laboratórios / Equipamentos"
+                    sublabel="Terceira foto complementar da escola (Upload ou URL)"
+                    fotoUrl={fotoInfra2}
+                    onChange={setFotoInfra2}
+                  />
+                </div>
               </div>
 
               {/* Section 7: Identificação do Promotor / Requerente */}
               <div className="space-y-4">
-                <h4 className="text-xs font-bold text-[#1054A3] uppercase tracking-wider border-b pb-1.5">7. Dados do Promotor / Requerente</h4>
+                <h4 className="text-xs font-bold text-[#1054A3] uppercase tracking-wider border-b pb-1.5">7. Dados do Promotor / Director / Coordenador</h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="sm:col-span-2">
-                    <label className="block text-[10px] font-bold text-[#5C677D] uppercase mb-1">Nome Completo do Promotor / Diretor Requerente *</label>
+                  <div>
+                    <label className="block text-[10px] font-bold text-[#5C677D] uppercase mb-1">Nome Completo do Director / Promotor *</label>
                     <input
                       type="text"
                       required
                       placeholder="Ex: Professor António Domingos Manuel"
                       value={promotorNome}
                       onChange={(e) => setPromotorNome(e.target.value)}
+                      className="w-full bg-slate-50 border border-[#DEE2E6] focus:border-[#1054A3] focus:bg-white text-xs font-semibold p-2.5 rounded-lg focus:outline-none transition-colors text-slate-800"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-[#5C677D] uppercase mb-1">Cargo do Responsável</label>
+                    <input
+                      type="text"
+                      placeholder="Ex: Director Geral / Coordenador"
+                      value={directorCargo}
+                      onChange={(e) => setDirectorCargo(e.target.value)}
                       className="w-full bg-slate-50 border border-[#DEE2E6] focus:border-[#1054A3] focus:bg-white text-xs font-semibold p-2.5 rounded-lg focus:outline-none transition-colors text-slate-800"
                     />
                   </div>
@@ -1812,7 +1866,7 @@ export const SchoolsExplorer: React.FC = () => {
                       type="button"
                       onClick={() => {
                         const opts = converterProtocoloParaPdfOptions(protocoloGerado);
-                        descarregarPdfSeguro(`Ficha_Oficial_${protocoloGerado.protocolo}.pdf`, undefined, opts);
+                        descarregarSomenteFichaOficial(opts, `Ficha_Oficial_${protocoloGerado.protocolo}.pdf`);
                       }}
                       className="font-bold text-white bg-emerald-700 hover:bg-emerald-800 px-3 py-1.5 rounded-lg flex items-center gap-1 text-xs cursor-pointer shadow-xs transition-colors"
                     >
@@ -1842,17 +1896,31 @@ export const SchoolsExplorer: React.FC = () => {
 
             </div>
 
-            <div className="border-t border-[#DEE2E6] p-4 bg-slate-50 flex items-center justify-between">
+            <div className="border-t border-[#DEE2E6] p-4 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
               <span className="text-[10px] text-slate-500 font-bold uppercase">
                 Administração Municipal de Cacuaco
               </span>
-              <button
-                type="button"
-                onClick={() => setProtocoloGerado(null)}
-                className="px-5 py-2 bg-[#1054A3] hover:bg-[#0c3f7c] text-white text-xs font-bold rounded-lg transition-colors cursor-pointer shadow-sm"
-              >
-                Concluir e Fechar
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const codigo = protocoloGerado.protocolo;
+                    setProtocoloGerado(null);
+                    navigate(`/contactos?tab=protocolo&codigo=${encodeURIComponent(codigo)}`);
+                  }}
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg transition-colors cursor-pointer shadow-xs inline-flex items-center gap-1.5"
+                >
+                  <Search className="w-3.5 h-3.5" />
+                  Acompanhar Andamento
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setProtocoloGerado(null)}
+                  className="px-5 py-2 bg-[#1054A3] hover:bg-[#0c3f7c] text-white text-xs font-bold rounded-lg transition-colors cursor-pointer shadow-sm"
+                >
+                  Concluir e Fechar
+                </button>
+              </div>
             </div>
           </div>
         </div>

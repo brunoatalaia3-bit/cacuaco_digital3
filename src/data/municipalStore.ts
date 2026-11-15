@@ -2712,10 +2712,31 @@ export interface ProtocoloCriacaoEntidade {
   infraestruturas?: string[];
   foto_url?: string;
   imagens?: string[];
+  responsavelFoto?: string;
+  director?: {
+    nome?: string;
+    cargo?: string;
+    fotoUrl?: string;
+    foto?: string;
+  };
   entidadeCriadaId?: string;
   dataCadastroSistema?: string;
   cadastradoPor?: string;
   observacoesTecnicas?: string;
+  direcaoId?: string;
+  categoria?: string;
+  nif?: string;
+  ramoAtividade?: string;
+  inicioActividade?: string;
+  tipoImovel?: string;
+  pagaIp?: string;
+  epal?: string;
+  ende?: string;
+  recolhaLixo?: string;
+  empresaLixo?: string;
+  indicadorPrincipal?: { valor: string | number; rotulo: string };
+  indicadorSecundario?: { valor: string | number; rotulo: string };
+  camposEspecificos?: Array<{ chave: string; label: string; valor: string }>;
   documentoPdf?: {
     id?: string;
     nome: string;
@@ -3183,6 +3204,8 @@ export const createNewProtocol = (data: {
   conselhoAlvo?: string;
   nomeConselhoAlvo?: string;
   organizacaoRepresentada?: string;
+  statusInicial?: CitizenProtocol['status'];
+  skipComunicado?: boolean;
 }): CitizenProtocol => {
   const currentProtocols = getStoredProtocols();
   const randNum = Math.floor(100000 + Math.random() * 900000);
@@ -3298,9 +3321,17 @@ export const createNewProtocol = (data: {
     console.warn('Aviso ao gerar Ficha Oficial no submeterNovoProtocolo:', e);
   }
 
-  // 3. Fotografia / Imagem do Estabelecimento enviada no cadastramento
-  const fotoEstabelecimento = data.dadosCriacaoEntidade?.foto_url || 
-    (data.dadosCriacaoEntidade?.imagens && data.dadosCriacaoEntidade.imagens.length > 0 ? data.dadosCriacaoEntidade.imagens[0] : undefined);
+  // 3. Fotografia / Imagem do Estabelecimento enviada no cadastramento (sem duplicar)
+  const entImgsCreate = Array.from(
+    new Set(
+      [
+        data.dadosCriacaoEntidade?.foto_url,
+        ...(Array.isArray(data.dadosCriacaoEntidade?.imagens) ? data.dadosCriacaoEntidade.imagens : [])
+      ].filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
+    )
+  );
+  const fotoEstabelecimento = entImgsCreate[0];
+  const dirFotoCreate = data.dadosCriacaoEntidade?.director?.fotoUrl || data.dadosCriacaoEntidade?.director?.foto || data.dadosCriacaoEntidade?.responsavelFoto;
 
   const newProtocol: CitizenProtocol = {
     id: numProtocolo,
@@ -3328,19 +3359,26 @@ export const createNewProtocol = (data: {
     consentimentoDados: data.consentimentoDados !== undefined ? data.consentimentoDados : true,
     dataSubmissao: nowStr,
     setorResponsavel: destInfo.nome,
-    status: 'Recebido',
+    status: data.statusInicial || 'Recebido',
     dadosCriacaoEntidade: data.dadosCriacaoEntidade ? {
       ...data.dadosCriacaoEntidade,
+      responsavelFoto: dirFotoCreate,
+      director: data.dadosCriacaoEntidade.director || (dirFotoCreate ? {
+        nome: data.dadosCriacaoEntidade.responsavelNome || data.cidadaoNome.trim(),
+        cargo: data.dadosCriacaoEntidade.responsavelCargo || 'Director / Coordenador',
+        fotoUrl: dirFotoCreate,
+        foto: dirFotoCreate
+      } : undefined),
       foto_url: fotoEstabelecimento || data.dadosCriacaoEntidade.foto_url,
-      imagens: fotoEstabelecimento ? [fotoEstabelecimento, ...(data.dadosCriacaoEntidade.imagens || [])] : data.dadosCriacaoEntidade.imagens,
+      imagens: entImgsCreate,
       documentoPdf: docAnexo
     } : undefined,
     historicoTramitacao: [
       {
         data: nowStr,
-        acao: 'Protocolo Submetido pelo Munícipe',
+        acao: data.statusInicial === 'Concluído' ? 'Cadastro Direto Registado e Protocolado' : 'Protocolo Submetido pelo Munícipe',
         responsavel: data.cidadaoNome,
-        setor: 'Atendimento Geral',
+        setor: data.statusInicial === 'Concluído' ? destInfo.nome : 'Atendimento Geral',
         observacao: 'Ficha oficial preenchida e registada com sucesso.'
       }
     ]
@@ -3373,7 +3411,8 @@ export const createNewProtocol = (data: {
     conselhoAlvo: data.conselhoAlvo,
     nomeConselhoAlvo: data.nomeConselhoAlvo,
     organizacaoRepresentada: data.organizacaoRepresentada,
-    setorResponsavel: destInfo.nome
+    setorResponsavel: destInfo.nome,
+    status: newProtocol.status
   }).then(res => {
     if (res && (res.numeroProtocolo || res.id)) {
       if (res.numeroProtocolo) newProtocol.protocolo = res.numeroProtocolo;
@@ -3383,6 +3422,7 @@ export const createNewProtocol = (data: {
   }).catch(e => console.warn('Aviso na gravação remota do protocolo:', e));
 
   // Envia SMS oficial de alerta direcionada primariamente para o Balcão do Atendente (para triagem e reencaminhamento)
+  if (!data.skipComunicado) {
   try {
     addComunicadoInstitucional({
       protocolo: numProtocolo,
@@ -3411,7 +3451,7 @@ export const createNewProtocol = (data: {
       lido: false
     });
   } catch {}
-
+  }
 
   // Gera notificação operacional automática para o painel
   addNotification({
@@ -3452,6 +3492,8 @@ export interface AddProtocoloParams {
   direcaoDestino?: string;
   dadosCriacaoEntidade?: any;
   anexos?: { id: string; nomeOriginal: string; tamanhoFormatado: string; urlPreview: string; tipoMime: string }[];
+  statusInicial?: CitizenProtocol['status'];
+  skipComunicado?: boolean;
 }
 
 export const addProtocolo = (params: AddProtocoloParams): CitizenProtocol => {
@@ -3531,9 +3573,17 @@ export const addProtocolo = (params: AddProtocoloParams): CitizenProtocol => {
     console.warn('Aviso ao gerar Ficha Oficial no addProtocolo:', e);
   }
 
-  // 3. Fotografia / Imagem do Estabelecimento enviada no cadastramento
-  const fotoEstabelecimento = params.dadosCriacaoEntidade?.foto_url || 
-    (params.dadosCriacaoEntidade?.imagens && params.dadosCriacaoEntidade.imagens.length > 0 ? params.dadosCriacaoEntidade.imagens[0] : undefined);
+  // 3. Fotografia / Imagem do Estabelecimento enviada no cadastramento (sem duplicar)
+  const entImgsAdd = Array.from(
+    new Set(
+      [
+        params.dadosCriacaoEntidade?.foto_url,
+        ...(Array.isArray(params.dadosCriacaoEntidade?.imagens) ? params.dadosCriacaoEntidade.imagens : [])
+      ].filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
+    )
+  );
+  const fotoEstabelecimento = entImgsAdd[0];
+  const dirFotoAdd = params.dadosCriacaoEntidade?.director?.fotoUrl || params.dadosCriacaoEntidade?.director?.foto || params.dadosCriacaoEntidade?.responsavelFoto;
 
   const newProtocol: CitizenProtocol = {
     id: numProtocolo,
@@ -3557,7 +3607,7 @@ export const addProtocolo = (params: AddProtocoloParams): CitizenProtocol => {
     consentimentoDados: true,
     dataSubmissao: nowStr,
     setorResponsavel: destInfo.nome,
-    status: 'Recebido',
+    status: params.statusInicial || 'Recebido',
     dadosCriacaoEntidade: params.dadosCriacaoEntidade ? {
       tipoEntidade: params.dadosCriacaoEntidade.tipoEntidade || 'escola',
       nomeEntidade: params.dadosCriacaoEntidade.nomeEntidade || '',
@@ -3567,6 +3617,13 @@ export const addProtocolo = (params: AddProtocoloParams): CitizenProtocol => {
       rua: params.dadosCriacaoEntidade.rua || 'Avenida Principal',
       responsavelNome: params.dadosCriacaoEntidade.responsavelNome || params.cidadaoNome,
       responsavelCargo: params.dadosCriacaoEntidade.responsavelCargo,
+      responsavelFoto: dirFotoAdd,
+      director: params.dadosCriacaoEntidade.director || (dirFotoAdd ? {
+        nome: params.dadosCriacaoEntidade.responsavelNome || params.cidadaoNome,
+        cargo: params.dadosCriacaoEntidade.responsavelCargo || 'Director / Coordenador',
+        fotoUrl: dirFotoAdd,
+        foto: dirFotoAdd
+      } : undefined),
       telefone: params.dadosCriacaoEntidade.telefone || params.cidadaoTelefone,
       email: params.dadosCriacaoEntidade.email || params.cidadaoEmail,
       capacidadeQtd: params.dadosCriacaoEntidade.capacidadeQtd,
@@ -3575,17 +3632,17 @@ export const addProtocolo = (params: AddProtocoloParams): CitizenProtocol => {
       cursosOuServicos: params.dadosCriacaoEntidade.cursosOuServicos,
       infraestruturas: params.dadosCriacaoEntidade.infraestruturas,
       turnosOuHorario: params.dadosCriacaoEntidade.turnosOuHorario,
-      foto_url: params.dadosCriacaoEntidade.foto_url,
-      imagens: params.dadosCriacaoEntidade.foto_url ? [params.dadosCriacaoEntidade.foto_url, ...(params.dadosCriacaoEntidade.imagens || [])] : params.dadosCriacaoEntidade.imagens,
+      foto_url: fotoEstabelecimento || params.dadosCriacaoEntidade.foto_url,
+      imagens: entImgsAdd,
       observacoesTecnicas: params.dadosCriacaoEntidade.observacoes || params.dadosCriacaoEntidade.observacoesTecnicas || '',
       documentoPdf: docAnexo
     } : undefined,
     historicoTramitacao: [
       {
         data: nowStr,
-        acao: 'Requerimento Oficial Submetido pelo Munícipe',
+        acao: params.statusInicial === 'Concluído' ? 'Cadastro Oficial Registado e Protocolado' : 'Requerimento Oficial Submetido pelo Munícipe',
         responsavel: params.cidadaoNome,
-        setor: params.direcaoDestino || 'Atendimento Geral',
+        setor: params.direcaoDestino || destInfo.nome || 'Atendimento Geral',
         observacao: 'Ficha oficial preenchida e registada com sucesso.'
       }
     ]
@@ -3613,7 +3670,8 @@ export const addProtocolo = (params: AddProtocoloParams): CitizenProtocol => {
     documentoAnexo: docAnexo,
     fichaOficialPdf,
     fotoUrl: fotoEstabelecimento,
-    setorResponsavel: destInfo.nome
+    setorResponsavel: destInfo.nome,
+    status: newProtocol.status
   }).then(res => {
     if (res && (res.numeroProtocolo || res.id)) {
       if (res.numeroProtocolo) newProtocol.protocolo = res.numeroProtocolo;
@@ -3623,6 +3681,7 @@ export const addProtocolo = (params: AddProtocoloParams): CitizenProtocol => {
   }).catch(e => console.warn('Aviso ao registar protocolo no MySQL:', e));
 
   // Envia SMS oficial de alerta COM O PDF OFICIAL ANEXADO para o Painel Administrativo e Direção
+  if (!params.skipComunicado) {
   try {
     addComunicadoInstitucional({
       protocolo: numProtocolo,
@@ -3652,6 +3711,7 @@ export const addProtocolo = (params: AddProtocoloParams): CitizenProtocol => {
       smsNumeroDestino: params.cidadaoTelefone.trim()
     });
   } catch {}
+  }
 
   addNotification({
     titulo: 'Novo Requerimento Oficial',
@@ -3964,6 +4024,14 @@ export const cadastrarEntidadePorProtocolo = (
     }
 
     const defaultDirectorImg = getDefaultDirectorPhoto(Date.now() % 5);
+    const resolvedDirectorImg =
+      dados.director?.fotoUrl ||
+      dados.director?.foto ||
+      dados.responsavelFoto ||
+      defaultDirectorImg;
+    const resolvedEntImages = Array.from(
+      new Set([dados.foto_url, ...(dados.imagens || [])].filter((u): u is string => typeof u === 'string' && u.trim().length > 0))
+    );
     const novaInstituicao: InstituicaoMunicipal = {
       id: entityId,
       categoria: catInst,
@@ -3986,14 +4054,14 @@ export const cadastrarEntidadePorProtocolo = (
           cargo: dados.responsavelCargo || 'Director Geral / Responsável',
           nome: dados.responsavelNome || prot.cidadaoNome,
           estado: 'Em Exercício de Funções',
-          foto: defaultDirectorImg
+          foto: resolvedDirectorImg
         }
       ],
       director: {
         nome: dados.responsavelNome || prot.cidadaoNome,
         cargo: dados.responsavelCargo || 'Director Geral / Responsável',
-        fotoUrl: defaultDirectorImg,
-        foto: defaultDirectorImg
+        fotoUrl: resolvedDirectorImg,
+        foto: resolvedDirectorImg
       },
       responsavelNome: dados.responsavelNome || prot.cidadaoNome,
       responsavelCargo: dados.responsavelCargo || 'Director Geral / Responsável',
@@ -4009,8 +4077,8 @@ export const cadastrarEntidadePorProtocolo = (
         email: dados.email || prot.cidadaoEmail || 'geral@cacuaco.gov.ao',
         horario_atendimento: (dados.turnosOuHorario && dados.turnosOuHorario.join(', ')) || '08:00 - 17:00'
       },
-      foto_url: dados.foto_url || defaultDirectorImg,
-      imagens: dados.foto_url ? [dados.foto_url, ...(dados.imagens || [])] : (dados.imagens || []),
+      foto_url: resolvedEntImages[0] || dados.foto_url || resolvedDirectorImg,
+      imagens: resolvedEntImages,
       status_operacional: 'Ativa',
       approval_status: 'Publicado',
       aprovado_por: `${gestorNome} (${gestorCargo})`,

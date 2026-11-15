@@ -322,7 +322,7 @@ export interface ComunicadoInstitucional {
   direcaoDestinoId: string; // 'educacao', 'saude', 'transportes', 'obras', 'promocao', 'ambiente', 'fiscalizacao', 'admin_geral', 'admin_adjunto', 'todas', etc.
   direcaoDestinoNome: string;
 
-  tipoComunicado: 'Relatório Periódico' | 'Ofício de Solicitação' | 'Comunicação Técnica' | 'Balanço de Efetividade' | 'Prestação de Contas' | 'SMS de Alerta' | 'Circular Convocatória' | 'Ordem de Serviço' | 'SMS Munícipe Redirecionada' | 'Reencaminhamento de Protocolo' | 'SMS de Solicitação' | 'SMS de Notícia' | 'SMS de Notificação de Protocolo' | 'SMS de Cadastramento Comercial' | 'SMS de Homologação de Entidade' | 'Comunicação Oficial' | 'Outro';
+  tipoComunicado: 'Relatório Periódico' | 'Ofício de Solicitação' | 'Comunicação Técnica' | 'Balanço de Efetividade' | 'Prestação de Contas' | 'SMS de Alerta' | 'Circular Convocatória' | 'Ordem de Serviço' | 'SMS Munícipe Redirecionada' | 'Reencaminhamento de Protocolo' | 'SMS de Solicitação' | 'SMS de Notícia' | 'SMS de Notificação de Protocolo' | 'SMS de Cadastramento Comercial' | 'SMS de Homologação de Entidade' | 'SMS Reencaminhada na Íntegra' | 'Comunicação Oficial' | 'Outro';
   assunto: string;
   mensagem?: string; // Caixa de mensagem / texto do SMS
   urgencia?: 'Normal' | 'Prioritária' | 'Urgente (Alerta SMS Imediato)';

@@ -2,12 +2,15 @@ import { jsPDF } from 'jspdf';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { CitizenProtocol } from '../data/municipalStore';
 import { ComunicadoInstitucional } from '../types';
+import { DirecaoEntidade } from '../data/direcoesEntidadesData';
+import { getIdentidadeDirecao } from '../data/direcoesFormulariosSchema';
 import { obterInsigniaAngolaDataUrl } from './insigniaAngola';
 import { resolverDataUrlDocumento } from './attachmentStorage';
 
 export interface PdfDocumentOptions {
   titulo?: string;
   subtitulo?: string;
+  direcaoId?: string;
   canalOrigem?: 'contacto_geral' | 'cmpc' | 'conselhos' | 'cadastramento' | string;
   numeroProtocolo?: string;
   cidadaoNome?: string;
@@ -116,11 +119,33 @@ function resolverTemaCanalPdf(dados: PdfDocumentOptions): TemaCanalPdf {
     };
   }
 
+  if (
+    dados.direcaoId ||
+    dados.dadosCriacaoEntidade ||
+    dados.canalOrigem === 'cadastramento'
+  ) {
+    const refDir =
+      dados.direcaoId ||
+      dados.dadosCriacaoEntidade?.direcaoId ||
+      dados.setorResponsavel ||
+      dados.dadosCriacaoEntidade?.tipoEntidade ||
+      dados.assunto;
+    const identidade = getIdentidadeDirecao(refDir);
+    if (identidade.dirId !== 'geral') {
+      return {
+        canal: 'contacto_geral',
+        corHex: identidade.corHex,
+        corRgb: identidade.corRgb,
+        titulo: `${identidade.tituloFicha} (${identidade.sigla})`
+      };
+    }
+  }
+
   return {
     canal: 'contacto_geral',
     corHex: '#1e3a8a',
     corRgb: [30, 58, 138],
-    titulo: 'FICHA OFICIAL DE ATENDIMENTO AO MUNÍCIPE'
+    titulo: dados.titulo || 'FICHA OFICIAL DE ATENDIMENTO AO MUNÍCIPE'
   };
 }
 
@@ -758,18 +783,161 @@ export function gerarPdfOficialProtocolo(dados: PdfDocumentOptions): jsPDF {
     ]);
     desenharBlocoTextoCorrido('Descrição Pormenorizada:', descricaoLimpa);
 
-    // Caracterização de entidade (se aplicável a fluxos institucionais de licenciamento), apenas texto sem imagens
+    // Caracterização completa da entidade + campos condicionais + serviços + infraestruturas + 4 fotos
     const ent = dados.dadosCriacaoEntidade;
-    if (ent && (ent.nomeEntidade || ent.tipoEntidade || ent.nif)) {
-      desenharTituloSecao('Caracterização da Entidade');
-      const tipoGestao = ent.tipoGestao === 'publica' ? 'Pública' : ent.tipoGestao === 'comparticipada' ? 'Comparticipada' : 'Privada';
+    if (ent && (ent.nomeEntidade || ent.nome || ent.tipoEntidade || ent.nif)) {
+      desenharTituloSecao('Caracterização da Entidade & Indicador Principal');
+      const tipoGestao =
+        ent.tipoGestao === 'publica'
+          ? 'Pública'
+          : ent.tipoGestao === 'comparticipada'
+            ? 'Comparticipada'
+            : ent.tipoGestao === 'comunitaria'
+              ? 'Comunitária'
+              : 'Privada';
       const categoria = ent.categoria || ent.nivelEnsinoOuEspecialidade || 'Serviço Municipal';
+      const indicadorTexto = ent.indicadorPrincipal
+        ? `${ent.indicadorPrincipal.valor} (${ent.indicadorPrincipal.rotulo})`
+        : ent.capacidadeQtd
+          ? `${ent.capacidadeQtd} Utentes / Capacidade`
+          : 'Registado';
+      const dirNome = ent.director?.nome || ent.responsavelNome || reqNome;
+      const dirCargo = ent.director?.cargo || ent.responsavelCargo || 'Director / Responsável';
+      const enderecoEnt = `Distrito ${ent.distrito || reqDistrito}, Bairro ${ent.bairro || reqBairro}${ent.rua ? `, ${ent.rua}` : ''}`;
+
       desenharTabelaInvisivel([
-        { label: 'Denominação Oficial', valor: ent.nomeEntidade || 'Não informada' },
-        { label: 'NIF / Registo', valor: ent.nif || reqBi },
-        { label: 'Regime de Gestão', valor: tipoGestao },
-        { label: 'Categoria', valor: categoria }
+        { label: 'Denominação Oficial', valor: ent.nomeEntidade || ent.nome || 'Não informada' },
+        { label: 'Categoria / Tutela', valor: `${categoria} · Gestão ${tipoGestao}` },
+        { label: 'NIF / Alvará', valor: ent.nif || reqBi },
+        { label: 'Indicador Principal', valor: indicadorTexto },
+        { label: 'Director / Responsável', valor: `${dirNome} (${dirCargo})` },
+        { label: 'Endereço Completo', valor: enderecoEnt },
+        ...(ent.horario || (Array.isArray(ent.turnosOuHorario) && ent.turnosOuHorario.length > 0)
+          ? [
+              {
+                label: 'Horário / Turnos',
+                valor: ent.horario || (Array.isArray(ent.turnosOuHorario) ? ent.turnosOuHorario.join(', ') : '')
+              }
+            ]
+          : [])
       ]);
+
+      // Campos Condicionais Específicos do Setor
+      const camposEsp: Array<{ label: string; valor: string }> = Array.isArray(ent.camposEspecificos)
+        ? ent.camposEspecificos.map((c: any) => ({
+            label: c.label || c.chave,
+            valor: String(c.valor || 'Registado')
+          }))
+        : [];
+
+      if (camposEsp.length === 0) {
+        if (ent.ramoAtividade) camposEsp.push({ label: 'Objeto Social / Ramo', valor: ent.ramoAtividade });
+        if (ent.inicioActividade) camposEsp.push({ label: 'Início de Actividade', valor: ent.inicioActividade });
+        if (ent.tipoImovel) camposEsp.push({ label: 'Regime do Imóvel', valor: ent.tipoImovel });
+        if (ent.pagaIp) camposEsp.push({ label: 'Imposto Predial (IP)', valor: ent.pagaIp });
+        if (ent.epal) camposEsp.push({ label: 'Água (EPAL)', valor: ent.epal });
+        if (ent.ende) camposEsp.push({ label: 'Energia (ENDE)', valor: ent.ende });
+        if (ent.recolhaLixo) {
+          camposEsp.push({
+            label: 'Recolha de Lixo',
+            valor: `${ent.recolhaLixo}${ent.empresaLixo ? ` (${ent.empresaLixo})` : ''}`
+          });
+        }
+      }
+
+      if (camposEsp.length > 0) {
+        desenharTituloSecao('Especificações Técnicas Condicionais do Setor');
+        desenharTabelaInvisivel(camposEsp);
+      }
+
+      // Serviços Oferecidos & Infraestruturas Disponíveis
+      const listaServicos: string[] = Array.isArray(ent.cursosOuServicos)
+        ? ent.cursosOuServicos
+        : Array.isArray(ent.servicos)
+          ? ent.servicos
+          : [];
+      const listaInfra: string[] = Array.isArray(ent.infraestruturas) ? ent.infraestruturas : [];
+
+      if (listaServicos.length > 0) {
+        desenharTituloSecao('Serviços Oferecidos pela Instituição');
+        desenharBlocoTextoCorrido(
+          null,
+          listaServicos.map((s) => `• ${s}`).join('\n')
+        );
+      }
+
+      if (listaInfra.length > 0) {
+        desenharTituloSecao('Infraestruturas e Recursos Disponíveis');
+        desenharBlocoTextoCorrido(
+          null,
+          listaInfra.map((inf) => `• ${inf}`).join('\n')
+        );
+      }
+
+      // Registo Fotográfico Oficial (4 imagens em grelha 2x2 responsiva no PDF)
+      const dirFoto = ent.director?.fotoUrl || ent.director?.foto || ent.responsavelFoto || '';
+      const imgsInst: string[] = [];
+      if (ent.foto_url) imgsInst.push(ent.foto_url);
+      if (Array.isArray(ent.imagens)) {
+        ent.imagens.forEach((im: string) => {
+          if (im && !imgsInst.includes(im)) imgsInst.push(im);
+        });
+      }
+
+      const blocosFotos = [
+        { titulo: `Director: ${dirNome}`, url: dirFoto },
+        { titulo: 'Foto 1: Capa Principal (Fachada)', url: imgsInst[0] || '' },
+        { titulo: 'Foto 2: Infraestrutura Interior', url: imgsInst[1] || '' },
+        { titulo: 'Foto 3: Espaço Complementar', url: imgsInst[2] || '' }
+      ].filter((f) => Boolean(f.url));
+
+      if (blocosFotos.length > 0) {
+        desenharTituloSecao('Registo Fotográfico Oficial (Director e Instalações)');
+        const cellW = (contentWidth - 6) / 2;
+        const imgH = 34;
+        const captionH = 7;
+        const rowH = imgH + captionH + 4;
+
+        for (let i = 0; i < blocosFotos.length; i += 2) {
+          assegurarEspaco(rowH + 2);
+          const par = blocosFotos.slice(i, i + 2);
+          par.forEach((fotoItem, colIdx) => {
+            const bx = margin + colIdx * (cellW + 6);
+            doc.setDrawColor(203, 213, 225);
+            doc.setFillColor(248, 250, 252);
+            doc.rect(bx, y, cellW, imgH + captionH, 'FD');
+
+            let drawn = false;
+            if (fotoItem.url.startsWith('data:image/')) {
+              try {
+                const lower = fotoItem.url.slice(0, 40).toLowerCase();
+                const fmt = lower.includes('png') ? 'PNG' : lower.includes('webp') ? 'WEBP' : 'JPEG';
+                doc.addImage(fotoItem.url, fmt as any, bx + 1.5, y + 1.5, cellW - 3, imgH - 2, undefined, 'FAST');
+                drawn = true;
+              } catch {
+                drawn = false;
+              }
+            }
+            if (!drawn) {
+              doc.setFont('helvetica', 'normal');
+              doc.setFontSize(7);
+              doc.setTextColor(100, 116, 139);
+              const refTxt = fotoItem.url.startsWith('http')
+                ? `Imagem externa vinculada`
+                : 'Imagem registada no portal';
+              doc.text(refTxt, bx + cellW / 2, y + imgH / 2, { align: 'center' });
+            }
+
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(7.2);
+            doc.setTextColor(15, 23, 42);
+            const capLines = quebrarTextoNaturalmente(doc, fotoItem.titulo, cellW - 4);
+            doc.text(capLines[0] || fotoItem.titulo, bx + 2, y + imgH + 4.5);
+          });
+          y += rowH;
+        }
+        y += 2;
+      }
     }
 
     // Rodapé específico do Balcão Único
@@ -938,6 +1106,7 @@ export function converterProtocoloParaPdfOptions(prot: CitizenProtocol): PdfDocu
 
   return {
     titulo,
+    direcaoId: prot.direcaoDestinoId || ent?.direcaoId,
     canalOrigem,
     numeroProtocolo: prot.protocolo,
     cidadaoNome: prot.cidadaoNome,
@@ -963,6 +1132,67 @@ export function converterProtocoloParaPdfOptions(prot: CitizenProtocol): PdfDocu
         }
       : undefined,
     dadosConvocatoria: prot.dadosConvocatoria
+  };
+}
+
+export function converterEntidadeParaPdfOptions(
+  entidade: DirecaoEntidade,
+  dirIdOverride?: string
+): PdfDocumentOptions {
+  const dirId = dirIdOverride || entidade.dirId;
+  const identidade = getIdentidadeDirecao(dirId);
+  const imgs: string[] = [];
+  if (entidade.foto_url) imgs.push(entidade.foto_url);
+  if (Array.isArray(entidade.imagens)) {
+    entidade.imagens.forEach((im) => {
+      if (im && !imgs.includes(im)) imgs.push(im);
+    });
+  }
+  if (Array.isArray(entidade.infrastructurePhotos)) {
+    entidade.infrastructurePhotos.forEach((im) => {
+      if (im && !imgs.includes(im)) imgs.push(im);
+    });
+  }
+
+  return {
+    titulo: identidade.tituloFicha,
+    direcaoId: dirId,
+    canalOrigem: 'cadastramento',
+    numeroProtocolo: entidade.nifOuAlvara || entidade.id,
+    cidadaoNome: entidade.director?.nome || entidade.responsavelNome || 'Responsável da Instituição',
+    cidadaoBi: entidade.nifOuAlvara,
+    cidadaoTelefone: entidade.telefone || '+244 923 000 000',
+    cidadaoEmail: entidade.email,
+    distrito: entidade.distrito,
+    bairro: entidade.bairro,
+    assunto: `${identidade.sigla} — ${entidade.nome}`,
+    mensagem: entidade.detalhesTexto || `Ficha Institucional oficial registada sob tutela da ${identidade.nomeOficial}.`,
+    dataSubmissao: entidade.dataRegisto || new Date().toLocaleDateString('pt-PT'),
+    setorResponsavel: identidade.nomeOficial,
+    status: entidade.status,
+    dadosCriacaoEntidade: {
+      direcaoId: dirId,
+      tipoEntidade: entidade.categoria,
+      nomeEntidade: entidade.nome,
+      categoria: entidade.categoriaLabel || entidade.categoria,
+      tipoGestao: entidade.tipoGestao,
+      distrito: entidade.distrito,
+      bairro: entidade.bairro,
+      rua: entidade.rua || 'Principal',
+      horario: entidade.horario,
+      nif: entidade.nifOuAlvara,
+      responsavelNome: entidade.director?.nome || entidade.responsavelNome,
+      responsavelCargo: entidade.director?.cargo || entidade.responsavelCargo,
+      responsavelFoto: entidade.director?.fotoUrl || entidade.director?.foto || entidade.responsavelFoto,
+      director: entidade.director,
+      indicadorPrincipal: entidade.indicadorPrincipal,
+      indicadorSecundario: entidade.indicadorSecundario,
+      camposEspecificos: entidade.camposEspecificos,
+      cursosOuServicos: entidade.servicos,
+      infraestruturas: entidade.infraestruturas,
+      foto_url: imgs[0],
+      imagens: imgs
+    }
   };
 }
 
@@ -1014,6 +1244,119 @@ export function converterComunicadoParaPdfOptions(
         }
       : undefined
   };
+}
+
+export interface FotoExtraidaBalcao {
+  id: string;
+  nome: string;
+  categoria: string;
+  url: string;
+  anexoId?: string;
+}
+
+export function isArquivoImagem(nome?: string, mime?: string, url?: string): boolean {
+  const m = (mime || '').toLowerCase();
+  if (m.startsWith('image/')) return true;
+  const n = (nome || '').toLowerCase();
+  if (/\.(jpe?g|png|webp|gif|bmp|svg|avif)$/i.test(n)) return true;
+  const u = (url || '').toLowerCase();
+  if (u.startsWith('data:image/')) return true;
+  return false;
+}
+
+/**
+ * Extrai separadamente todas as fotografias associadas a um protocolo ou comunicado
+ * (foto do director/coordenador, até 3 fotografias da instituição, e anexos de imagem do Fale Connosco / requerimento),
+ * preservando cada imagem individualmente sem juntar nem duplicar.
+ */
+export function extrairFotosItemBalcao(
+  prot?: CitizenProtocol | null,
+  com?: ComunicadoInstitucional | null
+): FotoExtraidaBalcao[] {
+  const resultado: FotoExtraidaBalcao[] = [];
+  const vistasUrl = new Set<string>();
+  const vistasId = new Set<string>();
+
+  const adicionar = (item: FotoExtraidaBalcao) => {
+    const cleanUrl = (item.url || '').trim();
+    const cleanId = (item.anexoId || '').trim();
+    if (!cleanUrl && !cleanId) return;
+    if (cleanUrl && vistasUrl.has(cleanUrl)) return;
+    if (cleanId && vistasId.has(cleanId) && !cleanUrl) return;
+    if (cleanUrl) vistasUrl.add(cleanUrl);
+    if (cleanId) vistasId.add(cleanId);
+    resultado.push({
+      id: item.id,
+      nome: item.nome,
+      categoria: item.categoria,
+      url: cleanUrl,
+      anexoId: cleanId || undefined
+    });
+  };
+
+  const ent = prot?.dadosCriacaoEntidade;
+
+  // 1. Foto do Director / Coordenador / Responsável
+  const dirUrl =
+    ent?.director?.fotoUrl ||
+    ent?.director?.foto ||
+    ent?.responsavelFoto;
+  if (dirUrl && typeof dirUrl === 'string' && dirUrl.trim()) {
+    const dirNome = ent?.director?.nome || ent?.responsavelNome || 'Director / Coordenador';
+    adicionar({
+      id: `foto-director-${prot?.protocolo || 'doc'}`,
+      nome: `Director_${dirNome.replace(/\s+/g, '_')}.webp`,
+      categoria: 'Director / Coordenador',
+      url: dirUrl.trim()
+    });
+  }
+
+  // 2. Fotos da Instituição (Fachada + Infraestruturas, até 3+)
+  const instFotos: string[] = [];
+  if (ent?.foto_url && typeof ent.foto_url === 'string' && ent.foto_url.trim()) {
+    instFotos.push(ent.foto_url.trim());
+  }
+  if (Array.isArray(ent?.imagens)) {
+    ent.imagens.forEach((img) => {
+      if (typeof img === 'string' && img.trim() && !instFotos.includes(img.trim())) {
+        instFotos.push(img.trim());
+      }
+    });
+  }
+  if (prot?.fotoUrl && typeof prot.fotoUrl === 'string' && prot.fotoUrl.trim() && !instFotos.includes(prot.fotoUrl.trim())) {
+    instFotos.push(prot.fotoUrl.trim());
+  }
+  if (com?.fotoUrl && typeof com.fotoUrl === 'string' && com.fotoUrl.trim() && !instFotos.includes(com.fotoUrl.trim())) {
+    instFotos.push(com.fotoUrl.trim());
+  }
+
+  instFotos.forEach((url, idx) => {
+    const label = idx === 0 ? 'Fachada Principal' : `Infraestrutura ${idx}`;
+    adicionar({
+      id: `foto-inst-${idx}-${prot?.protocolo || com?.id || 'doc'}`,
+      nome: `Instituicao_${idx + 1}.webp`,
+      categoria: label,
+      url
+    });
+  });
+
+  // 3. Imagens anexadas pelo cidadão (Fale Connosco e Requerimentos)
+  const anexosProt = Array.isArray(prot?.anexos) ? prot!.anexos : [];
+  const anexosCom = Array.isArray(com?.anexos) ? com!.anexos : [];
+  [...anexosProt, ...anexosCom].forEach((anx, idx) => {
+    const url = anx.urlPreview || '';
+    const isImg = isArquivoImagem(anx.nomeOriginal, anx.tipoMime, url);
+    if (!isImg) return;
+    adicionar({
+      id: `foto-anexo-${anx.id || idx}`,
+      nome: anx.nomeOriginal || `Fotografia_Anexa_${idx + 1}.jpg`,
+      categoria: 'Anexo do Munícipe',
+      url: url.startsWith('data:image/') || url.startsWith('http') || url.startsWith('/') ? url : '',
+      anexoId: anx.id
+    });
+  });
+
+  return resultado;
 }
 
 /**
@@ -1572,6 +1915,46 @@ export async function descarregarAnexosEnviados(
   }
 
   return { baixados, falhados, nomes };
+}
+
+/**
+ * Descarrega uma fotografia individualmente (suporta data:image/*, blob: e URLs http/relativas).
+ */
+export async function descarregarImagemSegura(nomeArquivo: string, urlImagem: string): Promise<boolean> {
+  if (!urlImagem) return false;
+  const safeBase = (nomeArquivo || 'fotografia').replace(/[^a-zA-Z0-9._-]/g, '_');
+  const finalName = /\.(png|jpe?g|webp|gif)$/i.test(safeBase) ? safeBase : `${safeBase}.webp`;
+
+  if (urlImagem.startsWith('data:image/') || urlImagem.startsWith('blob:')) {
+    descarregarPdfSeguro(finalName, urlImagem);
+    return true;
+  }
+
+  try {
+    const resp = await fetch(urlImagem);
+    if (resp.ok) {
+      const blob = await resp.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = finalName;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
+      return true;
+    }
+  } catch {
+    // fallback via link direto abaixo
+  }
+
+  const link = document.createElement('a');
+  link.href = urlImagem;
+  link.download = finalName;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  return true;
 }
 
 /**

@@ -1,16 +1,13 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { 
   Camera, 
   Upload, 
   X, 
   Check, 
-  Image as ImageIcon, 
   Link as LinkIcon, 
   RefreshCw, 
   AlertCircle, 
-  User, 
-  Building2,
-  Sparkles
+  User
 } from 'lucide-react';
 import { comprimirArquivoParaDataUrl } from '../../utils/imageOptimizer';
 
@@ -45,6 +42,10 @@ export const FotoUploadField: React.FC<FotoUploadFieldProps> = ({
   const [erro, setErro] = useState<string | null>(null);
   const [inputUrlVal, setInputUrlVal] = useState(fotoUrl || '');
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setInputUrlVal(fotoUrl || '');
+  }, [fotoUrl]);
 
   // Determinar dimensões e proporções baseado no preset
   const isPerfil = preset === 'perfil' || variant === 'avatar';
@@ -96,8 +97,13 @@ export const FotoUploadField: React.FC<FotoUploadFieldProps> = ({
   const handleUrlSubmit = () => {
     const val = inputUrlVal.trim();
     if (!val) return;
-    if (val.startsWith('http://') || val.startsWith('https://')) {
-      setErro('Apenas ficheiros locais armazenados no servidor ou uploads são permitidos. Links externos não são aceites.');
+    const isValidUrl =
+      val.startsWith('http://') ||
+      val.startsWith('https://') ||
+      val.startsWith('/') ||
+      val.startsWith('data:image/');
+    if (!isValidUrl) {
+      setErro('Informe uma URL válida (https://..., caminho /... ou carregue o ficheiro).');
       return;
     }
     setErro(null);
@@ -111,10 +117,9 @@ export const FotoUploadField: React.FC<FotoUploadFieldProps> = ({
       {/* Header com Label e Alternador de Modo */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
         <div>
-          <label className="block text-[11px] font-extrabold text-[#1054A3] uppercase tracking-wide flex items-center gap-1.5">
-            {isPerfil ? <User className="w-3.5 h-3.5 text-[#1054A3]" /> : <Building2 className="w-3.5 h-3.5 text-[#1054A3]" />}
+          <label className="block text-[11px] font-bold text-slate-900 uppercase tracking-wide">
             <span>{label}</span>
-            {required && <span className="text-red-500">*</span>}
+            {required && <span className="text-rose-600 ml-0.5">*</span>}
           </label>
           {sublabel && (
             <p className="text-[10px] text-slate-500 font-medium mt-0.5">{sublabel}</p>
@@ -262,7 +267,7 @@ export const FotoUploadField: React.FC<FotoUploadFieldProps> = ({
           <div className="flex gap-1.5">
             <input
               type="text"
-              placeholder={isPerfil ? "Ex: /uploads/director.webp (caminho local)" : "Ex: /uploads/fachada.webp"}
+              placeholder={isPerfil ? 'Ex: https://... ou /uploads/director.webp' : 'Ex: https://... ou /uploads/fachada.webp'}
               value={inputUrlVal}
               onChange={(e) => setInputUrlVal(e.target.value)}
               className="flex-1 bg-white border border-slate-300 focus:border-[#1054A3] text-xs font-medium p-2 rounded-lg focus:outline-none transition-colors text-slate-800"

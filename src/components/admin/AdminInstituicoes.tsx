@@ -6,13 +6,14 @@ import {
   Paperclip, FileDown, Power, PowerOff
 } from 'lucide-react';
 import { InstituicaoMunicipal, CategoriaInstituicao, ApprovalStatus, DocumentoPdfAnexo } from '../../types';
-import { getStoredInstituicoes, saveInstituicoesList, getDefaultCategoryPhotos } from '../../data/municipalStore';
+import { getStoredInstituicoes, saveInstituicoesList, getDefaultCategoryPhotos, addProtocolo, CitizenProtocol } from '../../data/municipalStore';
 import { apiListarInstituicoes, apiCriarInstituicao } from '../../services/apiConfig';
 import { apiData } from '../../services/apiData';
 import { ModalEnviarComunicado } from './ModalEnviarComunicado';
 import { comprimirArquivoParaDataUrl } from '../../utils/imageOptimizer';
 import { getDefaultDirectorPhoto } from '../../data/direcoesEntidadesData';
 import { FotoUploadField } from '../common/FotoUploadField';
+import { ProtocoloConfirmacaoModal } from '../common/ProtocoloConfirmacaoModal';
 import { CursoSelectorField, isNivelComCursos } from '../CursoSelectorField';
 import { usePagination } from '../../hooks/usePagination';
 import { PaginationControls } from '../common/PaginationControls';
@@ -66,6 +67,7 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
   const isEffectiveReadOnly = (userRole === 'admin_geral' || userRole === 'admin_auxiliar' || userRole === 'visualizador') && !isCoordinator;
   const canRegisterInstituicao = !isEffectiveReadOnly && (userRole === 'gestor_direcao' || userRole === 'gestor_institucional');
   const isGestorDirecao = !isEffectiveReadOnly && (userRole === 'gestor_direcao' || userRole === 'gestor_institucional');
+  const [protocoloGerado, setProtocoloGerado] = useState<CitizenProtocol | null>(null);
 
   // Regra Estrita de Autorização Municipal:
   // - Coordenador de Instituição (Coordenador, Gestor de Instituição e Operador - Tudo em Um):
@@ -531,6 +533,60 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
     apiData.saveInstituicao(novaInst).then(() => {
       loadInstituicoes();
     }).catch(e => console.warn('Erro ao guardar instituição via apiData:', e));
+
+    if (!editingInst) {
+      const prot = addProtocolo({
+        servicoId: 'cadastro-instituicao',
+        servicoNome: `Registo de Instituição (${categoria})`,
+        tipo: 'cadastro_direto',
+        categoria: areaSetorial || userAreaSetorial || 'Administração Geral',
+        direcaoDestino: userDirecaoId || 'educacao',
+        statusInicial: isApprovalRequired ? 'Em análise' : 'Concluído',
+        skipComunicado: !isApprovalRequired,
+        cidadaoNome: directorNomeFinal,
+        cidadaoTelefone: telefone || '+244 923 000 000',
+        cidadaoEmail: email || userEmail,
+        distrito: distrito || 'Cacuaco Sede',
+        bairro: bairro || 'Vila Sede',
+        assunto: `Cadastro de Instituição: ${nome}`,
+        mensagem: `Registo de instituição "${nome}" (${categoria}) sob responsabilidade de ${directorNomeFinal}.`,
+        dadosCriacaoEntidade: {
+          tipoEntidade: (categoria as any) || 'outra',
+          nomeEntidade: nome,
+          sigla: sigla || undefined,
+          tipoGestao: tipoGestao === 'comunitaria' ? 'privada' : tipoGestao,
+          categoria: especialidade || categoria,
+          distrito: distrito || 'Cacuaco Sede',
+          bairro: bairro || 'Vila Sede',
+          rua: rua || 'Via Principal',
+          responsavelNome: directorNomeFinal,
+          responsavelCargo: directorCargoFinal,
+          responsavelFoto: directorFotoFinal,
+          director: {
+            nome: directorNomeFinal,
+            cargo: directorCargoFinal,
+            fotoUrl: directorFotoFinal,
+            foto: directorFotoFinal
+          },
+          telefone: telefone || '+244 923 000 000',
+          email: email || userEmail,
+          capacidadeQtd: Number(utentesQtd) || 0,
+          cursosOuServicos: novaInst.cursos_ou_servicos,
+          infraestruturas: novaInst.infraestruturas,
+          turnosOuHorario: horario ? [horario] : undefined,
+          foto_url: fotosFinais[0],
+          imagens: fotosFinais,
+          documentoPdf: pdfAnexo ? {
+            id: pdfAnexo.id,
+            nome: pdfAnexo.nome,
+            tamanho: pdfAnexo.tamanho,
+            dataUrl: pdfAnexo.dataUrl
+          } : undefined
+        }
+      });
+      setProtocoloGerado(prot);
+    }
+
     setShowModalForm(false);
 
     if (isApprovalRequired) {
@@ -1938,6 +1994,13 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
         onSuccess={(comunicado) => {
           onShowFeedback(`Relatório/Comunicado "${comunicado.assunto}" com PDF anexado foi enviado com sucesso à ${comunicado.direcaoDestinoNome}!`);
         }}
+      />
+
+      <ProtocoloConfirmacaoModal
+        protocolo={protocoloGerado}
+        titulo="Instituição Registada com Sucesso!"
+        subtitulo="O número de protocolo foi emitido imediatamente para acompanhamento e controlo do processo."
+        onClose={() => setProtocoloGerado(null)}
       />
 
     </div>

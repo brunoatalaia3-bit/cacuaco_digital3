@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { 
-  Search, Plus, MapPin, Phone, Mail, Clock, 
+  Search, Plus, MapPin, Phone, 
   CheckCircle2, X, FileText, ChevronRight,
-  Sparkles, AlertCircle, Copy, Check,
+  AlertCircle, Copy, Check,
   Upload, Paperclip, Trash2, FileDown,
-  Camera, User, Edit3
+  Edit3
 } from 'lucide-react';
 import { 
   DirecaoConfig, 
@@ -26,11 +27,24 @@ import {
   addNotification
 } from '../data/municipalStore';
 import { InstituicaoMunicipal } from '../types';
-import { descarregarPdfSeguro, converterProtocoloParaPdfOptions } from '../utils/pdfDocumentGenerator';
-import { comprimirArquivoParaDataUrl } from '../utils/imageOptimizer';
+import { 
+  descarregarSomenteFichaOficial, 
+  converterProtocoloParaPdfOptions,
+  converterEntidadeParaPdfOptions
+} from '../utils/pdfDocumentGenerator';
+import {
+  getIdentidadeDirecao,
+  getSchemaCondicionalCategoria,
+  normalizarEntidadeParaFicha,
+  normalizarProtocoloParaFicha
+} from '../data/direcoesFormulariosSchema';
 import { apiData } from '../services/apiData';
 import { usePagination } from '../hooks/usePagination';
 import { PaginationControls } from './common/PaginationControls';
+import { CondicionalCamposForm } from './common/CondicionalCamposForm';
+import { FotoSlotMatrix4 } from './common/FotoSlotMatrix4';
+import { FichaInstitucionalResponsiva } from './common/FichaInstitucionalResponsiva';
+import { ProtocoloConfirmacaoModal } from './common/ProtocoloConfirmacaoModal';
 
 interface DirecaoExplorerPadraoProps {
   config: DirecaoConfig;
@@ -58,14 +72,17 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategoria, setActiveCategoria] = useState<string>('todos');
   const [selectedEntidade, setSelectedEntidade] = useState<DirecaoEntidade | null>(null);
-  const [detailTab, setDetailTab] = useState<'geral' | 'localizacao' | 'servicos' | 'contatos'>('geral');
+
+  const navigate = useNavigate();
 
   // Modal de Cadastro / Edição e Estados de Confirmação
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingEntidade, setEditingEntidade] = useState<DirecaoEntidade | null>(null);
   const [entidadeToDelete, setEntidadeToDelete] = useState<{ id: string; nome: string } | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [fotoErroValidacao, setFotoErroValidacao] = useState(false);
   const [protocoloGerado, setProtocoloGerado] = useState<CitizenProtocol | null>(null);
+  const [protocoloCadastroDireto, setProtocoloCadastroDireto] = useState<CitizenProtocol | null>(null);
   const [protocoloCopiado, setProtocoloCopiado] = useState(false);
 
   // RBAC e Permissões de Gestão / Coordenação
@@ -107,11 +124,12 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
         .replace(/^Registar /i, 'Pedir Registo de ')
     : config.btnCadastrarLabel;
 
+  const identidade = useMemo(() => getIdentidadeDirecao(config.dirId), [config.dirId]);
+  const defaultCategoriaId = config.categorias.find(c => c.id !== 'todos')?.id || 'outro';
+
   // Form Fields de Cadastro
   const [novoNome, setNovoNome] = useState('');
-  const [novaCategoria, setNovaCategoria] = useState(
-    config.categorias.find(c => c.id !== 'todos')?.id || 'outro'
-  );
+  const [novaCategoria, setNovaCategoria] = useState(defaultCategoriaId);
   const [novoTipoGestao, setNovoTipoGestao] = useState<'publica' | 'privada' | 'comparticipada' | 'comunitaria'>('privada');
   const [novoDistrito, setNovoDistrito] = useState('Cacuaco Sede');
   const [novoBairro, setNovoBairro] = useState('');
@@ -122,18 +140,33 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
   const [novaInfraFoto1, setNovaInfraFoto1] = useState('');
   const [novaInfraFoto2, setNovaInfraFoto2] = useState('');
   const [novaInfraFoto3, setNovaInfraFoto3] = useState('');
-  const [foto1Input, setFoto1Input] = useState('');
-  const [foto2Input, setFoto2Input] = useState('');
-  const [foto3Input, setFoto3Input] = useState('');
   const [novoTelefone, setNovoTelefone] = useState('');
   const [novoEmail, setNovoEmail] = useState('');
   const [novoHorario, setNovoHorario] = useState('08:00 - 17:00 (Segunda a Sexta)');
-  const [novoIndicadorValor, setNovoIndicadorValor] = useState('10');
-  const [novoIndicadorRotulo, setNovoIndicadorRotulo] = useState('Capacidade / Utentes');
-  const [novosServicos, setNovosServicos] = useState('');
-  const [novasInfraestruturas, setNovasInfraestruturas] = useState('');
+  const [novoIndicadorValor, setNovoIndicadorValor] = useState('');
+  const [novoIndicadorRotulo, setNovoIndicadorRotulo] = useState(
+    () => getSchemaCondicionalCategoria(config.dirId, defaultCategoriaId)?.rotuloIndicadorPadrao || 'Capacidade / Utentes'
+  );
+  const [camposValores, setCamposValores] = useState<Record<string, any>>({});
+  const [servicosSelecionados, setServicosSelecionados] = useState<string[]>([]);
+  const [infraSelecionadas, setInfraSelecionadas] = useState<string[]>([]);
   const [novoNifOuAlvara, setNovoNifOuAlvara] = useState('');
   const [novosDetalhes, setNovosDetalhes] = useState('');
+
+  const schemaCondicional = useMemo(
+    () => getSchemaCondicionalCategoria(config.dirId, novaCategoria),
+    [config.dirId, novaCategoria]
+  );
+
+  const handleAlterarCategoriaForm = (catId: string) => {
+    setNovaCategoria(catId);
+    const sch = getSchemaCondicionalCategoria(config.dirId, catId);
+    setCamposValores({});
+    setServicosSelecionados([]);
+    setInfraSelecionadas([]);
+    setNovoIndicadorValor('');
+    setNovoIndicadorRotulo(sch?.rotuloIndicadorPadrao || 'Capacidade / Utentes');
+  };
 
   // Anexos PDF Oficiais (Opcional — suporta um ou mais ficheiros)
   const [pdfAnexos, setPdfAnexos] = useState<Array<{ id: string; nome: string; tamanho: string; dataUrl: string }>>([]);
@@ -203,6 +236,8 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
 
   // Sincronizar dados quando a direção mudar ou houver evento de alteração
   useEffect(() => {
+    const firstCat = config.categorias.find(c => c.id !== 'todos')?.id || 'outro';
+    const sch = getSchemaCondicionalCategoria(config.dirId, firstCat);
     setEntidades(getStoredDirecaoEntidades(config.dirId));
     setActiveCategoria('todos');
     setSelectedEntidade(null);
@@ -210,7 +245,13 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
     setProtocoloGerado(null);
     setPdfAnexos([]);
     setPdfErro(null);
-  }, [config.dirId]);
+    setNovaCategoria(firstCat);
+    setCamposValores({});
+    setServicosSelecionados([]);
+    setInfraSelecionadas([]);
+    setNovoIndicadorValor('');
+    setNovoIndicadorRotulo(sch?.rotuloIndicadorPadrao || 'Capacidade / Utentes');
+  }, [config.dirId, config.categorias]);
 
   useEffect(() => {
     const handleStorageChange = (e: Event) => {
@@ -381,53 +422,27 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
     }
   };
 
-  const handleInfraFotoUpload = async (slot: 1 | 2 | 3, e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      setFormError(null);
-      const { dataUrl } = await comprimirArquivoParaDataUrl(file, 850, 550, 0.70);
-      if (slot === 1) setNovaInfraFoto1(dataUrl);
-      else if (slot === 2) setNovaInfraFoto2(dataUrl);
-      else setNovaInfraFoto3(dataUrl);
-    } catch {
-      setFormError('Erro ao processar o ficheiro de imagem selecionado.');
-    }
-  };
-
-  const handleApplyFotoUrl = (slot: 1 | 2 | 3) => {
-    if (slot === 1 && foto1Input.trim()) {
-      setNovaInfraFoto1(foto1Input.trim());
-      setFoto1Input('');
-    } else if (slot === 2 && foto2Input.trim()) {
-      setNovaInfraFoto2(foto2Input.trim());
-      setFoto2Input('');
-    } else if (slot === 3 && foto3Input.trim()) {
-      setNovaInfraFoto3(foto3Input.trim());
-      setFoto3Input('');
-    }
-  };
-
-  const handleClearFotoSlot = (slot: 1 | 2 | 3) => {
-    if (slot === 1) setNovaInfraFoto1('');
-    else if (slot === 2) setNovaInfraFoto2('');
-    else setNovaInfraFoto3('');
-  };
-
   const handleRestoreDefaultPhotos = () => {
     const defaultInfraPhotos = getDefaultDirecaoPhotos(novaCategoria, config.dirId);
     setNovaInfraFoto1(defaultInfraPhotos[0] || '');
     setNovaInfraFoto2(defaultInfraPhotos[1] || '');
-    setNovaInfraFoto3(defaultInfraPhotos[2] || '');
+    setNovaInfraFoto3(defaultInfraPhotos[2] || defaultInfraPhotos[0] || '');
+    if (!novoDirectorFoto) {
+      setNovoDirectorFoto(getDefaultDirectorPhoto(0));
+    }
+    setFotoErroValidacao(false);
   };
 
   const handleOpenEdit = (entidade: DirecaoEntidade, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     setFormError(null);
+    setFotoErroValidacao(false);
     setProtocoloGerado(null);
     setEditingEntidade(entidade);
+    const catEdit = entidade.categoria || defaultCategoriaId;
+    const schEdit = getSchemaCondicionalCategoria(config.dirId, catEdit);
     setNovoNome(entidade.nome || '');
-    setNovaCategoria(entidade.categoria || config.categorias.find(c => c.id !== 'todos')?.id || 'outro');
+    setNovaCategoria(catEdit);
     setNovoTipoGestao(entidade.tipoGestao || 'privada');
     setNovoDistrito(entidade.distrito || 'Cacuaco Sede');
     setNovoBairro(entidade.bairro || '');
@@ -442,10 +457,25 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
     setNovoTelefone(entidade.telefone || '');
     setNovoEmail(entidade.email || '');
     setNovoHorario(entidade.horario || '08:00 - 17:00 (Segunda a Sexta)');
-    setNovoIndicadorValor(String(entidade.indicadorPrincipal?.valor ?? '10'));
-    setNovoIndicadorRotulo(entidade.indicadorPrincipal?.rotulo || 'Capacidade / Utentes');
-    setNovosServicos((entidade.servicos || []).join('\n'));
-    setNovasInfraestruturas((entidade.infraestruturas || []).join('\n'));
+    setNovoIndicadorValor(String(entidade.indicadorPrincipal?.valor ?? ''));
+    setNovoIndicadorRotulo(entidade.indicadorPrincipal?.rotulo || schEdit?.rotuloIndicadorPadrao || 'Capacidade / Utentes');
+
+    const mapCampos: Record<string, any> = {};
+    if (Array.isArray(entidade.camposEspecificos)) {
+      entidade.camposEspecificos.forEach((ce) => {
+        const def = schEdit?.camposEspecificos.find((d) => d.chave === ce.chave);
+        if (def?.tipo === 'multiselect') {
+          mapCampos[ce.chave] = ce.valor.split(',').map((s) => s.trim()).filter(Boolean);
+        } else if (def?.tipo === 'number' && def.unidade) {
+          mapCampos[ce.chave] = ce.valor.replace(new RegExp(`\\s*${def.unidade}$`, 'i'), '').trim();
+        } else {
+          mapCampos[ce.chave] = ce.valor;
+        }
+      });
+    }
+    setCamposValores(mapCampos);
+    setServicosSelecionados(Array.isArray(entidade.servicos) ? [...entidade.servicos] : []);
+    setInfraSelecionadas(Array.isArray(entidade.infraestruturas) ? [...entidade.infraestruturas] : []);
     setNovoNifOuAlvara(entidade.nifOuAlvara || '');
     setNovosDetalhes(entidade.detalhesTexto || '');
     setPdfAnexos([]);
@@ -528,37 +558,94 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
   const handleCadastrarSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+    setFotoErroValidacao(false);
 
     if (!novoNome.trim()) {
       setFormError('Por favor, informe a Denominação / Nome Oficial da Entidade.');
       return;
     }
 
+    if (!novoBairro.trim()) {
+      setFormError('Por favor, informe o Bairro / Localidade da Entidade.');
+      return;
+    }
+
     if (!novoResponsavelNome.trim() || !novoTelefone.trim()) {
-      setFormError('Por favor, informe o Nome do Responsável e o Telefone Principal.');
+      setFormError('Por favor, informe o Nome do Director/Responsável e o Telefone Principal.');
+      return;
+    }
+
+    // Validação rigorosa dos campos condicionais do setor
+    if (schemaCondicional) {
+      for (const campo of schemaCondicional.camposEspecificos) {
+        if (!campo.obrigatorio) continue;
+        const val = camposValores[campo.chave];
+        const vazio = Array.isArray(val) ? val.length === 0 : !String(val ?? '').trim();
+        if (vazio) {
+          setFormError(`Preencha o campo obrigatório da categoria (${schemaCondicional.label}): "${campo.label}".`);
+          return;
+        }
+      }
+    }
+
+    if (!novoIndicadorValor.trim() || !novoIndicadorRotulo.trim()) {
+      setFormError('Informe o Valor e o Rótulo do Indicador Principal da Ficha Institucional.');
+      return;
+    }
+
+    if (servicosSelecionados.length === 0) {
+      setFormError('Selecione ou adicione pelo menos 1 Serviço Oferecido para preencher a Ficha Institucional.');
+      return;
+    }
+
+    if (infraSelecionadas.length === 0) {
+      setFormError('Selecione ou adicione pelo menos 1 Infraestrutura Disponível para preencher a Ficha Institucional.');
+      return;
+    }
+
+    // Validação bloqueante das 4 fotografias obrigatórias
+    if (!novoDirectorFoto.trim() || !novaInfraFoto1.trim() || !novaInfraFoto2.trim() || !novaInfraFoto3.trim()) {
+      setFotoErroValidacao(true);
+      setFormError('Todas as 4 fotografias são obrigatórias (Foto do Director, Foto 1 Capa Principal, Foto 2 Infraestrutura e Foto 3 Espaço Complementar).');
       return;
     }
 
     const catObj = config.categorias.find(c => c.id === novaCategoria);
     const catLabel = catObj ? catObj.singularLabel : novaCategoria;
 
-    const servicosArray = novosServicos
-      .split('\n')
-      .map(s => s.trim())
-      .filter(Boolean);
+    const servicosArray = servicosSelecionados.map(s => s.trim()).filter(Boolean);
+    const infraArray = infraSelecionadas.map(i => i.trim()).filter(Boolean);
 
-    const infraArray = novasInfraestruturas
-      .split('\n')
-      .map(s => s.trim())
-      .filter(Boolean);
+    const camposEspecificosSerializados: Array<{ chave: string; label: string; valor: string }> = [];
+    if (schemaCondicional) {
+      schemaCondicional.camposEspecificos.forEach((campo) => {
+        const raw = camposValores[campo.chave];
+        const valStr = Array.isArray(raw) ? raw.join(', ') : String(raw ?? '').trim();
+        if (!valStr) return;
+        const valorFormatado =
+          campo.unidade && !valStr.toLowerCase().includes(campo.unidade.toLowerCase())
+            ? `${valStr} ${campo.unidade}`
+            : valStr;
+        camposEspecificosSerializados.push({
+          chave: campo.chave,
+          label: campo.label,
+          valor: valorFormatado
+        });
+      });
+    }
+    if (novoNifOuAlvara.trim()) {
+      camposEspecificosSerializados.push({
+        chave: 'nif_alvara',
+        label: 'NIF / Alvará Municipal',
+        valor: novoNifOuAlvara.trim()
+      });
+    }
 
-    const defaultDirectorImg = getDefaultDirectorPhoto(Date.now() % 6);
-    const directorFotoFinal = novoDirectorFoto.trim() || defaultDirectorImg;
-    const defaultInfraPhotos = getDefaultDirecaoPhotos(novaCategoria, config.dirId);
+    const directorFotoFinal = novoDirectorFoto.trim();
     const infraPhotosFinal = [
-      novaInfraFoto1.trim() || defaultInfraPhotos[0],
-      novaInfraFoto2.trim() || defaultInfraPhotos[1],
-      novaInfraFoto3.trim() || defaultInfraPhotos[2] || defaultInfraPhotos[0]
+      novaInfraFoto1.trim(),
+      novaInfraFoto2.trim(),
+      novaInfraFoto3.trim()
     ];
 
     const cargoFormatado = novoResponsavelCargo.trim() || `Director de ${catLabel}`;
@@ -572,7 +659,7 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
         categoriaLabel: catLabel,
         tipoGestao: novoTipoGestao,
         distrito: novoDistrito,
-        bairro: novoBairro.trim() || 'Vila Sede',
+        bairro: novoBairro.trim(),
         rua: novaRua.trim() || undefined,
         responsavelNome: novoResponsavelNome.trim(),
         responsavelCargo: cargoFormatado,
@@ -588,11 +675,12 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
         email: novoEmail.trim() || undefined,
         horario: novoHorario.trim() || '08:00 - 17:00',
         indicadorPrincipal: {
-          valor: novoIndicadorValor.trim() || editingEntidade.indicadorPrincipal.valor || 'Ativo',
-          rotulo: novoIndicadorRotulo.trim() || editingEntidade.indicadorPrincipal.rotulo || 'Capacidade'
+          valor: novoIndicadorValor.trim(),
+          rotulo: novoIndicadorRotulo.trim()
         },
-        servicos: servicosArray.length > 0 ? servicosArray : editingEntidade.servicos,
-        infraestruturas: infraArray.length > 0 ? infraArray : editingEntidade.infraestruturas,
+        camposEspecificos: camposEspecificosSerializados,
+        servicos: servicosArray,
+        infraestruturas: infraArray,
         infrastructurePhotos: infraPhotosFinal,
         imagens: infraPhotosFinal,
         detalhesTexto: novosDetalhes.trim() || editingEntidade.detalhesTexto,
@@ -627,38 +715,58 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
     }));
     const firstAnexo = pdfAnexos[0];
 
+    const resumoCamposTexto = camposEspecificosSerializados
+      .map(c => `• ${c.label}: ${c.valor}`)
+      .join('\n');
+
     // FLUXO PÚBLICO (Cidadão / Promotor): Submete APENAS Pedido de Registo e Licenciamento (Protocolo)
-    // A entidade só entra no catálogo público após homologação pelo Gestor da Direção.
     if (!isPainelAdmin || userRole === 'publico') {
       const prot = addProtocolo({
         cidadaoNome: novoResponsavelNome.trim(),
         cidadaoEmail: novoEmail.trim(),
         cidadaoTelefone: novoTelefone.trim(),
         distrito: novoDistrito,
-        bairro: novoBairro.trim() || 'Vila Sede',
+        bairro: novoBairro.trim(),
         tipoPedido: 'Requerimento de Criação de Entidade',
         categoria: config.nomeDirecao,
         direcaoDestino: config.dirId,
         prioridade: 'Média',
         assunto: `Pedido de Registo e Licenciamento: ${novoNome.trim()} (${catLabel})`,
-        mensagem: `Pedido de registo e licenciamento da entidade "${novoNome.trim()}" (${catLabel}) no Bairro ${novoBairro.trim() || 'Vila Sede'}, Distrito de ${novoDistrito}. Responsável: ${novoResponsavelNome.trim()} (${novoTelefone.trim()}). Alvará/NIF: ${novoNifOuAlvara.trim() || 'Em instrução'}.${novosDetalhes.trim() ? ' Observações: ' + novosDetalhes.trim() : ''}${pdfAnexos.length > 0 ? ' [Documento(s) PDF Anexado(s): ' + pdfAnexos.map(a => a.nome).join(', ') + ']' : ''}`,
+        mensagem: `Pedido de registo e licenciamento da entidade "${novoNome.trim()}" (${catLabel}) no Distrito de ${novoDistrito}, Bairro ${novoBairro.trim()}.\nDirector/Responsável: ${novoResponsavelNome.trim()} (${novoTelefone.trim()}).\nIndicador Principal: ${novoIndicadorRotulo.trim()} = ${novoIndicadorValor.trim()}.\n${resumoCamposTexto}${novosDetalhes.trim() ? '\nObservações: ' + novosDetalhes.trim() : ''}${pdfAnexos.length > 0 ? '\n[Documento(s) PDF Anexado(s): ' + pdfAnexos.map(a => a.nome).join(', ') + ']' : ''}`,
         anexos: anexosList,
         dadosCriacaoEntidade: {
+          direcaoId: config.dirId,
           tipoEntidade: mapCategoriaParaTipoCriacao(),
+          categoria: catLabel,
           nomeEntidade: novoNome.trim(),
+          nif: novoNifOuAlvara.trim() || undefined,
           distrito: novoDistrito,
-          bairro: novoBairro.trim() || 'Vila Sede',
+          bairro: novoBairro.trim(),
           rua: novaRua.trim() || 'Avenida Principal',
           responsavelNome: novoResponsavelNome.trim(),
           responsavelCargo: cargoFormatado,
+          responsavelFoto: directorFotoFinal,
+          director: {
+            nome: novoResponsavelNome.trim(),
+            cargo: cargoFormatado,
+            fotoUrl: directorFotoFinal,
+            foto: directorFotoFinal
+          },
           telefone: novoTelefone.trim(),
           email: novoEmail.trim(),
-          capacidadeQtd: parseInt(novoIndicadorValor, 10) || undefined,
+          capacidadeQtd: parseInt(novoIndicadorValor.replace(/\D/g, ''), 10) || undefined,
+          indicadorPrincipal: {
+            valor: novoIndicadorValor.trim(),
+            rotulo: novoIndicadorRotulo.trim()
+          },
+          camposEspecificos: camposEspecificosSerializados,
           tipoGestao: novoTipoGestao === 'comunitaria' ? 'privada' : novoTipoGestao,
           nivelEnsinoOuEspecialidade: catLabel,
           turnosOuHorario: [novoHorario.trim() || '08:00 - 17:00'],
-          cursosOuServicos: servicosArray.length > 0 ? servicosArray : ['Atendimento Local'],
-          infraestruturas: infraArray.length > 0 ? infraArray : ['Instalações Funcionais'],
+          cursosOuServicos: servicosArray,
+          infraestruturas: infraArray,
+          foto_url: infraPhotosFinal[0],
+          imagens: infraPhotosFinal,
           observacoesTecnicas: novosDetalhes.trim() || undefined,
           documentoPdf: firstAnexo ? {
             id: firstAnexo.id,
@@ -681,7 +789,7 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
       categoriaLabel: catLabel,
       tipoGestao: novoTipoGestao,
       distrito: novoDistrito,
-      bairro: novoBairro.trim() || 'Vila Sede',
+      bairro: novoBairro.trim(),
       rua: novaRua.trim() || undefined,
       responsavelNome: novoResponsavelNome.trim(),
       responsavelCargo: cargoFormatado,
@@ -698,11 +806,12 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
       horario: novoHorario.trim() || '08:00 - 17:00',
       status: 'Ativo',
       indicadorPrincipal: {
-        valor: novoIndicadorValor.trim() || 'Cadastrado',
-        rotulo: novoIndicadorRotulo.trim() || 'Capacidade'
+        valor: novoIndicadorValor.trim(),
+        rotulo: novoIndicadorRotulo.trim()
       },
-      servicos: servicosArray.length > 0 ? servicosArray : ['Atendimento Local', 'Registo Municipal Regularizado'],
-      infraestruturas: infraArray.length > 0 ? infraArray : ['Instalações Funcionais', 'Acesso Pavimentado'],
+      camposEspecificos: camposEspecificosSerializados,
+      servicos: servicosArray,
+      infraestruturas: infraArray,
       infrastructurePhotos: infraPhotosFinal,
       imagens: infraPhotosFinal,
       detalhesTexto: novosDetalhes.trim() || `Entidade cadastrada oficialmente sob tutela da ${config.nomeDirecao}.`,
@@ -710,22 +819,83 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
     });
 
     syncToInstituicaoMunicipal(criada);
+
+    // Emitir número de protocolo oficial imediatamente também no cadastro direto
+    const protDireto = addProtocolo({
+      cidadaoNome: novoResponsavelNome.trim(),
+      cidadaoEmail: novoEmail.trim(),
+      cidadaoTelefone: novoTelefone.trim(),
+      distrito: novoDistrito,
+      bairro: novoBairro.trim(),
+      tipoPedido: 'Requerimento de Criação de Entidade',
+      categoria: config.nomeDirecao,
+      direcaoDestino: config.dirId,
+      prioridade: 'Média',
+      statusInicial: 'Concluído',
+      skipComunicado: true,
+      assunto: `Cadastro Direto Registado: ${novoNome.trim()} (${catLabel})`,
+      mensagem: `Cadastro oficial realizado em ${config.nomeDirecao} para "${novoNome.trim()}" (${catLabel}). Director/Responsável: ${novoResponsavelNome.trim()}.\n${resumoCamposTexto}`,
+      anexos: anexosList,
+      dadosCriacaoEntidade: {
+        direcaoId: config.dirId,
+        tipoEntidade: mapCategoriaParaTipoCriacao(),
+        categoria: catLabel,
+        nomeEntidade: novoNome.trim(),
+        nif: novoNifOuAlvara.trim() || undefined,
+        distrito: novoDistrito,
+        bairro: novoBairro.trim(),
+        rua: novaRua.trim() || 'Avenida Principal',
+        responsavelNome: novoResponsavelNome.trim(),
+        responsavelCargo: cargoFormatado,
+        responsavelFoto: directorFotoFinal,
+        director: {
+          nome: novoResponsavelNome.trim(),
+          cargo: cargoFormatado,
+          fotoUrl: directorFotoFinal,
+          foto: directorFotoFinal
+        },
+        telefone: novoTelefone.trim(),
+        email: novoEmail.trim(),
+        capacidadeQtd: parseInt(novoIndicadorValor.replace(/\D/g, ''), 10) || undefined,
+        indicadorPrincipal: {
+          valor: novoIndicadorValor.trim(),
+          rotulo: novoIndicadorRotulo.trim()
+        },
+        camposEspecificos: camposEspecificosSerializados,
+        tipoGestao: novoTipoGestao === 'comunitaria' ? 'privada' : novoTipoGestao,
+        nivelEnsinoOuEspecialidade: catLabel,
+        turnosOuHorario: [novoHorario.trim() || '08:00 - 17:00'],
+        cursosOuServicos: servicosArray,
+        infraestruturas: infraArray,
+        foto_url: infraPhotosFinal[0],
+        imagens: infraPhotosFinal,
+        observacoesTecnicas: novosDetalhes.trim() || undefined,
+        documentoPdf: firstAnexo ? {
+          id: firstAnexo.id,
+          nome: firstAnexo.nome,
+          tamanho: firstAnexo.tamanho,
+          dataUrl: firstAnexo.dataUrl
+        } : undefined
+      }
+    });
+
     logAuditEvent({
       utilizadorNome: 'Gestor da Direção',
       utilizadorEmail: 'direcao@cacuaco.gov.ao',
       cargo: config.nomeDirecao,
       acao: 'Cadastro Direto de Instituição',
       modulo: config.nomeDirecao,
-      detalhes: `Entidade "${criada.nome}" (${catLabel}) cadastrada diretamente na ${config.nomeDirecao}.`
+      detalhes: `Entidade "${criada.nome}" (${catLabel}) cadastrada diretamente na ${config.nomeDirecao} sob protocolo ${protDireto.protocolo}.`
     });
     addNotification({
       titulo: `Nova Instituição em ${config.nomeDirecao}`,
-      mensagem: `A entidade "${criada.nome}" foi registada e publicada no catálogo municipal.`,
+      mensagem: `A entidade "${criada.nome}" foi registada (${protDireto.protocolo}) e publicada no catálogo municipal.`,
       tipo: 'geral'
     });
-    onShowFeedback?.(`Entidade "${criada.nome}" cadastrada com sucesso no catálogo.`);
+    onShowFeedback?.(`Entidade "${criada.nome}" cadastrada com protocolo ${protDireto.protocolo}.`);
     setEntidades(getStoredDirecaoEntidades(config.dirId));
     resetForm();
+    setProtocoloCadastroDireto(protDireto);
   };
 
   const handleCopiarProtocolo = () => {
@@ -736,9 +906,12 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
   };
 
   const resetForm = () => {
+    const sch = getSchemaCondicionalCategoria(config.dirId, defaultCategoriaId);
     setEditingEntidade(null);
     setFormError(null);
+    setFotoErroValidacao(false);
     setNovoNome('');
+    setNovaCategoria(defaultCategoriaId);
     setNovoBairro('');
     setNovaRua('');
     setNovoResponsavelNome('');
@@ -749,8 +922,11 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
     setNovaInfraFoto3('');
     setNovoTelefone('');
     setNovoEmail('');
-    setNovosServicos('');
-    setNovasInfraestruturas('');
+    setCamposValores({});
+    setServicosSelecionados([]);
+    setInfraSelecionadas([]);
+    setNovoIndicadorValor('');
+    setNovoIndicadorRotulo(sch?.rotuloIndicadorPadrao || 'Capacidade / Utentes');
     setNovoNifOuAlvara('');
     setNovosDetalhes('');
     setPdfAnexos([]);
@@ -887,7 +1063,7 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
             return (
               <div
                 key={entidade.id}
-                onClick={() => { setSelectedEntidade(entidade); setDetailTab('geral'); }}
+                onClick={() => setSelectedEntidade(entidade)}
                 className="bg-white border border-[#DEE2E6] hover:border-[#1054A3]/60 hover:shadow-xs rounded-xl p-4 cursor-pointer flex flex-col md:flex-row md:items-center justify-between gap-4 transition-all duration-200 group animate-in fade-in-50 duration-200"
               >
                 {/* Informações Principais da Entidade */}
@@ -976,7 +1152,6 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
                       onClick={(e) => {
                         e.stopPropagation();
                         setSelectedEntidade(entidade);
-                        setDetailTab('geral');
                       }}
                       className="px-3 py-1.5 bg-slate-100 hover:bg-[#1054A3] text-slate-700 hover:text-white text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs shrink-0"
                     >
@@ -1066,253 +1241,27 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
         )}
       </div>
 
-      {/* 5. DETALHES (MODAL DE FICHA TÉCNICA DA ENTIDADE) */}
+      {/* 5. DETALHES (FICHA INSTITUCIONAL RESPONSIVA COM IDENTIDADE DA DIREÇÃO) */}
       {selectedEntidade && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl max-w-2xl w-full border border-slate-200 shadow-xl overflow-hidden flex flex-col my-8">
-            
-            {/* Header do Modal */}
-            <div className="bg-gradient-to-r from-slate-900 to-[#1054A3] p-5 text-white flex items-start justify-between gap-4">
-              <div className="space-y-1">
-                <span className="inline-block text-[10px] font-black uppercase tracking-wider bg-white/20 px-2 py-0.5 rounded">
-                  {selectedEntidade.categoriaLabel}
-                </span>
-                <h2 className="text-lg font-black">{selectedEntidade.nome}</h2>
-                <p className="text-xs text-blue-100 flex items-center gap-1">
-                  <MapPin className="w-3 h-3" /> Distrito de {selectedEntidade.distrito} • Bairro {selectedEntidade.bairro}
-                </p>
-              </div>
-              <button
-                onClick={() => setSelectedEntidade(null)}
-                className="text-white/80 hover:text-white p-1 hover:bg-white/10 rounded-lg cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Abas Internas da Ficha Técnica */}
-            <div className="flex border-b border-slate-200 bg-slate-50 px-4 pt-2 gap-2 text-xs font-bold">
-              <button
-                onClick={() => setDetailTab('geral')}
-                className={`py-2 px-3 border-b-2 transition-all cursor-pointer ${
-                  detailTab === 'geral' ? 'border-[#1054A3] text-[#1054A3] bg-white rounded-t-lg' : 'border-transparent text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Visão Geral
-              </button>
-              <button
-                onClick={() => setDetailTab('servicos')}
-                className={`py-2 px-3 border-b-2 transition-all cursor-pointer ${
-                  detailTab === 'servicos' ? 'border-[#1054A3] text-[#1054A3] bg-white rounded-t-lg' : 'border-transparent text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Serviços & Infraestruturas
-              </button>
-              <button
-                onClick={() => setDetailTab('contatos')}
-                className={`py-2 px-3 border-b-2 transition-all cursor-pointer ${
-                  detailTab === 'contatos' ? 'border-[#1054A3] text-[#1054A3] bg-white rounded-t-lg' : 'border-transparent text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Director & Contactos
-              </button>
-            </div>
-
-            {/* Conteúdo da Ficha Técnica */}
-            <div className="p-5 space-y-4 text-xs">
-              {detailTab === 'geral' && (
-                <div className="space-y-4">
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="bg-slate-50 p-3 rounded-lg border border-slate-200">
-                      <span className="text-[10px] text-slate-500 font-bold uppercase block">Regime de Gestão</span>
-                      <strong className="text-slate-800 text-sm font-bold capitalize">
-                        {selectedEntidade.tipoGestao}
-                      </strong>
-                    </div>
-                    <div className="bg-slate-50 p-3 rounded-lg border border-slate-200">
-                      <span className="text-[10px] text-slate-500 font-bold uppercase block">
-                        {selectedEntidade.indicadorPrincipal.rotulo}
-                      </span>
-                      <strong className="text-[#1054A3] text-sm font-bold">
-                        {selectedEntidade.indicadorPrincipal.valor}
-                      </strong>
-                    </div>
-                  </div>
-
-                  {selectedEntidade.indicadorSecundario && (
-                    <div className="bg-blue-50/50 p-3 rounded-lg border border-blue-100 flex items-center justify-between">
-                      <span className="text-slate-600 font-medium">
-                        {selectedEntidade.indicadorSecundario.rotulo}
-                      </span>
-                      <strong className="text-[#1054A3] font-bold">
-                        {selectedEntidade.indicadorSecundario.valor}
-                      </strong>
-                    </div>
-                  )}
-
-                  <div className="space-y-1">
-                    <span className="text-[10px] text-slate-500 font-bold uppercase block">Descrição e Enquadramento</span>
-                    <p className="text-slate-700 leading-relaxed bg-slate-50 p-3 rounded-lg border border-slate-100">
-                      {selectedEntidade.detalhesTexto || 'Entidade homologada sob responsabilidade municipal.'}
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              {detailTab === 'servicos' && (
-                <div className="space-y-4">
-                  {/* Galeria de Fotos de Infraestrutura (mínimo 2 fotos: mercados, cantinas, igrejas, armazéns, etc.) */}
-                  <div className="space-y-2">
-                    <span className="text-[10px] text-slate-500 font-bold uppercase block flex items-center gap-1.5">
-                      <Camera className="w-3.5 h-3.5 text-[#1054A3]" />
-                      <span>Galeria de Infraestrutura Local (Instalações, Mercados, Espaços)</span>
-                    </span>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {((selectedEntidade.imagens && selectedEntidade.imagens.length > 0)
-                        ? selectedEntidade.imagens
-                        : (selectedEntidade.infrastructurePhotos && selectedEntidade.infrastructurePhotos.length > 0)
-                        ? selectedEntidade.infrastructurePhotos
-                        : getDefaultDirecaoPhotos(selectedEntidade.categoria, config.dirId)
-                      ).map((fotoUrl, fIdx) => (
-                        <div key={fIdx} className="group relative rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shadow-2xs aspect-video">
-                          <img 
-                            src={fotoUrl} 
-                            alt={`Instalação ${fIdx + 1} - ${selectedEntidade.nome}`} 
-                            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                          />
-                          <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent opacity-80" />
-                          <div className="absolute bottom-2 left-2 right-2 text-white">
-                            <span className="text-[9px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-blue-600/80 inline-block mb-0.5">
-                              Foto {fIdx + 1} • Infraestrutura
-                            </span>
-                            <p className="text-[11px] font-semibold truncate">
-                              {fIdx === 0 ? 'Pavilhão / Instalação Principal' : 'Área de Atendimento & Infraestrutura de Apoio'}
-                            </p>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="space-y-2 pt-2 border-t border-slate-100">
-                    <span className="text-[10px] text-slate-500 font-bold uppercase block">Serviços e Atividades Oficiais</span>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {selectedEntidade.servicos.map((serv, idx) => (
-                        <div key={idx} className="flex items-start gap-2 bg-slate-50 p-2.5 rounded-lg border border-slate-100">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                          <span className="text-slate-700 font-medium">{serv}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {selectedEntidade.infraestruturas && selectedEntidade.infraestruturas.length > 0 && (
-                    <div className="space-y-2 pt-2 border-t border-slate-100">
-                      <span className="text-[10px] text-slate-500 font-bold uppercase block">Recursos & Meios Físicos</span>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        {selectedEntidade.infraestruturas.map((inf, idx) => (
-                          <div key={idx} className="flex items-start gap-2 bg-slate-50 p-2.5 rounded-lg border border-slate-100">
-                            <Sparkles className="w-3.5 h-3.5 text-blue-600 shrink-0 mt-0.5" />
-                            <span className="text-slate-700 font-medium">{inf}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {detailTab === 'contatos' && (
-                <div className="space-y-4">
-                  {/* Card Oficial do Director da Instituição */}
-                  <div className="bg-gradient-to-br from-slate-50 to-blue-50/50 p-4 rounded-xl border border-blue-100 flex flex-col sm:flex-row items-center gap-4">
-                    <img
-                      src={selectedEntidade.director?.fotoUrl || selectedEntidade.responsavelFoto || selectedEntidade.fotoUrl || getDefaultDirectorPhoto()}
-                      alt={selectedEntidade.director?.nome || selectedEntidade.responsavelNome || 'Director'}
-                      className="w-16 h-16 rounded-full object-cover border-2 border-[#1054A3] shadow-xs shrink-0"
-                      onError={(e) => {
-                        (e.target as HTMLImageElement).src = getDefaultDirectorPhoto(0);
-                      }}
-                    />
-                    <div className="space-y-1 text-center sm:text-left flex-1 min-w-0">
-                      <span className="inline-block px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-[#1054A3] text-white">
-                        Director da Instituição
-                      </span>
-                      <h4 className="text-sm font-black text-slate-900 truncate">
-                        {selectedEntidade.director?.nome || selectedEntidade.responsavelNome || 'Director Nomeado'}
-                      </h4>
-                      <p className="text-xs text-slate-600 font-medium">
-                        {selectedEntidade.director?.cargo || selectedEntidade.responsavelCargo || 'Director'}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {selectedEntidade.telefone && (
-                      <div className="flex items-center gap-2 p-3 bg-slate-50 rounded-lg border border-slate-200">
-                        <Phone className="w-4 h-4 text-[#1054A3]" />
-                        <div>
-                          <span className="text-[10px] text-slate-500 block">Telefone Principal</span>
-                          <strong className="text-slate-800">{selectedEntidade.telefone}</strong>
-                        </div>
-                      </div>
-                    )}
-
-                    {selectedEntidade.email && (
-                      <div className="flex items-center gap-2 p-3 bg-slate-50 rounded-lg border border-slate-200">
-                        <Mail className="w-4 h-4 text-[#1054A3]" />
-                        <div>
-                          <span className="text-[10px] text-slate-500 block">Correio Eletrónico</span>
-                          <strong className="text-slate-800">{selectedEntidade.email}</strong>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {selectedEntidade.horario && (
-                    <div className="flex items-center gap-2 p-3 bg-slate-50 rounded-lg border border-slate-200">
-                      <Clock className="w-4 h-4 text-slate-600" />
-                      <div>
-                        <span className="text-[10px] text-slate-500 block">Horário de Funcionamento</span>
-                        <strong className="text-slate-800">{selectedEntidade.horario}</strong>
-                      </div>
-                    </div>
-                  )}
-
-                  {selectedEntidade.rua && (
-                    <div className="flex items-center gap-2 p-3 bg-slate-50 rounded-lg border border-slate-200">
-                      <MapPin className="w-4 h-4 text-slate-600" />
-                      <div>
-                        <span className="text-[10px] text-slate-500 block">Morada / Rua</span>
-                        <strong className="text-slate-800">{selectedEntidade.rua}</strong>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Rodapé do Modal */}
-            <div className="bg-slate-50 px-5 py-3 border-t border-slate-200 flex items-center justify-between gap-2">
-              <div>
-                {canEditEntidade(selectedEntidade) && (
-                  <button
-                    type="button"
-                    onClick={() => handleOpenEdit(selectedEntidade)}
-                    className="px-4 py-2 bg-[#1054A3] hover:bg-blue-800 text-white font-bold rounded-lg cursor-pointer flex items-center gap-1.5 text-xs"
-                  >
-                    <Edit3 className="w-3.5 h-3.5" />
-                    <span>Editar Ficha da Instituição</span>
-                  </button>
-                )}
-              </div>
-              <button
-                onClick={() => setSelectedEntidade(null)}
-                className="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-lg cursor-pointer text-xs"
-              >
-                Fechar Ficha
-              </button>
-            </div>
+        <div
+          onClick={() => setSelectedEntidade(null)}
+          className="fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-200"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-4xl my-4 sm:my-8 max-h-[92vh] overflow-y-auto rounded-2xl"
+          >
+            <FichaInstitucionalResponsiva
+              dados={normalizarEntidadeParaFicha(selectedEntidade, config.dirId)}
+              canEdit={canEditEntidade(selectedEntidade)}
+              onEdit={() => handleOpenEdit(selectedEntidade)}
+              onClose={() => setSelectedEntidade(null)}
+              onDownloadPdf={() => {
+                const opts = converterEntidadeParaPdfOptions(selectedEntidade, config.dirId);
+                const cleanName = selectedEntidade.nome.replace(/[^a-zA-Z0-9_-]/g, '_');
+                descarregarSomenteFichaOficial(opts, `Ficha_Oficial_${identidade.sigla}_${cleanName}.pdf`);
+              }}
+            />
           </div>
         </div>
       )}
@@ -1354,19 +1303,22 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
 
       {/* 6. CADASTRO / EDIÇÃO / PEDIDO DE LICENCIAMENTO */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl max-w-2xl w-full border border-slate-200 shadow-xl overflow-hidden flex flex-col my-8">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-200">
+          <div className="bg-white rounded-2xl max-w-3xl w-full border border-slate-200 shadow-xl overflow-hidden flex flex-col my-6">
             
-            {/* Header do Cadastro */}
-            <div className="bg-[#1054A3] p-5 text-white flex items-start justify-between gap-4">
+            {/* Header do Cadastro com Identidade Visual da Direção */}
+            <div
+              className="p-5 text-white flex items-start justify-between gap-4"
+              style={{ backgroundColor: identidade.corHex }}
+            >
               <div className="space-y-1">
                 <span className="text-[10px] font-black uppercase tracking-wider bg-white/20 px-2 py-0.5 rounded inline-block">
-                  {editingEntidade ? 'Atualização de Registo Municipal' : !isPainelAdmin ? 'Requerimento Oficial ao Munícipe' : 'Registo Oficial Municipal'}
+                  {editingEntidade ? 'Atualização de Registo Municipal' : !isPainelAdmin ? 'Requerimento Oficial ao Munícipe' : 'Registo Oficial Municipal'} · {identidade.sigla}
                 </span>
                 <h2 className="text-lg font-black">
                   {editingEntidade ? `Editar Ficha: ${editingEntidade.nome}` : ctaButtonLabel}
                 </h2>
-                <p className="text-xs text-blue-100">
+                <p className="text-xs text-white/90">
                   {config.nomeDirecao}
                 </p>
               </div>
@@ -1378,117 +1330,102 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
               </button>
             </div>
 
-            {/* Sucesso com Protocolo Emitido (Fluxo Público) */}
+            {/* Sucesso com Protocolo Emitido e Ficha Institucional Pré-Visualizada */}
             {protocoloGerado ? (
-              <div className="p-6 space-y-5 text-center">
-                <div className="w-12 h-12 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto">
-                  <CheckCircle2 className="w-7 h-7" />
-                </div>
-                
-                <div className="space-y-1">
-                  <h3 className="text-base font-black text-slate-800">Pedido de Registo e Licenciamento Submetido!</h3>
-                  <p className="text-xs text-slate-500 max-w-md mx-auto">
-                    O seu requerimento foi registado e encaminhado para análise e homologação pela {config.nomeDirecao}.
-                  </p>
-                </div>
+              <div className="p-5 sm:p-6 space-y-5 overflow-y-auto max-h-[80vh]">
+                <div className="text-center space-y-3">
+                  <div className="w-12 h-12 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto">
+                    <CheckCircle2 className="w-7 h-7" />
+                  </div>
+                  
+                  <div className="space-y-1">
+                    <h3 className="text-base font-black text-slate-800">Pedido de Registo e Licenciamento Submetido!</h3>
+                    <p className="text-xs text-slate-500 max-w-md mx-auto">
+                      O seu requerimento foi registado e encaminhado para análise e homologação pela {config.nomeDirecao}.
+                    </p>
+                  </div>
 
-                <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 max-w-sm mx-auto space-y-2">
-                  <span className="text-[10px] font-extrabold text-slate-400 uppercase block tracking-wider">
-                    Código Oficial de Protocolo
-                  </span>
-                  <div className="flex items-center justify-center gap-2">
-                    <code className="text-base font-black text-[#1054A3] font-mono tracking-wider">
-                      {protocoloGerado.protocolo}
-                    </code>
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 max-w-sm mx-auto space-y-2">
+                    <span className="text-[10px] font-extrabold text-slate-400 uppercase block tracking-wider">
+                      Código Oficial de Protocolo
+                    </span>
+                    <div className="flex items-center justify-center gap-2">
+                      <code className="text-base font-black text-[#1054A3] font-mono tracking-wider">
+                        {protocoloGerado.protocolo}
+                      </code>
+                      <button
+                        onClick={handleCopiarProtocolo}
+                        className="p-1.5 bg-white border border-slate-200 hover:bg-slate-100 rounded-md cursor-pointer transition-colors text-slate-600"
+                        title="Copiar Protocolo"
+                      >
+                        {protocoloCopiado ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                      </button>
+                    </div>
+                    <span className="text-[10px] text-slate-500 block">
+                      Guarde este código para acompanhar o processo no Portal do Cidadão.
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                     <button
-                      onClick={handleCopiarProtocolo}
-                      className="p-1.5 bg-white border border-slate-200 hover:bg-slate-100 rounded-md cursor-pointer transition-colors text-slate-600"
-                      title="Copiar Protocolo"
+                      type="button"
+                      onClick={() => {
+                        const opts = converterProtocoloParaPdfOptions(protocoloGerado);
+                        descarregarSomenteFichaOficial(opts, `Ficha_Oficial_${protocoloGerado.protocolo}.pdf`);
+                      }}
+                      className="px-4 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1.5"
                     >
-                      {protocoloCopiado ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                      <FileDown className="w-4 h-4" />
+                      <span>Descarregar Ficha Oficial (PDF)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const codigo = protocoloGerado.protocolo;
+                        resetForm();
+                        navigate(`/contactos?tab=protocolo&codigo=${encodeURIComponent(codigo)}`);
+                      }}
+                      className="px-4 py-2.5 bg-[#1054A3] text-white font-bold text-xs rounded-lg hover:bg-blue-700 transition-colors cursor-pointer inline-flex items-center gap-1.5"
+                    >
+                      <Search className="w-3.5 h-3.5" />
+                      <span>Acompanhar Andamento</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={resetForm}
+                      className="px-4 py-2.5 bg-slate-100 text-slate-800 font-bold text-xs rounded-lg hover:bg-slate-200 transition-colors cursor-pointer"
+                    >
+                      Concluir
                     </button>
                   </div>
-                  <span className="text-[10px] text-slate-500 block">
-                    Guarde este código para acompanhar o processo no Portal do Cidadão.
-                  </span>
                 </div>
 
-                <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 max-w-sm mx-auto flex items-center justify-between text-left">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <FileText className="w-4 h-4 text-emerald-700 shrink-0" />
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-slate-900 truncate">
-                        {`Comprovativo_Oficial_${protocoloGerado.protocolo}.pdf`}
-                      </p>
-                      <p className="text-[10px] text-emerald-700 font-mono">
-                        Ficha Oficial Emitida (PDF)
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const opts = converterProtocoloParaPdfOptions(protocoloGerado);
-                      descarregarPdfSeguro(`Comprovativo_Oficial_${protocoloGerado.protocolo}.pdf`, undefined, opts);
-                    }}
-                    className="p-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-md transition-colors cursor-pointer flex items-center gap-1 text-[11px] font-bold"
-                    title="Descarregar Ficha Oficial em PDF"
-                  >
-                    <FileDown className="w-4 h-4" />
-                    <span>Baixar</span>
-                  </button>
-                </div>
-
-                <div className="pt-2">
-                  <button
-                    onClick={resetForm}
-                    className="px-5 py-2.5 bg-[#1054A3] text-white font-bold text-xs rounded-lg hover:bg-blue-700 transition-colors cursor-pointer"
-                  >
-                    Concluir
-                  </button>
+                {/* Ficha Institucional Completa Gerada a partir dos Dados Submetidos */}
+                <div className="pt-3 border-t border-slate-200">
+                  <FichaInstitucionalResponsiva
+                    dados={normalizarProtocoloParaFicha(protocoloGerado)}
+                    embedded
+                  />
                 </div>
               </div>
             ) : (
               /* Formulário de Cadastro / Edição */
-              <form onSubmit={handleCadastrarSubmit} className="p-5 space-y-4 text-xs overflow-y-auto max-h-[75vh]">
+              <form onSubmit={handleCadastrarSubmit} className="p-5 space-y-5 text-xs overflow-y-auto max-h-[80vh]">
                 {formError && (
-                  <div className="bg-rose-50 border border-rose-200 text-rose-700 p-3 rounded-xl flex items-center gap-2 text-xs font-bold">
-                    <AlertCircle className="w-4 h-4 shrink-0" />
+                  <div className="bg-rose-50 border border-rose-200 text-rose-800 p-3 rounded-xl flex items-center gap-2 text-xs font-bold">
+                    <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
                     <span>{formError}</span>
                   </div>
                 )}
 
-                <div className="bg-blue-50/60 p-3 rounded-xl border border-blue-100 flex items-start gap-2.5">
-                  <AlertCircle className="w-4 h-4 text-[#1054A3] shrink-0 mt-0.5" />
-                  <p className="text-slate-600 text-[11px] leading-relaxed">
-                    {editingEntidade
-                      ? 'Atualize os dados operacionais e de contacto da instituição. As alterações serão sincronizadas no catálogo municipal.'
-                      : !isPainelAdmin
-                      ? 'Preencha os dados da instituição ou atividade. O seu pedido será formalizado com número de protocolo oficial e encaminhado para homologação da Direção.'
-                      : 'Preencha os dados da instituição. O registo ficará visível imediatamente no catálogo oficial e alimentará os indicadores municipais.'}
-                  </p>
-                </div>
-
-                {/* Nome e Categoria */}
+                {/* Nome e Categoria (Funil Condicional) */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <label className="font-bold text-slate-700">Denominação / Nome Oficial *</label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Ex: Armazém dos Mulenvos, Centro Social São Paulo..."
-                      value={novoNome}
-                      onChange={(e) => setNovoNome(e.target.value)}
-                      className="w-full bg-slate-50 border border-slate-300 focus:border-[#1054A3] focus:bg-white p-2.5 rounded-lg font-medium text-xs focus:outline-none"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="font-bold text-slate-700">Categoria da Entidade *</label>
+                    <label className="font-bold text-slate-700">Categoria da Entidade (Define os Campos) *</label>
                     <select
                       value={novaCategoria}
-                      onChange={(e) => setNovaCategoria(e.target.value)}
-                      className="w-full bg-slate-50 border border-slate-300 focus:border-[#1054A3] focus:bg-white p-2.5 rounded-lg font-medium text-xs focus:outline-none"
+                      onChange={(e) => handleAlterarCategoriaForm(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-300 focus:border-[#1054A3] focus:bg-white p-2.5 rounded-lg font-bold text-xs focus:outline-none cursor-pointer"
                     >
                       {config.categorias.filter(c => c.id !== 'todos').map((cat) => (
                         <option key={cat.id} value={cat.id}>
@@ -1496,6 +1433,18 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
                         </option>
                       ))}
                     </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="font-bold text-slate-700">Denominação / Nome Oficial *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Ex: Mercado do Kicolo, Centro Social São Paulo..."
+                      value={novoNome}
+                      onChange={(e) => setNovoNome(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-300 focus:border-[#1054A3] focus:bg-white p-2.5 rounded-lg font-medium text-xs focus:outline-none"
+                    />
                   </div>
                 </div>
 
@@ -1568,13 +1517,10 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
                 </div>
 
                 {/* Director da Instituição e Contacto */}
-                <div className="bg-blue-50/40 p-3.5 rounded-xl border border-blue-100 space-y-3">
-                  <div className="flex items-center gap-2">
-                    <User className="w-4 h-4 text-[#1054A3]" />
-                    <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                      Director da Instituição (Responsável)
-                    </span>
-                  </div>
+                <div className="pt-4 border-t border-slate-200 space-y-3">
+                  <span className="text-xs font-bold text-slate-900 uppercase tracking-wider block">
+                    Director da Instituição (Responsável)
+                  </span>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div className="space-y-1">
@@ -1615,16 +1561,15 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                     <div className="space-y-1">
-                      <label className="font-bold text-slate-700">URL da Foto do Director (Opcional)</label>
+                      <label className="font-bold text-slate-700">E-mail de Contacto</label>
                       <input
-                        type="url"
-                        placeholder="https://... (deixe vazio para foto oficial automática)"
-                        value={novoDirectorFoto}
-                        onChange={(e) => setNovoDirectorFoto(e.target.value)}
+                        type="email"
+                        placeholder="Ex: geral@entidade.ao"
+                        value={novoEmail}
+                        onChange={(e) => setNovoEmail(e.target.value)}
                         className="w-full bg-white border border-slate-300 focus:border-[#1054A3] p-2 rounded-lg font-medium text-xs focus:outline-none"
                       />
                     </div>
-
                     <div className="space-y-1">
                       <label className="font-bold text-slate-700">NIF ou Alvará</label>
                       <input
@@ -1638,182 +1583,55 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
                   </div>
                 </div>
 
-                {/* Fotografias da Infraestrutura do Local (1 Capa + 2 Infraestruturas) */}
-                <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <Camera className="w-4 h-4 text-[#1054A3]" />
-                      <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                        Fotografias da Instituição (1 Capa + 2 Infraestruturas)
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleRestoreDefaultPhotos}
-                      className="text-[10px] bg-white text-[#1054A3] border border-slate-200 font-bold px-2 py-0.5 rounded cursor-pointer"
-                    >
-                      Restaurar Padrão
-                    </button>
-                  </div>
+                {/* Campos Condicionais 1:1 da Categoria + Indicador + Serviços & Infraestruturas */}
+                {schemaCondicional && (
+                  <CondicionalCamposForm
+                    schema={schemaCondicional}
+                    valoresCampos={camposValores}
+                    onCampoChange={(chave, val) =>
+                      setCamposValores(prev => ({ ...prev, [chave]: val }))
+                    }
+                    servicosSelecionados={servicosSelecionados}
+                    onServicosChange={setServicosSelecionados}
+                    infraestruturasSelecionadas={infraSelecionadas}
+                    onInfraestruturasChange={setInfraSelecionadas}
+                    indicadorValor={novoIndicadorValor}
+                    onIndicadorValorChange={setNovoIndicadorValor}
+                    indicadorRotulo={novoIndicadorRotulo}
+                    onIndicadorRotuloChange={setNovoIndicadorRotulo}
+                    corHex={identidade.corHex}
+                  />
+                )}
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    {/* SLOT 1 */}
-                    <div className="p-2 bg-white rounded-lg border border-slate-200 space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <label className="font-bold text-[10px] text-slate-700 uppercase">Foto 1: Capa Principal</label>
-                        {novaInfraFoto1 && <span className="text-[9px] text-emerald-700 font-bold">OK</span>}
-                      </div>
-                      {novaInfraFoto1 && (
-                        <div className="relative aspect-video rounded overflow-hidden bg-slate-100 border border-slate-200 mb-1">
-                          <img src={novaInfraFoto1} alt="Foto 1" className="w-full h-full object-cover object-center" />
-                          <button
-                            type="button"
-                            onClick={() => handleClearFotoSlot(1)}
-                            className="absolute top-1 right-1 p-0.5 bg-rose-600 text-white rounded cursor-pointer"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
-                        </div>
-                      )}
-                      <label className="w-full py-1 px-2 bg-blue-50 text-[#1054A3] border border-blue-200 rounded text-[10px] font-bold flex items-center justify-center gap-1 cursor-pointer">
-                        <Upload className="w-3 h-3" />
-                        <span>Carregar Ficheiro</span>
-                        <input type="file" accept="image/*" className="hidden" onChange={(e) => handleInfraFotoUpload(1, e)} />
-                      </label>
-                      <div className="flex gap-1">
-                        <input
-                          type="text"
-                          placeholder="Ou URL da foto 1..."
-                          value={foto1Input}
-                          onChange={(e) => setFoto1Input(e.target.value)}
-                          className="flex-1 bg-slate-50 border border-slate-200 p-1 rounded text-[10px]"
-                        />
-                        <button type="button" onClick={() => handleApplyFotoUrl(1)} className="px-1.5 py-0.5 bg-slate-800 text-white text-[9px] font-bold rounded">OK</button>
-                      </div>
-                    </div>
-
-                    {/* SLOT 2 */}
-                    <div className="p-2 bg-white rounded-lg border border-slate-200 space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <label className="font-bold text-[10px] text-slate-700 uppercase">Foto 2: Infraestrutura A</label>
-                        {novaInfraFoto2 && <span className="text-[9px] text-emerald-700 font-bold">OK</span>}
-                      </div>
-                      {novaInfraFoto2 && (
-                        <div className="relative aspect-video rounded overflow-hidden bg-slate-100 border border-slate-200 mb-1">
-                          <img src={novaInfraFoto2} alt="Foto 2" className="w-full h-full object-cover object-center" />
-                          <button
-                            type="button"
-                            onClick={() => handleClearFotoSlot(2)}
-                            className="absolute top-1 right-1 p-0.5 bg-rose-600 text-white rounded cursor-pointer"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
-                        </div>
-                      )}
-                      <label className="w-full py-1 px-2 bg-blue-50 text-[#1054A3] border border-blue-200 rounded text-[10px] font-bold flex items-center justify-center gap-1 cursor-pointer">
-                        <Upload className="w-3 h-3" />
-                        <span>Carregar Ficheiro</span>
-                        <input type="file" accept="image/*" className="hidden" onChange={(e) => handleInfraFotoUpload(2, e)} />
-                      </label>
-                      <div className="flex gap-1">
-                        <input
-                          type="text"
-                          placeholder="Ou URL da foto 2..."
-                          value={foto2Input}
-                          onChange={(e) => setFoto2Input(e.target.value)}
-                          className="flex-1 bg-slate-50 border border-slate-200 p-1 rounded text-[10px]"
-                        />
-                        <button type="button" onClick={() => handleApplyFotoUrl(2)} className="px-1.5 py-0.5 bg-slate-800 text-white text-[9px] font-bold rounded">OK</button>
-                      </div>
-                    </div>
-
-                    {/* SLOT 3 */}
-                    <div className="p-2 bg-white rounded-lg border border-slate-200 space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <label className="font-bold text-[10px] text-slate-700 uppercase">Foto 3: Infraestrutura B</label>
-                        {novaInfraFoto3 && <span className="text-[9px] text-emerald-700 font-bold">OK</span>}
-                      </div>
-                      {novaInfraFoto3 && (
-                        <div className="relative aspect-video rounded overflow-hidden bg-slate-100 border border-slate-200 mb-1">
-                          <img src={novaInfraFoto3} alt="Foto 3" className="w-full h-full object-cover object-center" />
-                          <button
-                            type="button"
-                            onClick={() => handleClearFotoSlot(3)}
-                            className="absolute top-1 right-1 p-0.5 bg-rose-600 text-white rounded cursor-pointer"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
-                        </div>
-                      )}
-                      <label className="w-full py-1 px-2 bg-blue-50 text-[#1054A3] border border-blue-200 rounded text-[10px] font-bold flex items-center justify-center gap-1 cursor-pointer">
-                        <Upload className="w-3 h-3" />
-                        <span>Carregar Ficheiro</span>
-                        <input type="file" accept="image/*" className="hidden" onChange={(e) => handleInfraFotoUpload(3, e)} />
-                      </label>
-                      <div className="flex gap-1">
-                        <input
-                          type="text"
-                          placeholder="Ou URL da foto 3..."
-                          value={foto3Input}
-                          onChange={(e) => setFoto3Input(e.target.value)}
-                          className="flex-1 bg-slate-50 border border-slate-200 p-1 rounded text-[10px]"
-                        />
-                        <button type="button" onClick={() => handleApplyFotoUrl(3)} className="px-1.5 py-0.5 bg-slate-800 text-white text-[9px] font-bold rounded">OK</button>
-                      </div>
-                    </div>
-
-                  </div>
+                {/* Observações Técnicas Complementares */}
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">Observações / Notas Complementares (Opcional)</label>
+                  <textarea
+                    rows={2}
+                    placeholder="Informações adicionais relevantes para a equipa técnica..."
+                    value={novosDetalhes}
+                    onChange={(e) => setNovosDetalhes(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-300 focus:border-[#1054A3] focus:bg-white p-2.5 rounded-lg font-medium text-xs focus:outline-none"
+                  />
                 </div>
 
-                {/* Indicador Principal */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <label className="font-bold text-slate-700">Valor do Indicador / Capacidade</label>
-                    <input
-                      type="text"
-                      placeholder="Ex: 50 Utentes, 12 Bancadas, 4.5 km..."
-                      value={novoIndicadorValor}
-                      onChange={(e) => setNovoIndicadorValor(e.target.value)}
-                      className="w-full bg-slate-50 border border-slate-300 focus:border-[#1054A3] focus:bg-white p-2.5 rounded-lg font-medium text-xs focus:outline-none"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="font-bold text-slate-700">Rótulo do Indicador</label>
-                    <input
-                      type="text"
-                      placeholder="Ex: Bancadas Ativas, Utentes Diários..."
-                      value={novoIndicadorRotulo}
-                      onChange={(e) => setNovoIndicadorRotulo(e.target.value)}
-                      className="w-full bg-slate-50 border border-slate-300 focus:border-[#1054A3] focus:bg-white p-2.5 rounded-lg font-medium text-xs focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                {/* Serviços e Infraestruturas (linhas separadas) */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <label className="font-bold text-slate-700">Serviços Oferecidos (1 por linha)</label>
-                    <textarea
-                      rows={2}
-                      placeholder="Ex: Atendimento ao Público&#10;Venda a Retalho"
-                      value={novosServicos}
-                      onChange={(e) => setNovosServicos(e.target.value)}
-                      className="w-full bg-slate-50 border border-slate-300 focus:border-[#1054A3] focus:bg-white p-2.5 rounded-lg font-medium text-xs focus:outline-none"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="font-bold text-slate-700">Infraestruturas Disponíveis (1 por linha)</label>
-                    <textarea
-                      rows={2}
-                      placeholder="Ex: Salão Coberto&#10;Gerador de Emergência"
-                      value={novasInfraestruturas}
-                      onChange={(e) => setNovasInfraestruturas(e.target.value)}
-                      className="w-full bg-slate-50 border border-slate-300 focus:border-[#1054A3] focus:bg-white p-2.5 rounded-lg font-medium text-xs focus:outline-none"
-                    />
-                  </div>
-                </div>
+                {/* Gestão Obrigatória das 4 Fotografias com Pré-visualização Real da Ficha */}
+                <FotoSlotMatrix4
+                  directorFoto={novoDirectorFoto}
+                  onDirectorFotoChange={setNovoDirectorFoto}
+                  foto1={novaInfraFoto1}
+                  onFoto1Change={setNovaInfraFoto1}
+                  foto2={novaInfraFoto2}
+                  onFoto2Change={setNovaInfraFoto2}
+                  foto3={novaInfraFoto3}
+                  onFoto3Change={setNovaInfraFoto3}
+                  directorNomePreview={novoResponsavelNome}
+                  directorCargoPreview={novoResponsavelCargo}
+                  instituicaoNomePreview={novoNome}
+                  corHex={identidade.corHex}
+                  erroValidacao={fotoErroValidacao}
+                  onRestoreDefaults={handleRestoreDefaultPhotos}
+                />
 
                 {/* Documento PDF Comprovativo (Opcional) */}
                 <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
@@ -1928,6 +1746,14 @@ export const DirecaoExplorerPadrao: React.FC<DirecaoExplorerPadraoProps> = ({
           </div>
         </div>
       )}
+
+      {/* Modal de Protocolo Oficial após Cadastro Direto Administrativo */}
+      <ProtocoloConfirmacaoModal
+        protocolo={protocoloCadastroDireto}
+        titulo="Instituição Registada com Sucesso!"
+        subtitulo="O cadastro oficial foi concluído e protocolado. Guarde o código para controlo e consulta."
+        onClose={() => setProtocoloCadastroDireto(null)}
+      />
     </div>
   );
 };
