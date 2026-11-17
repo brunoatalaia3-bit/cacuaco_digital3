@@ -337,6 +337,60 @@ export async function uploadImagemOtimizada(
 }
 
 /**
+ * Otimiza uma DataURL de imagem já existente (ex: colada ou pré-carregada) para WebP compacto.
+ * Garante que todas as imagens enviadas em formulários fiquem leves para Firestore/localStorage.
+ */
+export async function otimizarDataUrlImagem(
+  dataUrl: string,
+  maxWidth = 800,
+  maxHeight = 560,
+  qualidade = 0.68
+): Promise<string> {
+  if (!dataUrl || typeof dataUrl !== 'string') return '';
+  const trimmed = dataUrl.trim();
+  if (!trimmed.startsWith('data:image/')) return trimmed;
+  // Se já estiver suficientemente leve (< 120KB em texto Base64), preserva diretamente
+  if (trimmed.length <= 120000) return trimmed;
+
+  return new Promise<string>((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        let largura = img.naturalWidth || img.width || maxWidth;
+        let altura = img.naturalHeight || img.height || maxHeight;
+        if (largura > maxWidth || altura > maxHeight) {
+          const ratio = Math.min(maxWidth / largura, maxHeight / altura);
+          largura = Math.max(1, Math.round(largura * ratio));
+          altura = Math.max(1, Math.round(altura * ratio));
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = largura;
+        canvas.height = altura;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(trimmed);
+          return;
+        }
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, 0, 0, largura, altura);
+
+        let webp = canvas.toDataURL('image/webp', qualidade);
+        if (webp.length > 180000) {
+          webp = canvas.toDataURL('image/webp', 0.52);
+        }
+        resolve(webp && webp.length < trimmed.length ? webp : trimmed);
+      } catch {
+        resolve(trimmed);
+      }
+    };
+    img.onerror = () => resolve(trimmed);
+    img.src = trimmed;
+  });
+}
+
+/**
  * Sanitiza o LocalStorage com segurança total sem remover entidades ou imagens ativas
  */
 export function limparBase64LegadoLocalStorage(): void {

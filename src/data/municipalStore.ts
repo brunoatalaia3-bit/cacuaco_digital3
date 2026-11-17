@@ -72,6 +72,7 @@ import { fsSalvarConfiguracao, fsSubscreverConfiguracao } from '../services/fire
 import { sanitizarUrlImagem } from '../utils/imageOptimizer';
 import { gerarPdfDataUrl, converterProtocoloParaPdfOptions } from '../utils/pdfDocumentGenerator';
 import { deduplicateProtocols } from '../utils/protocolDeduplication';
+import { normalizeDirecaoId } from '../utils/rbac';
 
 export interface GovMemberData {
   id: string;
@@ -2810,6 +2811,11 @@ export interface CitizenProtocol {
   nomeConselhoAlvo?: string;
   organizacaoRepresentada?: string;
   direcaoDestinoId?: string;
+  visivelAtendenteGeral?: boolean;
+  analisadoPor?: string;
+  analisadoEm?: string;
+  encaminhadoPor?: string;
+  dataEncaminhamento?: string;
   historicoTramitacao: {
     data: string;
     acao: string;
@@ -2861,6 +2867,9 @@ export const sincronizarProtocolosComFirestore = async (): Promise<CitizenProtoc
           nomeConselhoAlvo: item.nomeConselhoAlvo || localExistente?.nomeConselhoAlvo,
           organizacaoRepresentada: item.organizacaoRepresentada || localExistente?.organizacaoRepresentada,
           direcaoDestinoId: item.direcaoDestinoId || localExistente?.direcaoDestinoId,
+          visivelAtendenteGeral: item.visivelAtendenteGeral ?? localExistente?.visivelAtendenteGeral ?? true,
+          analisadoPor: item.analisadoPor || localExistente?.analisadoPor || '',
+          analisadoEm: item.analisadoEm || localExistente?.analisadoEm || '',
           encaminhadoPorAtendente: item.encaminhadoPorAtendente ?? localExistente?.encaminhadoPorAtendente,
           consentimentoDados: localExistente?.consentimentoDados ?? true,
           dataSubmissao: item.dataSubmissao || item.criado_em || localExistente?.dataSubmissao || new Date().toLocaleString('pt-PT'),
@@ -3221,9 +3230,21 @@ export const createNewProtocol = (data: {
     destInfo = { id: 'atendente_geral', nome: 'Balcão Único Central (Canal de Denúncia CMPC)', tipo: 'admin_geral' };
   } else if (data.canalOrigem === 'contacto_geral') {
     destInfo = { id: 'atendente_geral', nome: 'Balcão Único Central (Atendente Geral)', tipo: 'admin_geral' };
+  } else if (data.canalOrigem === 'cadastramento' || data.dadosCriacaoEntidade?.direcaoId) {
+    const dirHint = data.dadosCriacaoEntidade?.direcaoId || 'promocao';
+    destInfo = mapearDestinoInstitucional(dirHint);
+    if (destInfo.id === 'admin_geral') {
+      destInfo = { id: normalizeDirecaoId(dirHint) || 'promocao', nome: data.categoria || 'Direção Municipal Competente', tipo: 'direcao' };
+    }
   } else {
     destInfo = mapearDestinoInstitucional(data.categoria || data.tipoPedido || data.assunto);
   }
+
+  const rawDirHint = data.dadosCriacaoEntidade?.direcaoId || (data.canalOrigem === 'cadastramento' ? 'promocao' : '');
+  const canonicalDirId =
+    (rawDirHint ? normalizeDirecaoId(rawDirHint) : '') ||
+    (destInfo.id !== 'atendente_geral' && destInfo.id !== 'admin_geral' ? normalizeDirecaoId(destInfo.id) : destInfo.id);
+  const isAtendimentoCentral = canonicalDirId === 'atendente_geral' || canonicalDirId === 'admin_geral' || canonicalDirId === 'atendimento';
 
   // Mensagem estruturada: preserva a mensagem formatada dos canais ou constrói a ficha de licenciamento
   const mensagemCompleta = data.dadosCriacaoEntidade
@@ -3359,6 +3380,8 @@ export const createNewProtocol = (data: {
     consentimentoDados: data.consentimentoDados !== undefined ? data.consentimentoDados : true,
     dataSubmissao: nowStr,
     setorResponsavel: destInfo.nome,
+    direcaoDestinoId: canonicalDirId,
+    visivelAtendenteGeral: true,
     status: data.statusInicial || 'Recebido',
     dadosCriacaoEntidade: data.dadosCriacaoEntidade ? {
       ...data.dadosCriacaoEntidade,
@@ -3412,6 +3435,8 @@ export const createNewProtocol = (data: {
     nomeConselhoAlvo: data.nomeConselhoAlvo,
     organizacaoRepresentada: data.organizacaoRepresentada,
     setorResponsavel: destInfo.nome,
+    direcaoDestinoId: canonicalDirId,
+    visivelAtendenteGeral: true,
     status: newProtocol.status
   }).then(res => {
     if (res && (res.numeroProtocolo || res.id)) {
@@ -3421,7 +3446,7 @@ export const createNewProtocol = (data: {
     }
   }).catch(e => console.warn('Aviso na gravação remota do protocolo:', e));
 
-  // Envia SMS oficial de alerta direcionada primariamente para o Balcão do Atendente (para triagem e reencaminhamento)
+  // Envia SMS oficial única direcionada simultaneamente para a respetiva Direção e para o Balcão da Atendente Geral
   if (!data.skipComunicado) {
   try {
     addComunicadoInstitucional({
@@ -3432,17 +3457,20 @@ export const createNewProtocol = (data: {
       remetenteNome: data.cidadaoNome.trim(),
       remetenteCargo: 'Munícipe / Solicitante',
       remetenteTelefone: data.cidadaoTelefone.trim(),
-      destinatarioTipo: 'atendente',
-      destinatarioNome: 'Balcão Único de Atendimento ao Munícipe',
-      direcaoDestinoId: 'atendimento',
-      direcaoDestinoNome: 'Balcão de Atendimento',
+      destinatarioTipo: isAtendimentoCentral ? 'atendente' : 'direcao_setorial',
+      destinatarioNome: isAtendimentoCentral ? 'Balcão Único de Atendimento ao Munícipe' : destInfo.nome,
+      direcaoDestinoId: isAtendimentoCentral ? 'atendimento' : canonicalDirId,
+      direcaoDestinoNome: isAtendimentoCentral ? 'Balcão de Atendimento' : destInfo.nome,
+      visivelAtendenteGeral: true,
       tipoComunicado: 'SMS de Notificação de Protocolo',
       assunto: `REQUERIMENTO: ${numProtocolo} - ${data.assunto}`,
+      mensagem: mensagemCompleta,
       documentoPdf: fichaOficialPdf || docAnexo,
       anexos: newProtocol.anexos,
       documentoAnexo: docAnexo,
       fichaOficialPdf: fichaOficialPdf,
       fotoUrl: fotoEstabelecimento,
+      cidadaoNome: data.cidadaoNome.trim(),
       cidadaoTelefone: data.cidadaoTelefone.trim(),
       cidadaoBairro: data.bairro || 'Cacuaco',
       protocoloOriginal: numProtocolo,
@@ -3505,6 +3533,11 @@ export const addProtocolo = (params: AddProtocoloParams): CitizenProtocol => {
   const assuntoFinal = params.assunto || params.servicoNome || 'Requerimento de Licenciamento & Abertura';
   const descricaoOriginal = params.mensagem || params.descricao || 'Submissão de requerimento formal de munícipe.';
   const destInfo = mapearDestinoInstitucional(params.direcaoDestino || params.categoria || params.servicoNome || params.assunto);
+  const canonicalDirId = normalizeDirecaoId(
+    params.dadosCriacaoEntidade?.direcaoId ||
+    params.direcaoDestino ||
+    destInfo.id
+  ) || destInfo.id;
 
   // Formata mensagem completa estruturada com todos os dados da ficha de licenciamento
   const mensagemFinal = formatarMensagemCompletaFichaLicenciamento({
@@ -3607,8 +3640,12 @@ export const addProtocolo = (params: AddProtocoloParams): CitizenProtocol => {
     consentimentoDados: true,
     dataSubmissao: nowStr,
     setorResponsavel: destInfo.nome,
+    direcaoDestinoId: canonicalDirId,
+    visivelAtendenteGeral: true,
     status: params.statusInicial || 'Recebido',
     dadosCriacaoEntidade: params.dadosCriacaoEntidade ? {
+      ...params.dadosCriacaoEntidade,
+      direcaoId: params.dadosCriacaoEntidade.direcaoId || canonicalDirId,
       tipoEntidade: params.dadosCriacaoEntidade.tipoEntidade || 'escola',
       nomeEntidade: params.dadosCriacaoEntidade.nomeEntidade || '',
       sigla: params.dadosCriacaoEntidade.sigla,
@@ -3671,6 +3708,8 @@ export const addProtocolo = (params: AddProtocoloParams): CitizenProtocol => {
     fichaOficialPdf,
     fotoUrl: fotoEstabelecimento,
     setorResponsavel: destInfo.nome,
+    direcaoDestinoId: canonicalDirId,
+    visivelAtendenteGeral: true,
     status: newProtocol.status
   }).then(res => {
     if (res && (res.numeroProtocolo || res.id)) {
@@ -3680,7 +3719,7 @@ export const addProtocolo = (params: AddProtocoloParams): CitizenProtocol => {
     }
   }).catch(e => console.warn('Aviso ao registar protocolo no MySQL:', e));
 
-  // Envia SMS oficial de alerta COM O PDF OFICIAL ANEXADO para o Painel Administrativo e Direção
+  // Envia SMS oficial única COM OS DADOS E PDFs EM SEPARADO para a Atendente Geral e para a respetiva Direção
   if (!params.skipComunicado) {
   try {
     addComunicadoInstitucional({
@@ -3693,8 +3732,9 @@ export const addProtocolo = (params: AddProtocoloParams): CitizenProtocol => {
       remetenteTelefone: params.cidadaoTelefone.trim(),
       destinatarioTipo: destInfo.tipo,
       destinatarioNome: destInfo.nome,
-      direcaoDestinoId: destInfo.id,
+      direcaoDestinoId: canonicalDirId,
       direcaoDestinoNome: destInfo.nome,
+      visivelAtendenteGeral: true,
       tipoComunicado: 'SMS de Notificação de Protocolo',
       assunto: `REQUERIMENTO: ${numProtocolo} - ${assuntoFinal}`,
       mensagem: mensagemFinal,
@@ -3708,7 +3748,8 @@ export const addProtocolo = (params: AddProtocoloParams): CitizenProtocol => {
       cidadaoBairro: params.bairro || 'Cacuaco',
       protocoloOriginal: numProtocolo,
       smsEntregue: true,
-      smsNumeroDestino: params.cidadaoTelefone.trim()
+      smsNumeroDestino: params.cidadaoTelefone.trim(),
+      lido: false
     });
   } catch {}
   }
@@ -5894,7 +5935,19 @@ export const sincronizarComunicadosComFirestore = async (): Promise<ComunicadoIn
           tipoComunicado: (item.tipoComunicado || local?.tipoComunicado || 'Comunicação Oficial') as any,
           assunto: item.assunto || local?.assunto || 'Assunto',
           mensagem: item.mensagem || local?.mensagem || '',
-          documentoPdf: item.documentoPdf ? { nome: item.documentoPdf.nome, tamanho: item.documentoPdf.tamanho, dataUrl: item.documentoPdf.dataUrl || '' } : local?.documentoPdf,
+          documentoPdf: item.documentoPdf ? { nome: item.documentoPdf.nome, tamanho: item.documentoPdf.tamanho, dataUrl: item.documentoPdf.dataUrl || '', id: item.documentoPdf.id } : local?.documentoPdf,
+          documentoAnexo: item.documentoAnexo || local?.documentoAnexo,
+          fichaOficialPdf: item.fichaOficialPdf || local?.fichaOficialPdf,
+          anexos: (Array.isArray(item.anexos) && item.anexos.length > 0) ? item.anexos : local?.anexos,
+          fotoUrl: item.fotoUrl || local?.fotoUrl,
+          protocoloOriginal: item.protocoloOriginal || local?.protocoloOriginal,
+          cidadaoNome: item.cidadaoNome || local?.cidadaoNome,
+          cidadaoTelefone: item.cidadaoTelefone || local?.cidadaoTelefone,
+          cidadaoBairro: item.cidadaoBairro || local?.cidadaoBairro,
+          atendenteOrigemNome: item.atendenteOrigemNome || local?.atendenteOrigemNome,
+          visivelAtendenteGeral: item.visivelAtendenteGeral ?? local?.visivelAtendenteGeral ?? true,
+          analisadoPor: item.analisadoPor || local?.analisadoPor,
+          analisadoEm: item.analisadoEm || local?.analisadoEm,
           smsEntregue: item.smsEntregue ?? local?.smsEntregue ?? true,
           smsOperadora: (item.smsOperadora || local?.smsOperadora) as any,
           smsNumeroDestino: item.smsNumeroDestino || local?.smsNumeroDestino,
@@ -6163,6 +6216,8 @@ export const despacharComunicadoInstitucional = (
       despachadoItem = {
         ...item,
         status: novoStatus,
+        analisadoPor: responsavel,
+        analisadoEm: dataDespacho,
         despachoOficial: {
           data: dataDespacho,
           dataDespacho,
@@ -6536,21 +6591,32 @@ if (typeof window !== 'undefined') {
   }, 200);
 }
 
-// LIMPEZA GERAL DE PROTOCOLOS E SMS SOLICITADA PELO UTILIZADOR
+// LIMPEZA GERAL DE PROTOCOLOS, ENVIO DIRETO E SMS SOLICITADA PELO UTILIZADOR
 if (typeof window !== 'undefined') {
   try {
-    const WIPE_FLAG = 'cacuaco_wipe_reset_2026_v2';
+    const WIPE_FLAG = 'cacuaco_wipe_reset_2026_v3';
     if (!localStorage.getItem(WIPE_FLAG)) {
       localStorage.removeItem('cacuaco_protocols_prod_v1');
       localStorage.removeItem('cacuaco_protocols_data_v2');
+      localStorage.removeItem('cacuaco_protocols_data_v1');
       localStorage.removeItem('cacuaco_comunicados_instituicao_direcao_v6');
+      localStorage.removeItem('cacuaco_comunicados_institucionais_prod_v1');
       localStorage.removeItem('cacuaco_content_approval_sms');
+      localStorage.removeItem('cacuaco_transporte_pedidos_prod_v1');
+      localStorage.removeItem('cacuaco_reclamacoes_v1');
+      localStorage.removeItem('cacuaco_notifications_prod_v1');
+      localStorage.removeItem('cacuaco_wipe_reset_2026_v2');
       safeLocalStorageSet('cacuaco_protocols_prod_v1', []);
       safeLocalStorageSet('cacuaco_comunicados_instituicao_direcao_v6', []);
+      safeLocalStorageSet('cacuaco_transporte_pedidos_prod_v1', []);
+      safeLocalStorageSet('cacuaco_notifications_prod_v1', []);
       safeLocalStorageSet(WIPE_FLAG, 'true');
       window.dispatchEvent(new Event('municipal_protocolos_changed'));
       window.dispatchEvent(new Event('municipal_protocols_changed'));
       window.dispatchEvent(new Event('cacuaco_comunicados_changed'));
+      window.dispatchEvent(new Event('municipal_transport_requests_changed'));
+      window.dispatchEvent(new Event('municipal_notifications_changed'));
+      window.dispatchEvent(new Event('municipal_content_sms_changed'));
       window.dispatchEvent(new Event('municipal_statistics_changed'));
     }
   } catch (e) {

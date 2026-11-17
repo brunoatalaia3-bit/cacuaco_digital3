@@ -147,6 +147,9 @@ export interface FirestoreProtocolo {
   historicoTramitacao?: any[];
   anexos?: any[];
   direcaoDestinoId?: string;
+  visivelAtendenteGeral?: boolean;
+  analisadoPor?: string;
+  analisadoEm?: string;
   encaminhadoPorAtendente?: boolean;
   canalOrigem?: string;
   conselhoAlvo?: string;
@@ -268,10 +271,35 @@ export interface FirestoreComunicado {
   assunto?: string;
   mensagem?: string;
   documentoPdf?: {
+    id?: string;
     nome: string;
     tamanho: string;
     dataUrl?: string;
   };
+  documentoAnexo?: {
+    id?: string;
+    nome: string;
+    tamanho: string;
+    dataUrl?: string;
+    dataUpload?: string;
+  };
+  fichaOficialPdf?: {
+    id?: string;
+    nome: string;
+    tamanho: string;
+    dataUrl?: string;
+    dataUpload?: string;
+  };
+  anexos?: any[];
+  fotoUrl?: string;
+  cidadaoNome?: string;
+  cidadaoTelefone?: string;
+  cidadaoBairro?: string;
+  protocoloOriginal?: string;
+  atendenteOrigemNome?: string;
+  visivelAtendenteGeral?: boolean;
+  analisadoPor?: string;
+  analisadoEm?: string;
   smsEntregue?: boolean;
   smsOperadora?: string;
   smsNumeroDestino?: string;
@@ -636,6 +664,9 @@ export async function fsReencaminharProtocoloTransacional(
         status: 'Encaminhado',
         direcaoDestinoId: input.destinoId, // Atualizado para a nova entidade de destino correta
         setorResponsavel: input.destinoNome,
+        visivelAtendenteGeral: true,
+        analisadoPor: input.operadorNome,
+        analisadoEm: nowStr,
         encaminhadoPorAtendente: true,
         historicoTramitacao: novoHistorico,
         updatedAt: serverTimestamp()
@@ -662,8 +693,11 @@ export async function fsReencaminharProtocoloTransacional(
         destinatarioTipo: destTipo,
         destinatarioNome: input.destinoNome,
         destinatarioTelefone: '+244 923 112 233',
-        direcaoDestinoId: input.destinoId, // Focado EXCLUSIVAMENTE na entidade de destino
+        direcaoDestinoId: input.destinoId,
         direcaoDestinoNome: input.destinoNome,
+        visivelAtendenteGeral: true,
+        analisadoPor: input.operadorNome,
+        analisadoEm: nowStr,
         tipoComunicado: isReencaminhamento ? 'Reencaminhamento de Protocolo' : 'Encaminhamento de Protocolo',
         assunto: input.assunto || `[${(input.tipoPedido || 'Requerimento').toUpperCase()}] ${input.protocoloCodigo}`,
         mensagem: input.mensagem || `Encaminhamento de requerimento do munícipe ${input.cidadaoNome || 'Munícipe'} (${input.cidadaoTelefone || 'Sem tel.'}) do Bairro ${input.cidadaoBairro || 'Cacuaco'}. Obs: ${input.observacao || 'Sem observações adicionais.'}`,

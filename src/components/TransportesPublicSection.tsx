@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { 
   Bus, 
   AlertTriangle, 
@@ -15,7 +15,8 @@ import {
   MapPin,
   Phone,
   User,
-  FileText
+  FileText,
+  AlertCircle
 } from 'lucide-react';
 import { 
   TipoPedidoTransporte, 
@@ -23,6 +24,7 @@ import {
   getStoredTransportRequests,
   TransportRequestItem 
 } from '../data/municipalStore';
+import { scrollToInvalidFormField } from '../utils/formValidation';
 
 interface TransportesPublicSectionProps {
   onShowFeedback?: (msg: string) => void;
@@ -38,6 +40,10 @@ export const TransportesPublicSection: React.FC<TransportesPublicSectionProps> =
   const [distrito, setDistrito] = useState('Cacuaco Sede');
   const [localidade, setLocalidade] = useState('');
   const [descricao, setDescricao] = useState('');
+
+  const formRef = useRef<HTMLFormElement | null>(null);
+  const [formErro, setFormErro] = useState<string | null>(null);
+  const [invalidFieldKey, setInvalidFieldKey] = useState<string | undefined>(undefined);
 
   // Estado pós-submissão
   const [protocoloGerado, setProtocoloGerado] = useState<TransportRequestItem | null>(null);
@@ -80,8 +86,29 @@ export const TransportesPublicSection: React.FC<TransportesPublicSectionProps> =
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!nomeCidadao.trim() || !telefone.trim() || !localidade.trim() || !descricao.trim()) {
-      alert('Por favor, preencha todos os campos obrigatórios do pedido.');
+    setFormErro(null);
+    setInvalidFieldKey(undefined);
+
+    const failValidation = (fieldKey: string, message: string) => {
+      setInvalidFieldKey(fieldKey);
+      setFormErro(message);
+      scrollToInvalidFormField(formRef.current, fieldKey);
+    };
+
+    if (!nomeCidadao.trim()) {
+      failValidation('nome', 'Por favor, informe o Nome do Cidadão / Requerente.');
+      return;
+    }
+    if (!telefone.trim()) {
+      failValidation('telefone', 'Por favor, informe o Telefone / WhatsApp de Contacto.');
+      return;
+    }
+    if (!localidade.trim()) {
+      failValidation('localidade', 'Por favor, informe o Bairro / Localidade / Ponto de Referência.');
+      return;
+    }
+    if (!descricao.trim()) {
+      failValidation('descricao', 'Por favor, descreva a sua solicitação ou ocorrência.');
       return;
     }
 
@@ -121,6 +148,8 @@ export const TransportesPublicSection: React.FC<TransportesPublicSectionProps> =
     setTelefone('');
     setLocalidade('');
     setDescricao('');
+    setFormErro(null);
+    setInvalidFieldKey(undefined);
     setProtocoloGerado(null);
   };
 
@@ -284,7 +313,7 @@ export const TransportesPublicSection: React.FC<TransportesPublicSectionProps> =
               </div>
 
               {/* FORMULÁRIO DE DADOS */}
-              <form onSubmit={handleSubmit} className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-7 space-y-5 shadow-xs">
+              <form ref={formRef} onSubmit={handleSubmit} noValidate className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-7 space-y-5 shadow-xs">
                 <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                   <div className="flex items-center gap-2">
                     <span className="w-6 h-6 rounded-full bg-[#0F52BA] text-white text-xs font-black flex items-center justify-center">
@@ -300,33 +329,47 @@ export const TransportesPublicSection: React.FC<TransportesPublicSectionProps> =
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
+                  <div data-field-key="nome">
                     <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1.5">
                       <User className="w-3.5 h-3.5 text-slate-400" />
                       Nome do Cidadão / Requerente *
                     </label>
                     <input
                       type="text"
-                      required
                       value={nomeCidadao}
-                      onChange={(e) => setNomeCidadao(e.target.value)}
+                      onChange={(e) => {
+                        setNomeCidadao(e.target.value);
+                        if (invalidFieldKey === 'nome') {
+                          setInvalidFieldKey(undefined);
+                          setFormErro(null);
+                        }
+                      }}
                       placeholder="Ex: Manuel Domingos"
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:ring-2 focus:ring-[#0F52BA] focus:bg-white focus:outline-none transition-all"
+                      className={`w-full px-3.5 py-2.5 bg-slate-50 border rounded-xl text-xs text-slate-900 focus:ring-2 focus:ring-[#0F52BA] focus:bg-white focus:outline-none transition-all ${
+                        invalidFieldKey === 'nome' ? 'border-rose-500 ring-2 ring-rose-200 bg-rose-50/40' : 'border-slate-200'
+                      }`}
                     />
                   </div>
 
-                  <div>
+                  <div data-field-key="telefone">
                     <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1.5">
                       <Phone className="w-3.5 h-3.5 text-slate-400" />
                       Telefone / WhatsApp de Contacto *
                     </label>
                     <input
                       type="text"
-                      required
                       value={telefone}
-                      onChange={(e) => setTelefone(e.target.value)}
+                      onChange={(e) => {
+                        setTelefone(e.target.value);
+                        if (invalidFieldKey === 'telefone') {
+                          setInvalidFieldKey(undefined);
+                          setFormErro(null);
+                        }
+                      }}
                       placeholder="Ex: +244 923 000 000"
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:ring-2 focus:ring-[#0F52BA] focus:bg-white focus:outline-none transition-all"
+                      className={`w-full px-3.5 py-2.5 bg-slate-50 border rounded-xl text-xs text-slate-900 focus:ring-2 focus:ring-[#0F52BA] focus:bg-white focus:outline-none transition-all ${
+                        invalidFieldKey === 'telefone' ? 'border-rose-500 ring-2 ring-rose-200 bg-rose-50/40' : 'border-slate-200'
+                      }`}
                     />
                   </div>
 
@@ -346,36 +389,57 @@ export const TransportesPublicSection: React.FC<TransportesPublicSectionProps> =
                     </select>
                   </div>
 
-                  <div>
+                  <div data-field-key="localidade">
                     <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1.5">
                       <MapPin className="w-3.5 h-3.5 text-slate-400" />
                       Bairro / Localidade / Ponto de Referência *
                     </label>
                     <input
                       type="text"
-                      required
                       value={localidade}
-                      onChange={(e) => setLocalidade(e.target.value)}
+                      onChange={(e) => {
+                        setLocalidade(e.target.value);
+                        if (invalidFieldKey === 'localidade') {
+                          setInvalidFieldKey(undefined);
+                          setFormErro(null);
+                        }
+                      }}
                       placeholder="Ex: Paragem da Boa Esperança, Rua Principal"
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:ring-2 focus:ring-[#0F52BA] focus:bg-white focus:outline-none transition-all"
+                      className={`w-full px-3.5 py-2.5 bg-slate-50 border rounded-xl text-xs text-slate-900 focus:ring-2 focus:ring-[#0F52BA] focus:bg-white focus:outline-none transition-all ${
+                        invalidFieldKey === 'localidade' ? 'border-rose-500 ring-2 ring-rose-200 bg-rose-50/40' : 'border-slate-200'
+                      }`}
                     />
                   </div>
                 </div>
 
-                <div>
+                <div data-field-key="descricao">
                   <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1.5">
                     <FileText className="w-3.5 h-3.5 text-slate-400" />
                     Descrição Clara da Solicitação ou Ocorrência *
                   </label>
                   <textarea
                     rows={4}
-                    required
                     value={descricao}
-                    onChange={(e) => setDescricao(e.target.value)}
+                    onChange={(e) => {
+                      setDescricao(e.target.value);
+                      if (invalidFieldKey === 'descricao') {
+                        setInvalidFieldKey(undefined);
+                        setFormErro(null);
+                      }
+                    }}
                     placeholder="Descreva com clareza o pedido, o problema na via, a autorização pretendida ou o motivo da reclamação..."
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:ring-2 focus:ring-[#0F52BA] focus:bg-white focus:outline-none transition-all resize-none"
+                    className={`w-full px-3.5 py-2.5 bg-slate-50 border rounded-xl text-xs text-slate-900 focus:ring-2 focus:ring-[#0F52BA] focus:bg-white focus:outline-none transition-all resize-none ${
+                      invalidFieldKey === 'descricao' ? 'border-rose-500 ring-2 ring-rose-200 bg-rose-50/40' : 'border-slate-200'
+                    }`}
                   />
                 </div>
+
+                {formErro && (
+                  <div className="p-3 bg-rose-50 border border-rose-300 rounded-xl text-xs font-bold text-rose-800 flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+                    <span>{formErro}</span>
+                  </div>
+                )}
 
                 <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-slate-100">
                   <div className="flex items-center gap-2 text-[11px] text-slate-500">
@@ -410,10 +474,9 @@ export const TransportesPublicSection: React.FC<TransportesPublicSectionProps> =
             </p>
           </div>
 
-          <form onSubmit={handleConsultar} className="max-w-md mx-auto flex gap-2">
+          <form onSubmit={handleConsultar} noValidate className="max-w-md mx-auto flex gap-2">
             <input
               type="text"
-              required
               value={buscaProtocolo}
               onChange={(e) => setBuscaProtocolo(e.target.value)}
               placeholder="Ex: TR-2026-0042"

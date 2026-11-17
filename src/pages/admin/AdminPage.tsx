@@ -308,12 +308,18 @@ export const AdminPage: React.FC = () => {
       return naoLidas.filter(c =>
         c.direcaoDestinoId === `atendente_setorial_${myDir}` ||
         isMatchingDirecaoId(c.direcaoDestinoId, myDir) ||
-        isMatchingDirecaoId(c.direcaoDestinoNome, myDir)
+        isMatchingDirecaoId(c.direcaoDestinoNome, myDir) ||
+        isMatchingDirecaoId(c.destinatarioNome, myDir)
       ).length;
     }
 
-    // N6 - Atendente Geral: todas as não lidas
-    return naoLidas.length;
+    // N6 - Atendente Geral: todas as mensagens visíveis ao balcão geral e pedidos setoriais simultâneos
+    return naoLidas.filter(c =>
+      c.visivelAtendenteGeral !== false ||
+      c.destinatarioTipo === 'atendente' ||
+      c.direcaoDestinoId === 'atendimento' ||
+      c.direcaoDestinoId === 'balcao_unico'
+    ).length;
   };
 
   const [comunicadosCount, setComunicadosCount] = useState<number>(getComsCount);

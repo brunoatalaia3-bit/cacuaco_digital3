@@ -357,6 +357,8 @@ export async function apiCriarProtocolo(dados: {
   nomeConselhoAlvo?: string;
   organizacaoRepresentada?: string;
   setorResponsavel?: string;
+  direcaoDestinoId?: string;
+  visivelAtendenteGeral?: boolean;
   status?: string;
 }): Promise<{ sucesso: boolean; id?: any; numeroProtocolo?: string; message?: string }> {
   try {
@@ -415,6 +417,8 @@ export async function apiCriarProtocolo(dados: {
       nomeConselhoAlvo: dados.nomeConselhoAlvo,
       organizacaoRepresentada: dados.organizacaoRepresentada,
       setorResponsavel: dados.setorResponsavel || 'Atendimento Geral ao Munícipe',
+      direcaoDestinoId: dados.direcaoDestinoId,
+      visivelAtendenteGeral: dados.visivelAtendenteGeral ?? true,
       status: dados.status || 'Recebido',
       dataSubmissao: new Date().toLocaleString('pt-PT'),
       anexos: compactAnexos,
@@ -567,8 +571,14 @@ export async function apiEditarProtocolo(dados: {
   resposta_admin?: string;
   respostaOficial?: string;
   respondidoPor?: string;
+  dataResposta?: string;
   setorResponsavel?: string;
   direcaoDestinoId?: string;
+  visivelAtendenteGeral?: boolean;
+  analisadoPor?: string;
+  analisadoEm?: string;
+  encaminhadoPor?: string;
+  dataEncaminhamento?: string;
   encaminhadoPorAtendente?: boolean;
   dadosConvocatoria?: any;
   documentoPdf?: any;
@@ -583,8 +593,13 @@ export async function apiEditarProtocolo(dados: {
         ...(dados.respondidoPor ? { respondidoPor: dados.respondidoPor } : {}),
         ...(dados.setorResponsavel ? { setorResponsavel: dados.setorResponsavel } : {}),
         ...(dados.direcaoDestinoId ? { direcaoDestinoId: dados.direcaoDestinoId } : {}),
+        ...(dados.visivelAtendenteGeral !== undefined ? { visivelAtendenteGeral: dados.visivelAtendenteGeral } : {}),
+        ...(dados.analisadoPor ? { analisadoPor: dados.analisadoPor } : {}),
+        ...(dados.analisadoEm ? { analisadoEm: dados.analisadoEm } : {}),
+        ...(dados.encaminhadoPor ? { encaminhadoPor: dados.encaminhadoPor } : {}),
+        ...(dados.dataEncaminhamento ? { dataEncaminhamento: dados.dataEncaminhamento } : {}),
         ...(dados.encaminhadoPorAtendente !== undefined ? { encaminhadoPorAtendente: dados.encaminhadoPorAtendente } : {}),
-        dataResposta: new Date().toLocaleString('pt-PT'),
+        dataResposta: dados.dataResposta || new Date().toLocaleString('pt-PT'),
         ...(dados.dadosConvocatoria ? { dadosConvocatoria: dados.dadosConvocatoria } : {}),
         ...(dados.documentoPdf ? { documentoPdf: dados.documentoPdf } : {}),
         ...(dados.historicoTramitacao ? { historicoTramitacao: dados.historicoTramitacao } : {})
@@ -604,6 +619,10 @@ export async function apiEditarProtocolo(dados: {
         respostaOficial: dados.resposta_admin || dados.respostaOficial || found.respostaOficial,
         respondidoPor: dados.respondidoPor || found.respondidoPor,
         setorResponsavel: dados.setorResponsavel || found.setorResponsavel,
+        ...(dados.direcaoDestinoId ? { direcaoDestinoId: dados.direcaoDestinoId } : {}),
+        ...(dados.visivelAtendenteGeral !== undefined ? { visivelAtendenteGeral: dados.visivelAtendenteGeral } : {}),
+        ...(dados.analisadoPor ? { analisadoPor: dados.analisadoPor } : {}),
+        ...(dados.analisadoEm ? { analisadoEm: dados.analisadoEm } : {}),
         dataResposta: new Date().toLocaleString('pt-PT'),
         ...(dados.dadosConvocatoria ? { dadosConvocatoria: dados.dadosConvocatoria } : {}),
         ...(dados.documentoPdf ? { documentoPdf: dados.documentoPdf } : {}),

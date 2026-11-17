@@ -381,6 +381,9 @@ export interface ComunicadoInstitucional {
 
   status: 'Recebido' | 'Em Análise' | 'Despachado' | 'Arquivado' | 'Enviado por SMS';
   lido?: boolean;
+  visivelAtendenteGeral?: boolean;
+  analisadoPor?: string;
+  analisadoEm?: string;
   despachoOficial?: {
     data?: string;
     responsavel?: string;

@@ -64,11 +64,16 @@ interface DocumentoProtocoloItem {
   protocoloNum: string;
   titulo: string;
   cidadaoNome?: string;
+  cidadaoTelefone?: string;
+  distritoBairro?: string;
   dataHora: string;
   remetenteNome: string;
   remetenteCargo?: string;
   destinatarioNome: string;
   atendenteNome?: string;
+  analisadoPor?: string;
+  analisadoEm?: string;
+  dadosCriacaoEntidade?: CitizenProtocol['dadosCriacaoEntidade'];
   mensagem: string;
   status: string;
   statusColor: 'yellow' | 'green' | 'blue' | 'slate';
@@ -101,6 +106,23 @@ interface DocumentoProtocoloItem {
   rawComunicado?: ComunicadoInstitucional;
   rawProtocol?: CitizenProtocol;
 }
+
+const extractCanonicalProtocolKeyFromText = (...candidates: Array<string | undefined | null>): string => {
+  for (const raw of candidates) {
+    if (!raw) continue;
+    const match = raw.match(/(?:PROT|CMPC)-\d{4}-\d+/i);
+    if (match) {
+      const norm = normalizeProtocolCode(match[0]);
+      if (norm) return norm;
+    }
+  }
+  for (const raw of candidates) {
+    if (!raw) continue;
+    const norm = normalizeProtocolCode(raw);
+    if (norm) return norm;
+  }
+  return '';
+};
 
 export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
   direcaoFiltroId,
@@ -167,6 +189,7 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
   const [formPdf, setFormPdf] = useState<{ id?: string; nome: string; tamanho: string; dataUrl: string } | null>(null);
   const [formDocAnexo, setFormDocAnexo] = useState<{ id?: string; nome: string; tamanho: string; dataUrl: string } | null>(null);
   const [formError, setFormError] = useState<string>('');
+  const [modalActionError, setModalActionError] = useState<string>('');
   const [isSending, setIsSending] = useState<boolean>(false);
   const [feedbackSuccess, setFeedbackSuccess] = useState<string>('');
 
@@ -656,6 +679,7 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
   // Abrir Modal de Convocatória Presencial
   const handleOpenConvocar = (item: DocumentoProtocoloItem) => {
     setConvItem(item);
+    setModalActionError('');
     const d = new Date();
     d.setDate(d.getDate() + 3);
     const ano = d.getFullYear();
@@ -675,7 +699,24 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
   // Submeter Convocatória Oficial por SMS e/ou E-mail
   const handleSalvarConvocar = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!convItem || !convData.trim()) return;
+    setModalActionError('');
+    if (!convItem) return;
+    if (!convData.trim()) {
+      setModalActionError('Por favor, indique a Data Marcada para Comparecência.');
+      return;
+    }
+    if (!convHorario.trim()) {
+      setModalActionError('Por favor, indique o Horário de Atendimento.');
+      return;
+    }
+    if (!convLocal.trim()) {
+      setModalActionError('Por favor, indique o Gabinete / Local de Atendimento.');
+      return;
+    }
+    if (convNotificarEmail && !convEmail.trim()) {
+      setModalActionError('Por favor, informe o endereço de E-mail do munícipe ou desmarque a opção de E-mail.');
+      return;
+    }
 
     const protId = convItem.rawProtocol?.id || convItem.rawProtocol?.protocolo || convItem.protocoloNum;
     const res = convocarCidadaoParaAssinatura(
@@ -715,6 +756,7 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
   // Abrir Modal de Despacho / Publicação
   const handleOpenDespacho = (item: DocumentoProtocoloItem) => {
     setSelectedItemForDespacho(item);
+    setModalActionError('');
     setDespachoTexto(item.despachoOficial?.texto || '');
     setNovoStatus(
       isAdminPlataforma
@@ -727,7 +769,12 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
   // Guardar Despacho / Publicação Editorial
   const handleSalvarDespacho = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedItemForDespacho || !despachoTexto.trim()) return;
+    setModalActionError('');
+    if (!selectedItemForDespacho) return;
+    if (!despachoTexto.trim()) {
+      setModalActionError('Por favor, preencha o parecer ou despacho antes de confirmar.');
+      return;
+    }
 
     // Se for Comunicado Institucional
     if (selectedItemForDespacho.rawComunicado) {
@@ -751,6 +798,9 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
         p.respostaOficial = despachoTexto.trim();
         p.respondidoPor = `${userNome} (${userCargo})`;
         p.dataResposta = nowStr;
+        p.analisadoPor = `${userNome} (${userCargo})`;
+        p.analisadoEm = nowStr;
+        p.visivelAtendenteGeral = true;
         p.historicoTramitacao = [
           ...(p.historicoTramitacao || []),
           {
@@ -770,6 +820,9 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
           status: p.status,
           respostaOficial: p.respostaOficial,
           respondidoPor: p.respondidoPor,
+          analisadoPor: p.analisadoPor,
+          analisadoEm: p.analisadoEm,
+          visivelAtendenteGeral: true,
           historicoTramitacao: p.historicoTramitacao
         }).catch(err => console.warn('Aviso ao sincronizar protocolo com Firestore:', err));
 
@@ -787,8 +840,8 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
             destinatarioTipo: 'todos',
             destinatarioNome: `${p.cidadaoNome} (Munícipe)`,
             destinatarioTelefone: p.cidadaoTelefone,
-            direcaoDestinoId: p.setorResponsavel || 'administracao',
-            direcaoDestinoNome: 'Administração Municipal de Cacuaco',
+            direcaoDestinoId: normalizeDirecaoId(p.direcaoDestinoId || p.setorResponsavel || 'administracao') || 'administracao',
+            direcaoDestinoNome: p.setorResponsavel || 'Administração Municipal de Cacuaco',
             tipoComunicado: 'SMS de Notificação de Protocolo',
             assunto: `DESPACHO: ${p.protocolo} - ${p.assunto}`,
             mensagem: smsMensagem,
@@ -797,6 +850,9 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
             cidadaoTelefone: p.cidadaoTelefone,
             cidadaoBairro: p.bairro,
             protocoloOriginal: p.protocolo,
+            visivelAtendenteGeral: true,
+            analisadoPor: `${userNome} (${userCargo})`,
+            analisadoEm: nowStr,
             smsEntregue: true,
             smsOperadora: 'Unitel',
             smsNumeroDestino: p.cidadaoTelefone,
@@ -887,6 +943,7 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
 
       const fotoEstabelecimento = p.fotoUrl || p.dadosCriacaoEntidade?.foto_url || p.dadosCriacaoEntidade?.imagens?.[0];
       const nomeEnt = p.dadosCriacaoEntidade?.nomeEntidade || p.dadosCriacaoEntidade?.nome;
+      const distritoBairro = [p.distrito, p.bairro].filter(Boolean).join(' • ');
 
       list.push({
         id: `cp-${p.id}`,
@@ -894,10 +951,15 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
         protocoloNum: p.protocolo.replace(/^PROT-/, ''),
         titulo: p.assunto,
         cidadaoNome: p.cidadaoNome,
+        cidadaoTelefone: p.cidadaoTelefone,
+        distritoBairro,
         dataHora: p.dataSubmissao,
         remetenteNome: p.cidadaoNome,
         destinatarioNome: p.setorResponsavel || 'Direção Competente',
         atendenteNome,
+        analisadoPor: p.analisadoPor || p.encaminhadoPor || p.respondidoPor,
+        analisadoEm: p.analisadoEm || p.dataEncaminhamento || p.dataResposta,
+        dadosCriacaoEntidade: p.dadosCriacaoEntidade,
         mensagem: p.mensagem,
         status: p.status,
         statusColor: isConvocado ? 'green' : (isDespachado ? 'green' : 'yellow'),
@@ -920,17 +982,16 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
       });
     });
 
-    // 3. Comunicados e Documentos Internos / Protocolos de Atendente
+    // 3. Comunicados e Documentos Internos / Protocolos de Atendente (unificados sem duplicação)
     comunicados.forEach(c => {
-      const isUtente = Boolean(c.cidadaoNome || c.fluxo === 'atendente_para_admin' || c.tipoComunicado === 'SMS Munícipe Redirecionada');
+      const isUtente = Boolean(c.cidadaoNome || c.fluxo === 'atendente_para_admin' || c.tipoComunicado === 'SMS Munícipe Redirecionada' || c.tipoComunicado === 'SMS de Cadastramento Comercial' || c.tipoComunicado === 'SMS de Notificação de Protocolo');
       const protNum = c.protocoloOriginal || c.protocolo?.replace(/^SMS-ATEND-/, '') || c.numeroOficio;
-      const protKey = normalizeProtocolCode(protNum);
+      const protKey = extractCanonicalProtocolKeyFromText(c.protocoloOriginal, c.protocolo, c.numeroOficio, c.assunto);
 
-      // Prevenir duplicação se o protocolo já constar na lista
-      if (isUtente && protKey && seenProtocolKeys.has(protKey)) {
-        const existing = list.find(item => 
-          normalizeProtocolCode(item.protocoloNum) === protKey || 
-          normalizeProtocolCode(item.rawProtocol?.protocolo) === protKey
+      // Unificar na mesma SMS/cartão sempre que o código canónico já existir (evita SMS duplicados)
+      if (protKey && seenProtocolKeys.has(protKey)) {
+        const existing = list.find(item =>
+          extractCanonicalProtocolKeyFromText(item.protocoloNum, item.rawProtocol?.protocolo, item.titulo) === protKey
         );
         if (existing) {
           if (c.direcaoDestinoNome && (!existing.destinatarioNome || existing.destinatarioNome === 'Direção Competente')) {
@@ -943,17 +1004,33 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
               data: c.despachoOficial.dataDespacho || c.despachoOficial.data
             };
           }
+          if (!existing.analisadoPor && (c.analisadoPor || c.despachoOficial?.despachadoPor || c.despachoOficial?.responsavel)) {
+            existing.analisadoPor = c.analisadoPor || c.despachoOficial?.despachadoPor || c.despachoOficial?.responsavel;
+            existing.analisadoEm = c.analisadoEm || c.despachoOficial?.dataDespacho || c.despachoOficial?.data;
+          }
           if (!existing.rawComunicado) {
             existing.rawComunicado = c;
           }
           if (!existing.documentoAnexo && c.documentoAnexo) {
             existing.documentoAnexo = c.documentoAnexo;
           }
+          if (!existing.fichaOficialPdf && c.fichaOficialPdf) {
+            existing.fichaOficialPdf = c.fichaOficialPdf;
+          }
+          if (!existing.fotoUrl && c.fotoUrl) {
+            existing.fotoUrl = c.fotoUrl;
+          }
+          if (!existing.cidadaoTelefone && (c.cidadaoTelefone || c.remetenteTelefone)) {
+            existing.cidadaoTelefone = c.cidadaoTelefone || c.remetenteTelefone;
+          }
         }
         return;
       }
 
       if (protKey) seenProtocolKeys.add(protKey);
+
+      const analisadoPorCom = c.analisadoPor || c.despachoOficial?.despachadoPor || c.despachoOficial?.responsavel;
+      const analisadoEmCom = c.analisadoEm || c.despachoOficial?.dataDespacho || c.despachoOficial?.data;
 
       if (isUtente) {
         const isDespachado = c.status === 'Despachado';
@@ -967,10 +1044,14 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
           protocoloNum: protNum,
           titulo: c.assunto.replace(/^SMS URGENTE REDIRECIONADA:\s*/i, '').replace(/^SMS REDIRECIONADA:\s*/i, ''),
           cidadaoNome: c.cidadaoNome || 'Munícipe de Cacuaco',
+          cidadaoTelefone: c.cidadaoTelefone || c.remetenteTelefone || c.destinatarioTelefone,
+          distritoBairro: c.cidadaoBairro,
           dataHora: `${c.dataEnvio}${c.horaEnvio ? `, ${c.horaEnvio}` : ''}`,
           remetenteNome: c.cidadaoNome || c.remetenteNome,
           destinatarioNome: c.direcaoDestinoNome,
           atendenteNome: c.atendenteOrigemNome ? `${c.atendenteOrigemNome} (Atendente Balcão Único)` : c.remetenteNome,
+          analisadoPor: analisadoPorCom,
+          analisadoEm: analisadoEmCom,
           mensagem: c.mensagem || 'Requerimento com documentação conferida.',
           status: c.status,
           statusColor: isDespachado ? 'green' : 'yellow',
@@ -1012,10 +1093,14 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
           tipoFluxo: 'interno',
           protocoloNum: c.protocolo || c.numeroOficio,
           titulo: c.assunto,
+          cidadaoTelefone: c.cidadaoTelefone || c.remetenteTelefone || c.destinatarioTelefone,
+          distritoBairro: c.cidadaoBairro,
           dataHora: `${c.dataEnvio}${c.horaEnvio ? `, ${c.horaEnvio}` : ''}`,
           remetenteNome: c.direcaoOrigemNome || c.remetenteNome,
           remetenteCargo: c.remetenteCargo,
           destinatarioNome: c.destinatarioNome || c.direcaoDestinoNome,
+          analisadoPor: analisadoPorCom,
+          analisadoEm: analisadoEmCom,
           mensagem: c.mensagem || 'Comunicação oficial interna expedida.',
           status: c.status,
           statusColor: isDespachado ? 'green' : 'blue',
@@ -1192,13 +1277,14 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
           return false;
         }
 
-        // Atendente Geral: recebe protocolos gerais, contactos de cidadãos e mensagens ao balcão geral
+        // Atendente Geral: recebe protocolos gerais, contactos de cidadãos e mensagens roteadas ao balcão geral
         if (item.tipoFluxo === 'protocolo_utente') {
-          return true;
+          return item.rawProtocol?.visivelAtendenteGeral !== false;
         }
         if (item.tipoFluxo === 'interno') {
           const c = item.rawComunicado;
           return Boolean(
+            c?.visivelAtendenteGeral === true ||
             c?.destinatarioTipo === 'atendente' ||
             c?.destinatarioTipo === 'balcao_unico' ||
             c?.destinatarioTipo === 'todos' ||
@@ -1690,14 +1776,14 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
               : (item.statusLabel.toLowerCase().includes('encaminhado') ? 'Encaminhado' : item.statusLabel);
 
             return (
-              <div key={item.id} className="p-3.5 sm:p-4 hover:bg-slate-50/60 transition-colors space-y-2">
+              <div key={item.id} className="p-3.5 sm:p-4 hover:bg-slate-50/60 transition-colors space-y-2.5">
                 
-                {/* LINHA 1: TÍTULO À ESQUERDA | STATUS À DIREITA */}
-                <div className="flex items-start sm:items-center justify-between gap-3">
+                {/* CABEÇALHO DA SMS: PROTOCOLO + TÍTULO + SINAL DE ANÁLISE / ESTADO */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     {item.tipoFluxo === 'protocolo_utente' ? (
                       <>
-                        <span className="font-mono text-xs sm:text-sm font-bold text-slate-900 shrink-0">
+                        <span className="font-mono text-xs sm:text-sm font-bold text-[#1054A3] tabular-nums shrink-0">
                           #{item.protocoloNum}
                         </span>
                         <h3 className="text-xs sm:text-sm font-bold text-slate-900 truncate" title={item.titulo}>
@@ -1711,51 +1797,144 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
                     )}
                   </div>
 
-                  {/* Badge de Status à direita */}
-                  <span className="px-2.5 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 text-slate-800 border border-slate-200 shrink-0 whitespace-nowrap">
-                    {statusBadgeText}
-                  </span>
+                  <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                    {(() => {
+                      const analiseAutor = item.analisadoPor || item.despachoOficial?.responsavel;
+                      const foiEncaminhado = Boolean(item.rawProtocol?.encaminhadoPor || item.rawProtocol?.status === 'Encaminhado');
+                      if (analiseAutor) {
+                        return (
+                          <span
+                            className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 whitespace-nowrap"
+                            title={item.analisadoEm ? `Registado em ${item.analisadoEm}` : undefined}
+                          >
+                            {foiEncaminhado ? `Analisado / Encaminhado por ${analiseAutor}` : `Analisado por ${analiseAutor}`}
+                          </span>
+                        );
+                      }
+                      if (foiEncaminhado) {
+                        return (
+                          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-50 text-blue-800 border border-blue-200 whitespace-nowrap">
+                            Encaminhado para {formatDestinatarioName(item.destinatarioNome)}
+                          </span>
+                        );
+                      }
+                      return (
+                        <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">
+                          Aguarda Análise
+                        </span>
+                      );
+                    })()}
+
+                    <span className="px-2.5 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 text-slate-800 border border-slate-200 whitespace-nowrap">
+                      {statusBadgeText}
+                    </span>
+                  </div>
                 </div>
 
-                {/* LINHA 2: METADADOS À ESQUERDA | BOTÕES [ PDF ] [ Responder ] À DIREITA */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
-                  {/* Metadados à esquerda */}
-                  <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-1.5 min-w-0">
-                    {item.tipoFluxo === 'protocolo_utente' ? (
-                      <>
-                        <span>Munícipe:</span>
-                        <strong className="text-slate-800 font-semibold">{formatMunicipeName(item.cidadaoNome)}</strong>
-                        <span className="text-slate-300">•</span>
-                        <span>Validação:</span>
-                        <strong className="text-slate-800 font-semibold">{formatAtendenteName(item.atendenteNome)}</strong>
-                        <span className="text-slate-300">•</span>
-                        <span className="text-slate-500">{formatCleanDate(item.dataHora)}</span>
-                        {item.rawProtocol?.dadosConvocatoria?.dataComparência && (
-                          <>
-                            <span className="text-slate-300">•</span>
-                            <span className="text-[10px] bg-emerald-50 text-emerald-800 font-bold px-2 py-0.5 rounded border border-emerald-300 inline-flex items-center gap-1">
-                              <Smartphone className="w-3 h-3 text-emerald-600" />
-                              <span>Comparecer: {item.rawProtocol.dadosConvocatoria.dataComparência} ({item.rawProtocol.dadosConvocatoria.horario || '09:30'})</span>
-                            </span>
-                          </>
-                        )}
-                      </>
-                    ) : (
-                      <>
-                        <span>De:</span>
-                        <strong className="text-slate-800 font-semibold">{formatRemetenteName(item.remetenteNome)}</strong>
-                        <span className="text-slate-300">•</span>
-                        <span>Para:</span>
-                        <strong className="text-slate-800 font-semibold">{formatDestinatarioName(item.destinatarioNome)}</strong>
-                        <span className="text-slate-300">•</span>
-                        <span className="text-slate-500">{formatCleanDate(item.dataHora)}</span>
-                      </>
+                {/* TOPO DA SMS ÚNICA: DADOS ESTRUTURADOS DO FORMULÁRIO */}
+                <div className="bg-slate-50/90 border border-slate-200/80 rounded-lg p-2.5 space-y-1.5 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-3 gap-y-1 text-[11px]">
+                    <div className="truncate">
+                      <span className="text-slate-500">{item.tipoFluxo === 'protocolo_utente' ? 'Requerente: ' : 'De: '}</span>
+                      <strong className="text-slate-900">
+                        {item.tipoFluxo === 'protocolo_utente' ? formatMunicipeName(item.cidadaoNome) : formatRemetenteName(item.remetenteNome)}
+                      </strong>
+                    </div>
+                    <div className="truncate">
+                      <span className="text-slate-500">Direção / Destino: </span>
+                      <strong className="text-slate-800">{formatDestinatarioName(item.destinatarioNome)}</strong>
+                    </div>
+                    {item.cidadaoTelefone && (
+                      <div className="truncate tabular-nums">
+                        <span className="text-slate-500">Contacto: </span>
+                        <strong className="text-slate-800">{item.cidadaoTelefone}</strong>
+                      </div>
+                    )}
+                    <div className="truncate tabular-nums">
+                      <span className="text-slate-500">Data: </span>
+                      <strong className="text-slate-700">{formatCleanDate(item.dataHora)}</strong>
+                    </div>
+                    {item.distritoBairro && (
+                      <div className="truncate">
+                        <span className="text-slate-500">Localização: </span>
+                        <strong className="text-slate-800">{item.distritoBairro}</strong>
+                      </div>
+                    )}
+                    {item.dadosCriacaoEntidade?.nomeEntidade && (
+                      <div className="truncate">
+                        <span className="text-slate-500">Entidade: </span>
+                        <strong className="text-slate-900">{item.dadosCriacaoEntidade.nomeEntidade}</strong>
+                      </div>
+                    )}
+                    {item.dadosCriacaoEntidade?.nif && (
+                      <div className="truncate tabular-nums">
+                        <span className="text-slate-500">NIF / Alvará: </span>
+                        <strong className="text-slate-800">{item.dadosCriacaoEntidade.nif}</strong>
+                      </div>
+                    )}
+                    {item.dadosCriacaoEntidade?.indicadorPrincipal?.valor && (
+                      <div className="truncate tabular-nums">
+                        <span className="text-slate-500">{item.dadosCriacaoEntidade.indicadorPrincipal.rotulo}: </span>
+                        <strong className="text-slate-800">{item.dadosCriacaoEntidade.indicadorPrincipal.valor}</strong>
+                      </div>
                     )}
                   </div>
 
-                  {/* Botões à direita */}
-                  <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto flex-wrap sm:flex-nowrap">
-                    {/* Botão Convocar p/ Assinatura (SMS) exclusivo para protocolos de munícipes */}
+                  {item.mensagem && (
+                    <p className="text-[11px] text-slate-600 line-clamp-2 pt-1 border-t border-slate-200/70 leading-relaxed">
+                      {item.mensagem}
+                    </p>
+                  )}
+
+                  {item.rawProtocol?.dadosConvocatoria?.dataComparência && (
+                    <div className="pt-1">
+                      <span className="text-[10px] bg-emerald-50 text-emerald-800 font-bold px-2 py-0.5 rounded border border-emerald-300 inline-flex items-center gap-1 tabular-nums">
+                        <Smartphone className="w-3 h-3 text-emerald-600" />
+                        <span>Comparecer: {item.rawProtocol.dadosConvocatoria.dataComparência} ({item.rawProtocol.dadosConvocatoria.horario || '09:30'})</span>
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {/* EM BAIXO NA MESMA SMS: BOTÕES PDF SEPARADOS + AÇÕES */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-0.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadFichaOficial(item)}
+                      className="px-2.5 py-1 bg-white hover:bg-slate-100 text-[#1054A3] text-xs font-semibold rounded-md border border-slate-300 flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
+                      title="Descarregar Ficha Oficial Timbrada do Município (dados do formulário) em PDF"
+                    >
+                      <FileText className="w-3.5 h-3.5 text-[#1054A3]" />
+                      <span>Ficha Oficial (PDF)</span>
+                    </button>
+
+                    {getAnexosDoItem(item).map((anx, anxIdx) => (
+                      <button
+                        key={`${item.id}-anx-btn-${anxIdx}`}
+                        type="button"
+                        onClick={() => handleDownloadDocEnviado(item, anx)}
+                        className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-semibold rounded-md border border-amber-300 flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs max-w-[200px]"
+                        title={`Descarregar anexo separado: ${anx.nome}`}
+                      >
+                        <FileDown className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                        <span className="truncate">{anx.nome || `Doc. Anexo ${anxIdx + 1}`}</span>
+                      </button>
+                    ))}
+
+                    {item.fotoUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPhotoModal({ url: item.fotoUrl!, titulo: item.nomeEntidade || item.titulo })}
+                        className="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold rounded-md border border-slate-300 flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
+                      >
+                        <ImageIcon className="w-3.5 h-3.5 text-slate-500" />
+                        <span>Foto</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1.5 flex-wrap shrink-0">
                     {item.tipoFluxo === 'protocolo_utente' && (
                       <button
                         type="button"
@@ -1767,32 +1946,6 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
                         <span>Convocar p/ Assinatura (SMS)</span>
                       </button>
                     )}
-
-                    {(() => {
-                      const anexosItem = getAnexosDoItem(item);
-                      if (anexosItem.length === 0) return null;
-                      return (
-                        <button
-                          type="button"
-                          onClick={() => handleDownloadDocEnviado(item)}
-                          className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-semibold rounded-md border border-amber-300 flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
-                          title={`Descarregar documento(s) anexado(s) pelo requerente: ${anexosItem.map(a => a.nome).join(', ')}`}
-                        >
-                          <FileDown className="w-3.5 h-3.5 text-amber-700" />
-                          <span>{anexosItem.length > 1 ? `Docs. Enviados (${anexosItem.length})` : 'Doc. Enviado'}</span>
-                        </button>
-                      );
-                    })()}
-
-                    <button
-                      type="button"
-                      onClick={() => handleDownloadFichaOficial(item)}
-                      className="px-2.5 py-1 bg-white hover:bg-slate-100 text-[#1054A3] text-xs font-semibold rounded-md border border-slate-300 flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
-                      title="Descarregar Ficha Oficial Timbrada do Município (dados do formulário) em PDF"
-                    >
-                      <FileText className="w-3.5 h-3.5 text-[#1054A3]" />
-                      <span>Ficha Oficial</span>
-                    </button>
 
                     {isAdminPlataforma ? (
                       <button
@@ -1818,7 +1971,7 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
                       type="button"
                       onClick={() => toggleNote(item.id)}
                       className="px-2 py-1 bg-white hover:bg-slate-100 text-slate-600 text-xs font-medium rounded-md border border-slate-300 flex items-center gap-1 cursor-pointer transition-colors"
-                      title="Clique para ler ou ocultar o conteúdo / SMS"
+                      title="Clique para ler ou ocultar os detalhes completos"
                     >
                       <MessageSquare className="w-3.5 h-3.5 text-slate-400" />
                       {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
@@ -2022,7 +2175,7 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
             </div>
 
             {/* Form */}
-            <form onSubmit={handleSubmitEnvio} className="flex flex-col flex-1 overflow-hidden">
+            <form onSubmit={handleSubmitEnvio} noValidate className="flex flex-col flex-1 overflow-hidden">
               <div className="p-4 sm:p-5 space-y-3.5 text-xs overflow-y-auto flex-1">
                 {formError && (
                   <div className="p-2.5 bg-red-50 border border-red-200 rounded-lg text-red-700 font-medium flex items-center gap-2">
@@ -2068,7 +2221,6 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
                       </label>
                       <input
                         type="text"
-                        required
                         placeholder="Ex: João Domingos"
                         value={formCidadaoNome}
                         onChange={(e) => setFormCidadaoNome(e.target.value)}
@@ -2142,7 +2294,6 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
                   </label>
                   {formDestinatario === 'admin_auxiliar' ? (
                     <select
-                      required
                       value={formAssunto}
                       onChange={(e) => setFormAssunto(e.target.value)}
                       className="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 font-bold focus:outline-none focus:border-[#1054A3] focus:bg-white text-xs"
@@ -2156,7 +2307,6 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
                   ) : (
                     <input
                       type="text"
-                      required
                       placeholder={formWorkflowTipo === 'protocolo_utente' ? "Ex: Requerimento de Licença de Obra" : "Ex: Relatório Trimestral da Saúde"}
                       value={formAssunto}
                       onChange={(e) => setFormAssunto(e.target.value)}
@@ -2393,8 +2543,15 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
               </button>
             </div>
 
-            <form onSubmit={handleSalvarConvocar} className="flex flex-col flex-1 overflow-hidden">
+            <form onSubmit={handleSalvarConvocar} noValidate className="flex flex-col flex-1 overflow-hidden">
               <div className="p-4 sm:p-5 space-y-3.5 text-xs overflow-y-auto flex-1">
+                {modalActionError && (
+                  <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-lg text-rose-700 font-semibold flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{modalActionError}</span>
+                  </div>
+                )}
+
                 {/* Resumo do Requerente */}
                 <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-700 space-y-1">
                   <div className="flex items-center justify-between border-b border-slate-200 pb-1.5 mb-1">
@@ -2422,7 +2579,6 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
                     </label>
                     <input
                       type="text"
-                      required
                       value={convData}
                       onChange={(e) => setConvData(e.target.value)}
                       placeholder="Ex: 15/10/2026"
@@ -2436,7 +2592,6 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
                     </label>
                     <input
                       type="text"
-                      required
                       value={convHorario}
                       onChange={(e) => setConvHorario(e.target.value)}
                       placeholder="Ex: 09:30"
@@ -2452,7 +2607,6 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
                   </label>
                   <input
                     type="text"
-                    required
                     value={convLocal}
                     onChange={(e) => setConvLocal(e.target.value)}
                     className="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-emerald-600"
@@ -2466,7 +2620,6 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
                   </label>
                   <input
                     type="text"
-                    required
                     value={convDocs}
                     onChange={(e) => setConvDocs(e.target.value)}
                     className="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-emerald-600"
@@ -2480,7 +2633,6 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
                   </label>
                   <textarea
                     rows={3}
-                    required
                     value={convParecer}
                     onChange={(e) => setConvParecer(e.target.value)}
                     className="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-emerald-600 resize-none"
@@ -2512,7 +2664,6 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
                       <div className="pl-6 pt-1">
                         <input
                           type="email"
-                          required={convNotificarEmail}
                           placeholder="exemplo@gmail.com ou email.do.municipe@gmail.com"
                           value={convEmail}
                           onChange={(e) => setConvEmail(e.target.value)}
@@ -2584,8 +2735,15 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
               </button>
             </div>
 
-            <form onSubmit={handleSalvarDespacho} className="flex flex-col flex-1 overflow-hidden">
+            <form onSubmit={handleSalvarDespacho} noValidate className="flex flex-col flex-1 overflow-hidden">
               <div className="p-4 sm:p-5 space-y-3.5 text-xs overflow-y-auto flex-1">
+                {modalActionError && (
+                  <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-lg text-rose-700 font-semibold flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{modalActionError}</span>
+                  </div>
+                )}
+
                 <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-200 text-[11px] space-y-1 text-slate-600">
                   <p>
                     <strong>Origem:</strong> {selectedItemForDespacho.cidadaoNome ? `Munícipe ${selectedItemForDespacho.cidadaoNome}` : selectedItemForDespacho.remetenteNome}
@@ -2633,14 +2791,16 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
                   </label>
                   <textarea
                     rows={4}
-                    required
                     placeholder={
                       isAdminPlataforma
                         ? 'Ex: Comunicado e fotos inseridos no portal municipal com sucesso. Notícia disponível na secção oficial.'
                         : 'Ex: Documento rececionado e validado. Providenciar reforço da fiscalização sanitária.'
                     }
                     value={despachoTexto}
-                    onChange={(e) => setDespachoTexto(e.target.value)}
+                    onChange={(e) => {
+                      setDespachoTexto(e.target.value);
+                      if (modalActionError) setModalActionError('');
+                    }}
                     className="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:border-[#1054A3] focus:bg-white resize-none"
                   />
                 </div>

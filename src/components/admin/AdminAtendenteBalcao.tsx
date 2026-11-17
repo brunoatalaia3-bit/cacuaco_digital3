@@ -59,7 +59,7 @@ import { ComunicadoInstitucional } from '../../types';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import { apiEditarProtocolo, apiReencaminharProtocoloTransacional } from '../../services/apiConfig';
-import { deduplicateProtocols, sortByArrivalOrder } from '../../utils/protocolDeduplication';
+import { deduplicateProtocols, sortByArrivalOrder, normalizeProtocolCode } from '../../utils/protocolDeduplication';
 import { usePagination } from '../../hooks/usePagination';
 import { PaginationControls } from '../common/PaginationControls';
 import { FichaInstitucionalResponsiva } from '../common/FichaInstitucionalResponsiva';
@@ -94,13 +94,28 @@ interface ItemDocumentoUnificado {
   status: string;
   prioridade?: string;
   mensagem: string;
+  analisadoPor?: string;
+  analisadoEm?: string;
+  cidadaoTelefone?: string;
+  cidadaoEmail?: string;
+  distritoBairro?: string;
+  dadosCriacaoEntidade?: CitizenProtocol['dadosCriacaoEntidade'];
   rawProtocol?: CitizenProtocol;
   rawComunicado?: ComunicadoInstitucional;
+  linkedComunicado?: ComunicadoInstitucional;
   documentoPdf?: { nome: string; dataUrl?: string };
   documentoAnexo?: { nome: string; dataUrl?: string };
   fotoUrl?: string;
   fotos: FotoExtraidaBalcao[];
 }
+
+const extractCanonicalProtocolKey = (rawCode?: string, assunto?: string): string => {
+  const clean = normalizeProtocolCode(rawCode);
+  if (clean && /^(?:PROT|CMPC|202\d)/.test(clean)) return clean;
+  const match = `${rawCode || ''} ${assunto || ''}`.match(/(?:PROT|CMPC)-\d{4}-\d+/i);
+  if (match) return normalizeProtocolCode(match[0]);
+  return clean;
+};
 
 export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
   userRole = 'atendimento_municipe',
@@ -173,7 +188,7 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
       console.warn('Escuta em tempo real de protocolos:', err);
     });
 
-    const unsubCom = onSnapshot(collection(db, 'comunicados'), (snapshot) => {
+    const unsubCom = onSnapshot(collection(db, 'comunicados_institucionais'), (snapshot) => {
       if (!snapshot.empty) {
         const firestoreComs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as ComunicadoInstitucional[];
         setComunicados(firestoreComs);
@@ -236,21 +251,53 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
     return 0;
   };
 
-  // Mapeamento e unificação de todos os itens nos 4 eixos orgânicos
+  // Mapeamento e unificação de todos os itens num único cartão por requerimento/SMS
   const todosItensUnificados = useMemo<ItemDocumentoUnificado[]>(() => {
     const lista: ItemDocumentoUnificado[] = [];
+    const comsByProtKey = new Map<string, ComunicadoInstitucional[]>();
+    const consumedComIds = new Set<string>();
 
-    // 1. Processar Protocolos de Cidadãos
+    comunicados.forEach(c => {
+      const k = extractCanonicalProtocolKey(c.protocoloOriginal || c.protocolo || c.numeroOficio, c.assunto);
+      if (k) {
+        const arr = comsByProtKey.get(k) || [];
+        arr.push(c);
+        comsByProtKey.set(k, arr);
+      }
+    });
+
+    const isPlaceholderDataUrl = (url?: string) =>
+      !url ||
+      url.length < 1500 ||
+      url.includes('JVBERi0xLjQKJcTl8uXrp/Og0MTGCjQgMCBvYmoKPDwKL0NyZWF0b3IgKFBvcnRhbCBNdW5pY2lwYWwgZGUgQ2FjdWFjby');
+
+    // 1. Processar Protocolos de Cidadãos e fundir com os Comunicados SMS associados pelo código canónico
     protocolos.forEach(p => {
+      const protKey = extractCanonicalProtocolKey(p.protocolo || p.id, p.assunto);
+      const linkedComs = protKey ? (comsByProtKey.get(protKey) || []) : [];
+
       if (isSectoral && direcaoId) {
+        const normDir = normalizeDirecaoId(direcaoId);
         const matchesDir =
           matchesProtocolToDirecao(p, direcaoId) ||
           isMatchingDirecaoId(p.direcaoDestinoId, direcaoId) ||
-          isMatchingDirecaoId(p.setorResponsavel, direcaoId);
+          isMatchingDirecaoId(p.setorResponsavel, direcaoId) ||
+          linkedComs.some(c =>
+            isMatchingDirecaoId(c.direcaoDestinoId, direcaoId) ||
+            isMatchingDirecaoId(c.direcaoOrigemId, direcaoId) ||
+            isMatchingDirecaoId(c.direcaoDestinoNome, direcaoId) ||
+            (c.direcaoDestinoId || '').toLowerCase().trim() === `atendente_setorial_${normDir}`
+          );
         if (!matchesDir) return;
+      } else {
+        if (p.visivelAtendenteGeral === false) return;
       }
 
-      let cat: 'orgao' | 'conselhos' | 'contactos' = 'contactos';
+      linkedComs.forEach(c => consumedComIds.add(c.id));
+      const latestCom = linkedComs[0];
+      const comWithDespacho = linkedComs.find(c => Boolean(c.despachoOficial?.texto || c.despachoOficial?.despachoTexto || c.analisadoPor));
+
+      let cat: 'sms_direccoes' | 'orgao' | 'conselhos' | 'contactos' = 'contactos';
       let label = 'Contactos';
 
       if (isCmpc(p)) {
@@ -259,12 +306,14 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
       } else if (isConselho(p)) {
         cat = 'conselhos';
         label = 'Conselhos Municipais';
+      } else if (
+        p.dadosCriacaoEntidade ||
+        p.canalOrigem === 'cadastramento' ||
+        (p.direcaoDestinoId && !['atendente_geral', 'atendimento', 'admin_geral'].includes(p.direcaoDestinoId))
+      ) {
+        cat = 'sms_direccoes';
+        label = 'SMS & Requerimentos de Direção';
       }
-
-      const isPlaceholderDataUrl = (url?: string) =>
-        !url ||
-        url.length < 1500 ||
-        url.includes('JVBERi0xLjQKJcTl8uXrp/Og0MTGCjQgMCBvYmoKPDwKL0NyZWF0b3IgKFBvcnRhbCBNdW5pY2lwYWwgZGUgQ2FjdWFjby');
 
       const entPdf = p.dadosCriacaoEntidade?.documentoPdf;
       const nonFichaEntPdf = entPdf && !entPdf.nome.toLowerCase().includes('ficha') && !isPlaceholderDataUrl(entPdf.dataUrl)
@@ -274,12 +323,31 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
         ? p.documentoPdf
         : undefined;
 
-      const docAnexo = p.documentoAnexo || (p.anexos && p.anexos.length > 0 ? {
-        nome: p.anexos[0].nomeOriginal,
-        dataUrl: p.anexos[0].urlPreview
-      } : (nonFichaEntPdf || nonFichaProtPdf));
+      const docAnexo =
+        p.documentoAnexo ||
+        (p.anexos && p.anexos.length > 0
+          ? { nome: p.anexos[0].nomeOriginal, dataUrl: p.anexos[0].urlPreview }
+          : (nonFichaEntPdf || nonFichaProtPdf || latestCom?.documentoAnexo));
 
-      const fotosExtraidas = extrairFotosItemBalcao(p, undefined);
+      const fotosExtraidas = extrairFotosItemBalcao(p, latestCom);
+      const analisadoPorFinal =
+        p.analisadoPor ||
+        p.respondidoPor ||
+        comWithDespacho?.analisadoPor ||
+        comWithDespacho?.despachoOficial?.responsavel ||
+        comWithDespacho?.despachoOficial?.despachadoPor ||
+        (p.encaminhadoPorAtendente ? (p.historicoTramitacao?.[p.historicoTramitacao.length - 1]?.responsavel || undefined) : undefined);
+      const analisadoEmFinal =
+        p.analisadoEm ||
+        p.dataResposta ||
+        comWithDespacho?.analisadoEm ||
+        comWithDespacho?.despachoOficial?.dataDespacho ||
+        comWithDespacho?.despachoOficial?.data;
+
+      const destinoApresentado =
+        (p.setorResponsavel && p.setorResponsavel !== 'Administração Municipal de Cacuaco' ? p.setorResponsavel : '') ||
+        latestCom?.direcaoDestinoNome ||
+        'Balcão Único de Atendimento ao Munícipe';
 
       lista.push({
         id: `prot-${p.id}`,
@@ -289,22 +357,38 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
         numero: p.protocolo || p.id,
         titulo: p.assunto || 'Requerimento Administrativo',
         remetente: p.cidadaoNome || 'Munícipe',
-        destinatario: p.setorResponsavel || 'Balcão Único de Atendimento ao Munícipe',
+        destinatario: destinoApresentado,
         dataHora: p.dataSubmissao || '2026-11-02',
         timestamp: parseItemDate(p),
         status: p.status || 'Recebido',
         prioridade: p.prioridade || 'Normal',
-        mensagem: p.mensagem || '',
+        mensagem: p.mensagem || latestCom?.mensagem || '',
+        analisadoPor: analisadoPorFinal,
+        analisadoEm: analisadoEmFinal,
+        cidadaoTelefone: p.cidadaoTelefone || latestCom?.cidadaoTelefone,
+        cidadaoEmail: p.cidadaoEmail,
+        distritoBairro: [p.distrito, p.bairro, p.dadosCriacaoEntidade?.rua].filter(Boolean).join(' • '),
+        dadosCriacaoEntidade: p.dadosCriacaoEntidade,
         rawProtocol: p,
-        documentoPdf: p.fichaOficialPdf || p.documentoPdf,
+        linkedComunicado: latestCom,
+        documentoPdf: p.fichaOficialPdf || p.documentoPdf || latestCom?.fichaOficialPdf,
         documentoAnexo: docAnexo,
         fotoUrl: fotosExtraidas[0]?.url || p.fotoUrl || p.dadosCriacaoEntidade?.foto_url || p.dadosCriacaoEntidade?.imagens?.[0],
         fotos: fotosExtraidas
       });
     });
 
-    // 2. Processar Comunicados e SMS Institucionais
+    // 2. Processar Comunicados e SMS Institucionais que ainda não pertencem a nenhum protocolo já listado (sem duplicar)
+    const seenOrphanComKeys = new Set<string>();
     comunicados.forEach(c => {
+      if (consumedComIds.has(c.id)) return;
+
+      const comKey = extractCanonicalProtocolKey(c.protocoloOriginal || c.protocolo || c.numeroOficio, c.assunto);
+      if (comKey && /^(?:PROT|CMPC)-/.test(comKey)) {
+        if (seenOrphanComKeys.has(comKey)) return;
+        seenOrphanComKeys.add(comKey);
+      }
+
       if (isSectoral && direcaoId) {
         const normDir = normalizeDirecaoId(direcaoId);
         const dDest = (c.direcaoDestinoId || '').toLowerCase().trim();
@@ -349,15 +433,19 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
         tipoItem: 'comunicado',
         categoria: cat,
         categoriaLabel: label,
-        numero: c.numeroOficio || c.protocolo || c.id,
-        titulo: c.assunto || 'Comunicado Institucional',
-        remetente: c.remetenteNome || 'Direcção Municipal',
-        destinatario: c.destinatarioNome || userNome,
+        numero: c.protocoloOriginal || c.numeroOficio || c.protocolo || c.id,
+        titulo: (c.assunto || 'Comunicado Institucional').replace(/^REQUERIMENTO:\s*(?:PROT|CMPC)-\d{4}-\d+\s*-\s*/i, ''),
+        remetente: c.cidadaoNome || c.remetenteNome || 'Direcção Municipal',
+        destinatario: c.direcaoDestinoNome || c.destinatarioNome || userNome,
         dataHora: `${c.dataEnvio || ''}${c.horaEnvio ? ', ' + c.horaEnvio : ''}`.trim() || '2026-11-02',
         timestamp: parseItemDate(c),
-        status: c.status || (c.canal === 'sms' ? 'Enviado p/ SMS' : 'Recebido'),
+        status: c.status || (c.canal === 'sms' ? 'Enviado por SMS' : 'Recebido'),
         prioridade: c.urgencia || 'Normal',
         mensagem: c.mensagem || '',
+        analisadoPor: c.analisadoPor || c.despachoOficial?.responsavel || c.despachoOficial?.despachadoPor,
+        analisadoEm: c.analisadoEm || c.despachoOficial?.dataDespacho || c.despachoOficial?.data,
+        cidadaoTelefone: c.cidadaoTelefone || c.remetenteTelefone || c.smsNumeroDestino,
+        distritoBairro: c.cidadaoBairro,
         rawComunicado: c,
         documentoPdf: c.fichaOficialPdf || c.documentoPdf,
         documentoAnexo: c.documentoAnexo || comNonFichaPdf,
@@ -367,7 +455,7 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
     });
 
     // Ordenação unificada: mais recente primeiro (ordem de chegada)
-    return lista.sort((a, b) => b.timestamp - a.timestamp);
+    return sortByArrivalOrder(lista, item => item.dataHora, undefined, true);
   }, [protocolos, comunicados, userNome, isSectoral, direcaoId]);
 
   // Contagens por categoria para os botões simples
@@ -651,15 +739,18 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
         documentoPdf: protocol.dadosCriacaoEntidade?.documentoPdf || protocol.documentoPdf
       });
 
-      // Atualizar lista local
+      // Atualizar lista local com sinal de análise/encaminhamento e visibilidade conjunta garantida
       const updatedList = protocolos.map(p => {
         if (p.id === protocol.id || p.protocolo === protocol.protocolo) {
           return {
             ...p,
             direcaoDestinoId: destinoId,
             setorResponsavel: destinoNome,
+            visivelAtendenteGeral: true,
             status: 'Encaminhado' as const,
             encaminhadoPorAtendente: true,
+            analisadoPor: userNome || 'Atendente Balcão',
+            analisadoEm: nowStr,
             historicoTramitacao: novoHistorico
           };
         }
@@ -692,7 +783,7 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
     }
   };
 
-  // Resposta rápida a SMS / Comunicado
+  // Resposta rápida conjunta (Atendente Geral ou Atendente da Direção) — atualiza protocolo e SMS com sinal de análise
   const handleEnviarRespostaRapida = (item: ItemDocumentoUnificado) => {
     const text = (replyTextMap[item.id] || '').trim();
     if (!text) {
@@ -700,57 +791,132 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
       return;
     }
 
+    const nowStr = new Date().toLocaleDateString('pt-PT') + ' ' + new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
+    const operatorName = userNome || (isSectoral ? `Atendente (${direcaoNome || direcaoId})` : 'Atendente Geral');
     const normDir = isSectoral ? normalizeDirecaoId(direcaoId) : '';
-    const rawCom = item.rawComunicado;
-    const targetDirId = rawCom?.direcaoOrigemId || (isSectoral ? normDir : 'admin_geral');
-    const targetDirNome = rawCom?.direcaoOrigemNome || item.remetente || 'Direção Municipal';
+    const rawCom = item.rawComunicado || item.linkedComunicado;
+    const rawProt = item.rawProtocol;
+    const targetDirId = rawProt?.direcaoDestinoId || rawCom?.direcaoOrigemId || (isSectoral ? normDir : 'admin_geral');
+    const targetDirNome = rawProt?.setorResponsavel || rawCom?.direcaoOrigemNome || item.remetente || 'Direção Municipal';
     const senderDirId = isSectoral ? `atendente_setorial_${normDir}` : 'atendimento';
     const senderDirNome = isSectoral
       ? `Atendente Setorial (${direcaoNome || normDir})`
       : 'Balcão Único / Atendente Geral';
 
-    addComunicadoInstitucional({
-      protocolo: item.numero,
-      assunto: `RE: ${item.titulo}`,
-      mensagem: text,
-      fluxo: 'atendente_para_admin',
-      canal: 'sms',
-      urgencia: 'Normal',
-      remetenteNome: userNome || senderDirNome,
-      remetenteCargo: userCargo || 'Técnico de Atendimento ao Munícipe',
-      remetenteEmail: userEmail || 'atendimento@cacuaco.gov.ao',
-      direcaoOrigemId: senderDirId,
-      direcaoOrigemNome: senderDirNome,
-      destinatarioTipo: targetDirId === 'admin_geral' ? 'admin_geral' : 'direcao',
-      destinatarioNome: targetDirNome,
-      direcaoDestinoId: targetDirId,
-      direcaoDestinoNome: targetDirNome,
-      tipoComunicado: 'Comunicação Oficial',
-      protocoloOriginal: item.numero,
-      smsEntregue: true,
-      smsOperadora: 'Unitel',
-      status: 'Enviado por SMS'
-    });
+    if (rawProt) {
+      const novoHist = [
+        ...(rawProt.historicoTramitacao || []),
+        {
+          data: nowStr,
+          acao: 'Analisado e Respondido pelo Atendimento',
+          responsavel: operatorName,
+          setor: senderDirNome,
+          observacao: text
+        }
+      ];
+      const updatedList = protocolos.map(p =>
+        (p.id === rawProt.id || p.protocolo === rawProt.protocolo)
+          ? {
+              ...p,
+              status: 'Respondido' as const,
+              respostaOficial: text,
+              respondidoPor: operatorName,
+              dataResposta: nowStr,
+              analisadoPor: operatorName,
+              analisadoEm: nowStr,
+              visivelAtendenteGeral: true,
+              historicoTramitacao: novoHist
+            }
+          : p
+      );
+      saveStoredProtocols(updatedList);
+      setProtocolos(updatedList);
+
+      apiEditarProtocolo({
+        id: rawProt.id,
+        protocolo: rawProt.protocolo,
+        status: 'Respondido',
+        respostaOficial: text,
+        respondidoPor: operatorName,
+        dataResposta: nowStr,
+        analisadoPor: operatorName,
+        analisadoEm: nowStr,
+        visivelAtendenteGeral: true,
+        historicoTramitacao: novoHist
+      }).catch(() => {});
+    }
+
+    if (rawCom) {
+      const updatedComs = comunicados.map(c =>
+        c.id === rawCom.id
+          ? {
+              ...c,
+              status: 'Despachado' as const,
+              analisadoPor: operatorName,
+              analisadoEm: nowStr,
+              despachoOficial: {
+                data: nowStr,
+                dataDespacho: nowStr,
+                responsavel: operatorName,
+                despachadoPor: operatorName,
+                cargoDespachante: userCargo || senderDirNome,
+                texto: text,
+                despachoTexto: text
+              }
+            }
+          : c
+      );
+      saveStoredComunicadosInstitucionais(updatedComs);
+      setComunicados(updatedComs);
+    }
+
+    if (!rawProt) {
+      addComunicadoInstitucional({
+        protocolo: item.numero,
+        assunto: `RE: ${item.titulo}`,
+        mensagem: text,
+        fluxo: 'atendente_para_admin',
+        canal: 'sms',
+        urgencia: 'Normal',
+        remetenteNome: operatorName,
+        remetenteCargo: userCargo || 'Técnico de Atendimento ao Munícipe',
+        remetenteEmail: userEmail || 'atendimento@cacuaco.gov.ao',
+        direcaoOrigemId: senderDirId,
+        direcaoOrigemNome: senderDirNome,
+        destinatarioTipo: targetDirId === 'admin_geral' ? 'admin_geral' : 'direcao',
+        destinatarioNome: targetDirNome,
+        direcaoDestinoId: targetDirId,
+        direcaoDestinoNome: targetDirNome,
+        visivelAtendenteGeral: true,
+        analisadoPor: operatorName,
+        analisadoEm: nowStr,
+        protocoloOriginal: item.numero,
+        tipoComunicado: 'Comunicação Oficial',
+        smsEntregue: true,
+        smsOperadora: 'Unitel',
+        status: 'Enviado por SMS'
+      });
+    }
 
     logAuditEvent({
-      utilizadorNome: userNome || 'Atendente Balcão',
+      utilizadorNome: operatorName,
       utilizadorEmail: userEmail || 'atendente@cacuaco.gov.ao',
       cargo: userCargo || 'Atendente Balcão Único',
       acao: 'RESPOSTA_COMUNICADO',
       modulo: 'atendimento',
-      detalhes: `Resposta enviada para ${item.remetente}: "${text}"`
+      detalhes: `Resposta registada em ${item.numero} para ${item.remetente}: "${text}"`
     });
 
     addNotification({
-      titulo: 'Resposta Enviada',
-      mensagem: `Resposta enviada para ${item.remetente} sobre "${item.titulo}".`,
+      titulo: 'Resposta Registada no Processo',
+      mensagem: `${operatorName} respondeu ao processo "${item.titulo}".`,
       tipo: 'documento'
     });
 
     setReplyTextMap(prev => ({ ...prev, [item.id]: '' }));
     setReplyingMap(prev => ({ ...prev, [item.id]: false }));
     if (onShowFeedback) {
-      onShowFeedback(`Resposta enviada com sucesso para ${item.remetente}.`);
+      onShowFeedback(`Resposta registada e enviada com sucesso para ${item.remetente}.`);
     }
   };
 
@@ -945,8 +1111,8 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
   };
 
   // Abrir ou descarregar exclusivamente o(s) documento(s) anexado(s) pelo utente (nunca substitui pela Ficha Oficial)
-  const handleAbrirDocAnexo = async (item: ItemDocumentoUnificado) => {
-    const anexos = getAnexosDoItemBalcao(item);
+  const handleAbrirDocAnexo = async (item: ItemDocumentoUnificado, specificAnexo?: PdfAttachmentInput) => {
+    const anexos = specificAnexo ? [specificAnexo] : getAnexosDoItemBalcao(item);
     if (anexos.length === 0) {
       onShowFeedback?.('Nenhum documento anexo encontrado neste registo.');
       return;
@@ -1132,36 +1298,143 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
             const destinoPadrao = item.rawProtocol ? getDefaultDestino(item.rawProtocol) : 'admin_geral';
             const destinoEscolhido = selectedDestinoMap[item.id] || destinoPadrao;
 
+            const anexosItem = getAnexosDoItemBalcao(item);
+            const ent = item.dadosCriacaoEntidade;
+            const stLow = (item.status || '').toLowerCase();
+            const isEnc = stLow === 'encaminhado' || Boolean(item.rawProtocol?.encaminhadoPorAtendente);
+            const isAnalisadoOuRespondido = Boolean(
+              item.analisadoPor ||
+              item.rawProtocol?.respostaOficial ||
+              stLow.includes('respond') ||
+              stLow.includes('despach') ||
+              stLow.includes('conclu') ||
+              stLow.includes('valid') ||
+              stLow.includes('aprov') ||
+              stLow.includes('convoc')
+            );
+
+            let sinalTexto = 'Aguarda Análise';
+            let sinalClasses = 'bg-slate-100 text-slate-600 border-slate-200';
+            if (isEnc && item.analisadoPor) {
+              sinalTexto = `Encaminhado por ${item.analisadoPor.split('(')[0].trim()} para ${item.destinatario}`;
+              sinalClasses = 'bg-amber-50 text-amber-800 border-amber-200';
+            } else if (isEnc) {
+              sinalTexto = `Encaminhado para ${item.destinatario}`;
+              sinalClasses = 'bg-amber-50 text-amber-800 border-amber-200';
+            } else if (isAnalisadoOuRespondido) {
+              const autor = item.analisadoPor ? ` por ${item.analisadoPor.split('(')[0].trim()}` : '';
+              sinalTexto = `Já Analisado${autor}`;
+              sinalClasses = 'bg-emerald-50 text-emerald-800 border-emerald-200';
+            }
+
             return (
               <div
                 key={item.id}
-                className="bg-white rounded-xl border border-slate-200 p-3.5 hover:border-slate-300 transition-all shadow-2xs space-y-2"
+                className="bg-white rounded-xl border border-slate-200 p-4 hover:border-slate-300 transition-all shadow-2xs space-y-3"
               >
-                {/* Linha 1: Título e Estado */}
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <h3 className="text-xs sm:text-sm font-bold text-slate-900 truncate">
+                {/* Cabeçalho: Código, Título, Estado e Sinal de Análise/Encaminhamento */}
+                <div className="flex flex-wrap items-start justify-between gap-2 pb-2.5 border-b border-slate-100">
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-[11px] font-bold text-[#1054A3] tabular-nums">
+                        {item.numero}
+                      </span>
+                      <span className="text-[11px] text-slate-400">·</span>
+                      <span className="text-[11px] font-medium text-slate-500">
+                        {item.categoriaLabel}
+                      </span>
+                    </div>
+                    <h3 className="text-xs sm:text-sm font-bold text-slate-900 leading-snug">
                       {item.titulo}
                     </h3>
                   </div>
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 shrink-0">
-                    {item.status}
-                  </span>
+
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <span className={`text-[10px] font-semibold px-2 py-0.5 rounded border ${sinalClasses}`}>
+                      {sinalTexto}
+                    </span>
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                      {item.status}
+                    </span>
+                  </div>
                 </div>
 
-                {/* Linha 2: Metadados (De, Para, Data) */}
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-                  <div className="flex items-center gap-1.5 text-[11px] truncate flex-wrap">
-                    <span>De: <strong className="text-slate-800 font-semibold">{item.remetente}</strong></span>
-                    <span className="text-slate-300">•</span>
-                    <span>Para: <strong className="text-slate-800 font-semibold">{item.destinatario}</strong></span>
-                    <span className="text-slate-300">•</span>
-                    <span className="text-slate-500">{item.dataHora}</span>
+                {/* TOPO DA SMS: Dados Estruturados do Formulário */}
+                <div className="bg-slate-50/70 border border-slate-200/80 rounded-lg p-3 space-y-2 text-[11px]">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-600">
+                    <span>De: <strong className="text-slate-900 font-semibold">{item.remetente}</strong></span>
+                    <span className="text-slate-300">|</span>
+                    <span>Para: <strong className="text-slate-900 font-semibold">{item.destinatario}</strong></span>
+                    <span className="text-slate-300">|</span>
+                    <span className="font-mono tabular-nums text-slate-500">{item.dataHora}</span>
                   </div>
 
-                  {/* Linha de Ações Simples e Diretas */}
-                  <div className="flex items-center gap-1.5 shrink-0 self-start sm:self-auto flex-wrap sm:flex-nowrap">
-                    {/* Botão Ver Ficha Institucional Responsiva (para processos com entidade) */}
+                  {(item.cidadaoTelefone || item.cidadaoEmail || item.distritoBairro) && (
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-600 pt-1.5 border-t border-slate-200/70">
+                      {item.cidadaoTelefone && (
+                        <span>Telefone: <strong className="text-slate-800 font-mono tabular-nums">{item.cidadaoTelefone}</strong></span>
+                      )}
+                      {item.cidadaoEmail && (
+                        <span>E-mail: <strong className="text-slate-800">{item.cidadaoEmail}</strong></span>
+                      )}
+                      {item.distritoBairro && (
+                        <span>Localização: <strong className="text-slate-800">{item.distritoBairro}</strong></span>
+                      )}
+                    </div>
+                  )}
+
+                  {ent ? (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-1.5 pt-1.5 border-t border-slate-200/70">
+                      <div>
+                        <span className="text-slate-500">Entidade: </span>
+                        <strong className="text-slate-900">{ent.nomeEntidade}</strong>
+                      </div>
+                      <div>
+                        <span className="text-slate-500">Categoria: </span>
+                        <strong className="text-slate-800">{ent.categoria || ent.nivelEnsinoOuEspecialidade || ent.tipoEntidade}</strong>
+                      </div>
+                      <div>
+                        <span className="text-slate-500">Responsável: </span>
+                        <strong className="text-slate-800">{ent.responsavelNome || item.remetente}</strong>
+                      </div>
+                      {ent.nif && (
+                        <div>
+                          <span className="text-slate-500">NIF / Alvará: </span>
+                          <strong className="text-slate-800 font-mono tabular-nums">{ent.nif}</strong>
+                        </div>
+                      )}
+                      {ent.indicadorPrincipal?.valor && (
+                        <div>
+                          <span className="text-slate-500">{ent.indicadorPrincipal.rotulo}: </span>
+                          <strong className="text-slate-800 tabular-nums">{ent.indicadorPrincipal.valor}</strong>
+                        </div>
+                      )}
+                      {Array.isArray(ent.camposEspecificos) && ent.camposEspecificos.slice(0, 3).map((ce) => (
+                        <div key={ce.chave} className="truncate" title={`${ce.label}: ${ce.valor}`}>
+                          <span className="text-slate-500">{ce.label}: </span>
+                          <strong className="text-slate-800">{ce.valor}</strong>
+                        </div>
+                      ))}
+                    </div>
+                  ) : item.mensagem ? (
+                    <p className="text-slate-700 leading-relaxed line-clamp-2 pt-1.5 border-t border-slate-200/70">
+                      {item.mensagem.replace(/━+/g, '').trim()}
+                    </p>
+                  ) : null}
+
+                  {(item.rawProtocol?.respostaOficial || item.linkedComunicado?.despachoOficial?.texto || item.rawComunicado?.despachoOficial?.texto) && (
+                    <div className="pt-1.5 border-t border-emerald-200/70 text-emerald-900">
+                      <span className="font-bold">Parecer / Resposta: </span>
+                      <span>
+                        {item.rawProtocol?.respostaOficial || item.linkedComunicado?.despachoOficial?.texto || item.rawComunicado?.despachoOficial?.texto}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {/* BASE DA SMS: Botões Separados de PDF + Fotografias + Ações */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <div className="flex items-center gap-1.5 flex-wrap">
                     {item.rawProtocol?.dadosCriacaoEntidade && (
                       <button
                         type="button"
@@ -1174,35 +1447,31 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
                       </button>
                     )}
 
-                    {/* Botão Ficha Oficial (PDF) */}
+                    {/* Botão exclusivo da Ficha Oficial em PDF (nunca fundido com anexos) */}
                     <button
                       type="button"
                       onClick={() => handleBaixarFichaOficial(item)}
                       className="px-2.5 py-1 bg-white hover:bg-slate-100 text-[#1054A3] text-xs font-semibold rounded-md border border-slate-300 flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
-                      title="Abrir ou descarregar a Ficha Oficial timbrada em PDF"
+                      title="Abrir ou descarregar exclusivamente a Ficha Oficial timbrada em PDF"
                     >
                       <FileText className="w-3.5 h-3.5 text-[#1054A3]" />
                       <span>Ficha Oficial</span>
                     </button>
 
-                    {/* Botão Anexo(s) do Utente (se existir) */}
-                    {(() => {
-                      const anexosItem = getAnexosDoItemBalcao(item);
-                      if (anexosItem.length === 0) return null;
-                      return (
-                        <button
-                          type="button"
-                          onClick={() => handleAbrirDocAnexo(item)}
-                          className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-semibold rounded-md border border-amber-300 flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
-                          title={`Ver documento(s) anexado(s): ${anexosItem.map(a => a.nome).join(', ')}`}
-                        >
-                          <FileDown className="w-3.5 h-3.5 text-amber-700" />
-                          <span>{anexosItem.length > 1 ? `Docs. Anexos (${anexosItem.length})` : 'Doc. Anexo'}</span>
-                        </button>
-                      );
-                    })()}
+                    {/* Botões individuais e separados para cada PDF/Anexo enviado pelo utente */}
+                    {anexosItem.map((anx, anxIdx) => (
+                      <button
+                        key={`${item.id}-btn-anx-${anxIdx}`}
+                        type="button"
+                        onClick={() => handleAbrirDocAnexo(item, anx)}
+                        className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-semibold rounded-md border border-amber-300 flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
+                        title={`Abrir ou descarregar em separado: ${anx.nome}`}
+                      >
+                        <FileDown className="w-3.5 h-3.5 text-amber-700" />
+                        <span>{anexosItem.length > 1 ? `Doc. Anexo ${anxIdx + 1}` : 'Doc. Anexo'}</span>
+                      </button>
+                    ))}
 
-                    {/* Botão Fotos (N) se houver imagens no Fale Connosco ou no Requerimento */}
                     {item.fotos.length > 0 && (
                       <button
                         type="button"
@@ -1214,8 +1483,10 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
                         <span>Fotos ({item.fotos.length})</span>
                       </button>
                     )}
+                  </div>
 
-                    {/* Botão Encaminhar (se for protocolo) */}
+                  {/* Ações Operacionais */}
+                  <div className="flex items-center gap-1.5 flex-wrap">
                     {item.tipoItem === 'protocolo' && (
                       <button
                         type="button"
@@ -1232,24 +1503,20 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
                       </button>
                     )}
 
-                    {/* Botão Responder (se for comunicado / SMS directo) */}
-                    {item.tipoItem === 'comunicado' && (
-                      <button
-                        type="button"
-                        onClick={() => toggleReplying(item.id)}
-                        className={`px-2.5 py-1 text-xs font-semibold rounded-md border flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs ${
-                          isReplying 
-                            ? 'bg-blue-50 text-[#1054A3] border-blue-300' 
-                            : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-300'
-                        }`}
-                        title="Enviar resposta ao remetente"
-                      >
-                        <MessageSquare className="w-3.5 h-3.5 text-slate-600" />
-                        <span>Responder</span>
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => toggleReplying(item.id)}
+                      className={`px-2.5 py-1 text-xs font-semibold rounded-md border flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs ${
+                        isReplying 
+                          ? 'bg-blue-50 text-[#1054A3] border-blue-300' 
+                          : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-300'
+                      }`}
+                      title="Analisar e responder ao remetente"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5 text-slate-600" />
+                      <span>Responder</span>
+                    </button>
 
-                    {/* Botão Reencaminhar SMS Completa (SMS recebidas e aprovações de criação de instituição) */}
                     {canForwardSmsItem(item) && (
                       <button
                         type="button"
@@ -1266,12 +1533,11 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
                       </button>
                     )}
 
-                    {/* Botão de Expansão de Conteúdo */}
                     <button
                       type="button"
                       onClick={() => toggleExpand(item.id)}
                       className="px-2 py-1 bg-white hover:bg-slate-100 text-slate-600 text-xs font-medium rounded-md border border-slate-300 flex items-center gap-1 cursor-pointer transition-colors"
-                      title="Ver conteúdo e notas"
+                      title="Ver conteúdo completo, histórico e fotografias"
                     >
                       <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
                     </button>

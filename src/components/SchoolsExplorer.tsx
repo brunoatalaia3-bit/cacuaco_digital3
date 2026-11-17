@@ -20,13 +20,16 @@ import {
   Paperclip,
   Upload,
   Trash2,
-  FileDown
+  FileDown,
+  AlertCircle
 } from 'lucide-react';
 import { Escola, getStoredSchools, saveSchoolsList, addProtocolo, CitizenProtocol, sincronizarInstituicoesComFirestore, normalizeEscola } from '../data/municipalStore';
 import { descarregarPdfSeguro, descarregarSomenteFichaOficial, converterProtocoloParaPdfOptions } from '../utils/pdfDocumentGenerator';
 import { CursoSelectorField, isNivelComCursos } from './CursoSelectorField';
 import { fsSubscreverInstituicoes } from '../services/firestoreService';
 import { FotoUploadField } from './common/FotoUploadField';
+import { scrollToInvalidFormField } from '../utils/formValidation';
+import { otimizarDataUrlImagem } from '../utils/imageOptimizer';
 import { getDefaultDirectorPhoto, getDefaultDirecaoPhotos } from '../data/direcoesEntidadesData';
 import { usePagination } from '../hooks/usePagination';
 import { PaginationControls } from './common/PaginationControls';
@@ -382,12 +385,16 @@ export const SchoolsExplorer: React.FC = () => {
   const [exibirModalAdicionar, setExibirModalAdicionar] = useState(false);
   const [protocoloGerado, setProtocoloGerado] = useState<CitizenProtocol | null>(null);
   const [protocoloCopiado, setProtocoloCopiado] = useState(false);
+  const schoolFormRef = useRef<HTMLFormElement | null>(null);
+  const [formErro, setFormErro] = useState<string | null>(null);
+  const [invalidFieldKey, setInvalidFieldKey] = useState<string | undefined>(undefined);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   
   // Campos do formulário da Instituição Escolar
   const [novoNomeEscola, setNovoNomeEscola] = useState('');
   const [novoTipoEscola, setNovoTipoEscola] = useState<'publica' | 'comparticipada' | 'privada'>('publica');
   const [novoNivelEscola, setNovoNivelEscola] = useState<'primario' | 'secundario' | 'medio' | 'superior'>('primario');
-  const [novoDistrito, setNovoDistrito] = useState('Sede');
+  const [novoDistrito, setNovoDistrito] = useState('Cacuaco Sede');
   const [novoBairro, setNovoBairro] = useState('');
   const [novaRua, setNovaRua] = useState('');
   const [novosCursos, setNovosCursos] = useState('');
@@ -517,94 +524,145 @@ export const SchoolsExplorer: React.FC = () => {
     endIndex
   } = usePagination(escolasFiltradas, { initialPageSize: 8 });
 
-  const handleSubmitRequerimentoEscola = (e: React.FormEvent) => {
+  const handleSubmitRequerimentoEscola = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!novoNomeEscola.trim()) return;
+    if (isSubmitting) return;
 
-    const anexosList = pdfAnexos.map(anx => ({
-      id: anx.id,
-      nomeOriginal: anx.nome,
-      tamanhoFormatado: anx.tamanho,
-      urlPreview: anx.dataUrl,
-      tipoMime: 'application/pdf'
-    }));
-    const firstAnexo = pdfAnexos[0];
-    const imagensInstituicao = [fotoFachadaEscola, fotoInfra1, fotoInfra2]
-      .map(s => s.trim())
-      .filter(Boolean);
+    setFormErro(null);
+    setInvalidFieldKey(undefined);
 
-    const protocolo = addProtocolo({
-      servicoId: 'licenciamento-escola',
-      servicoNome: 'Requerimento de Licenciamento & Abertura de Instituição Escolar',
-      tipo: 'requerimento',
-      descricao: `Requerimento para licenciamento de ${novoTipoEscola === 'publica' ? 'Escola Pública' : novoTipoEscola === 'comparticipada' ? 'Escola Comparticipada' : 'Colégio Privado'} (${novoNomeEscola}) no Distrito Urbano do ${novoDistrito}, Bairro ${novoBairro || 'Não especificado'}. Nível: ${novoNivelEscola === 'primario' ? 'Ensino Primário' : novoNivelEscola === 'secundario' ? 'Ensino Secundário I Ciclo' : 'Ensino Médio / Técnico'}. Alunos previstos: ${novosAlunosQtd}, Salas: ${novasSalasQtd}.${pdfAnexos.length > 0 ? ' [Documento(s) PDF Anexado(s): ' + pdfAnexos.map(a => a.nome).join(', ') + ']' : ''}`,
-      cidadaoNome: promotorNome || 'Cidadão Promotor / Requerente',
-      cidadaoTelefone: promotorTelefone || novoTelefone || '+244 900 000 000',
-      cidadaoEmail: promotorEmail || novoEmail || undefined,
-      bi: promotorDoc.trim() || undefined,
-      distrito: novoDistrito,
-      bairro: novoBairro || 'Cacuaco Sede',
-      direcaoDestino: 'Direção Municipal da Educação',
-      anexos: anexosList,
-      dadosCriacaoEntidade: {
-        tipoEntidade: 'escola',
-        nomeEntidade: novoNomeEscola,
-        tipoGestao: novoTipoEscola,
-        categoria: novoNivelEscola === 'primario' ? 'Ensino Primário' : novoNivelEscola === 'secundario' ? 'Ensino Secundário I Ciclo' : 'Ensino Médio / Técnico-Profissional',
+    const failValidation = (fieldKey: string, message: string) => {
+      setInvalidFieldKey(fieldKey);
+      setFormErro(message);
+      scrollToInvalidFormField(schoolFormRef.current, fieldKey);
+    };
+
+    if (!novoNomeEscola.trim()) {
+      failValidation('nome', 'Por favor, preencha o Nome da Escola / Colégio.');
+      return;
+    }
+
+    if (!novoBairro.trim()) {
+      failValidation('bairro', 'Por favor, indique o Bairro onde a escola se localiza.');
+      return;
+    }
+
+    if (!promotorNome.trim()) {
+      failValidation('promotorNome', 'Por favor, informe o Nome Completo do Director / Promotor.');
+      return;
+    }
+
+    if (!promotorDoc.trim()) {
+      failValidation('promotorDoc', 'Por favor, informe o Nº do B.I. ou NIF da Entidade.');
+      return;
+    }
+
+    if (!promotorTelefone.trim()) {
+      failValidation('promotorTelefone', 'Por favor, informe o Telefone do Requerente.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const [directorFotoOpt, fachadaOpt, infra1Opt, infra2Opt] = await Promise.all([
+        directorFoto.trim() ? otimizarDataUrlImagem(directorFoto.trim()) : Promise.resolve(''),
+        fotoFachadaEscola.trim() ? otimizarDataUrlImagem(fotoFachadaEscola.trim()) : Promise.resolve(''),
+        fotoInfra1.trim() ? otimizarDataUrlImagem(fotoInfra1.trim()) : Promise.resolve(''),
+        fotoInfra2.trim() ? otimizarDataUrlImagem(fotoInfra2.trim()) : Promise.resolve('')
+      ]);
+
+      const anexosList = pdfAnexos.map(anx => ({
+        id: anx.id,
+        nomeOriginal: anx.nome,
+        tamanhoFormatado: anx.tamanho,
+        urlPreview: anx.dataUrl,
+        tipoMime: 'application/pdf'
+      }));
+      const firstAnexo = pdfAnexos[0];
+      const imagensInstituicao = [fachadaOpt, infra1Opt, infra2Opt]
+        .map(s => s.trim())
+        .filter(Boolean);
+
+      const protocolo = addProtocolo({
+        servicoId: 'licenciamento-escola',
+        servicoNome: 'Requerimento de Licenciamento & Abertura de Instituição Escolar',
+        tipo: 'requerimento',
+        descricao: `Requerimento para licenciamento de ${novoTipoEscola === 'publica' ? 'Escola Pública' : novoTipoEscola === 'comparticipada' ? 'Escola Comparticipada' : 'Colégio Privado'} (${novoNomeEscola.trim()}) no Distrito Urbano do ${novoDistrito}, Bairro ${novoBairro.trim()}. Nível: ${novoNivelEscola === 'primario' ? 'Ensino Primário' : novoNivelEscola === 'secundario' ? 'Ensino Secundário I Ciclo' : novoNivelEscola === 'superior' ? 'Ensino Superior' : 'Ensino Médio / Técnico'}. Alunos previstos: ${novosAlunosQtd}, Salas: ${novasSalasQtd}.${pdfAnexos.length > 0 ? ' [Documento(s) PDF Anexado(s): ' + pdfAnexos.map(a => a.nome).join(', ') + ']' : ''}`,
+        cidadaoNome: promotorNome.trim(),
+        cidadaoTelefone: promotorTelefone.trim() || novoTelefone.trim() || '+244 900 000 000',
+        cidadaoEmail: promotorEmail.trim() || novoEmail.trim() || undefined,
+        bi: promotorDoc.trim() || undefined,
         distrito: novoDistrito,
-        bairro: novoBairro || 'Sede',
-        rua: novaRua || 'Rua Principal',
-        responsavelNome: promotorNome || 'Cidadão Requerente',
-        responsavelCargo: directorCargo || 'Director / Coordenador',
-        responsavelFoto: directorFoto.trim() || undefined,
-        director: {
-          nome: promotorNome || 'Cidadão Requerente',
-          cargo: directorCargo || 'Director / Coordenador',
-          fotoUrl: directorFoto.trim() || undefined,
-          foto: directorFoto.trim() || undefined
-        },
-        telefone: promotorTelefone || novoTelefone,
-        email: promotorEmail || novoEmail,
-        capacidadeQtd: novosAlunosQtd,
-        cursosOuServicos: novosCursos ? novosCursos.split(',').map(s => s.trim()) : [],
-        infraestruturas: novasInfraestruturas ? novasInfraestruturas.split(',').map(s => s.trim()) : [],
-        turnosOuHorario: [novoHorario],
-        foto_url: imagensInstituicao[0] || undefined,
-        imagens: imagensInstituicao.length > 0 ? imagensInstituicao : undefined,
-        observacoes: observacoesRequerimento,
-        documentoPdf: firstAnexo ? {
-          id: firstAnexo.id,
-          nome: firstAnexo.nome,
-          tamanho: firstAnexo.tamanho,
-          dataUrl: firstAnexo.dataUrl
-        } : undefined
-      }
-    });
+        bairro: novoBairro.trim() || 'Cacuaco Sede',
+        direcaoDestino: 'Direção Municipal da Educação',
+        anexos: anexosList,
+        dadosCriacaoEntidade: {
+          tipoEntidade: 'escola',
+          nomeEntidade: novoNomeEscola.trim(),
+          tipoGestao: novoTipoEscola,
+          categoria: novoNivelEscola === 'primario' ? 'Ensino Primário' : novoNivelEscola === 'secundario' ? 'Ensino Secundário I Ciclo' : novoNivelEscola === 'superior' ? 'Ensino Superior' : 'Ensino Médio / Técnico-Profissional',
+          distrito: novoDistrito,
+          bairro: novoBairro.trim() || 'Cacuaco Sede',
+          rua: novaRua.trim() || 'Rua Principal',
+          responsavelNome: promotorNome.trim(),
+          responsavelCargo: directorCargo.trim() || 'Director / Coordenador',
+          responsavelFoto: directorFotoOpt || undefined,
+          director: {
+            nome: promotorNome.trim(),
+            cargo: directorCargo.trim() || 'Director / Coordenador',
+            fotoUrl: directorFotoOpt || undefined,
+            foto: directorFotoOpt || undefined
+          },
+          telefone: promotorTelefone.trim() || novoTelefone.trim(),
+          email: promotorEmail.trim() || novoEmail.trim(),
+          capacidadeQtd: novosAlunosQtd,
+          cursosOuServicos: novosCursos ? novosCursos.split(',').map(s => s.trim()) : [],
+          infraestruturas: novasInfraestruturas ? novasInfraestruturas.split(',').map(s => s.trim()) : [],
+          turnosOuHorario: [novoHorario],
+          foto_url: imagensInstituicao[0] || undefined,
+          imagens: imagensInstituicao.length > 0 ? imagensInstituicao : undefined,
+          observacoes: observacoesRequerimento,
+          documentoPdf: firstAnexo ? {
+            id: firstAnexo.id,
+            nome: firstAnexo.nome,
+            tamanho: firstAnexo.tamanho,
+            dataUrl: firstAnexo.dataUrl
+          } : undefined
+        }
+      });
 
-    setProtocoloGerado(protocolo);
-    setExibirModalAdicionar(false);
+      setProtocoloGerado(protocolo);
+      setExibirModalAdicionar(false);
 
-    // Reset form fields
-    setNovoNomeEscola('');
-    setNovoNivelEscola('primario');
-    setNovoBairro('');
-    setNovaRua('');
-    setNovosCursos('');
-    setNovasInfraestruturas('');
-    setFotoFachadaEscola('');
-    setFotoInfra1('');
-    setFotoInfra2('');
-    setDirectorFoto('');
-    setDirectorCargo('Director / Coordenador');
-    setNovoTelefone('');
-    setNovoEmail('');
-    setPromotorNome('');
-    setPromotorTelefone('');
-    setPromotorDoc('');
-    setPromotorEmail('');
-    setObservacoesRequerimento('');
-    setPdfAnexos([]);
-    setPdfErro(null);
+      // Reset form fields
+      setNovoNomeEscola('');
+      setNovoNivelEscola('primario');
+      setNovoBairro('');
+      setNovaRua('');
+      setNovosCursos('');
+      setNovasInfraestruturas('');
+      setFotoFachadaEscola('');
+      setFotoInfra1('');
+      setFotoInfra2('');
+      setDirectorFoto('');
+      setDirectorCargo('Director / Coordenador');
+      setNovoTelefone('');
+      setNovoEmail('');
+      setPromotorNome('');
+      setPromotorTelefone('');
+      setPromotorDoc('');
+      setPromotorEmail('');
+      setObservacoesRequerimento('');
+      setPdfAnexos([]);
+      setPdfErro(null);
+      setFormErro(null);
+      setInvalidFieldKey(undefined);
+    } catch (err) {
+      console.error('Erro ao submeter requerimento escolar:', err);
+      setFormErro('Não foi possível submeter o requerimento escolar. Tente novamente ou reduza o tamanho dos anexos.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleCopiarProtocolo = (codigo: string) => {
@@ -633,6 +691,8 @@ export const SchoolsExplorer: React.FC = () => {
           id="btn-pedir-registo-escola"
           type="button"
           onClick={() => {
+            setFormErro(null);
+            setInvalidFieldKey(undefined);
             setNovoNivelEscola('primario');
             setNovosCursos('');
             setExibirModalAdicionar(true);
@@ -1372,7 +1432,7 @@ export const SchoolsExplorer: React.FC = () => {
               </div>
               <button
                 type="button"
-                onClick={() => setExibirModalAdicionar(false)}
+                onClick={() => { setFormErro(null); setInvalidFieldKey(undefined); setExibirModalAdicionar(false); }}
                 className="p-1.5 hover:bg-white/10 rounded-full text-white/80 hover:text-white transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -1380,7 +1440,7 @@ export const SchoolsExplorer: React.FC = () => {
             </div>
 
             {/* Form */}
-            <form onSubmit={handleSubmitRequerimentoEscola} className="flex-grow overflow-y-auto p-6 space-y-6 text-left">
+            <form ref={schoolFormRef} onSubmit={handleSubmitRequerimentoEscola} noValidate className="flex-grow overflow-y-auto p-6 space-y-6 text-left">
               
               {/* Protocol Notice */}
               <div className="p-3.5 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-950 leading-relaxed">
@@ -1393,19 +1453,33 @@ export const SchoolsExplorer: React.FC = () => {
                 </p>
               </div>
 
+              {formErro && (
+                <div className="p-3 bg-rose-50 border border-rose-300 rounded-lg text-xs font-bold text-rose-800 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+                  <span>{formErro}</span>
+                </div>
+              )}
+
               {/* Section 1: Identificação */}
               <div className="space-y-4">
                 <h4 className="text-xs font-bold text-[#1054A3] uppercase tracking-wider border-b pb-1.5">1. Identificação Geral</h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="sm:col-span-2">
+                  <div className="sm:col-span-2" data-field-key="nome">
                     <label className="block text-[10px] font-bold text-[#5C677D] uppercase mb-1">Nome da Escola / Colégio *</label>
                     <input
                       type="text"
-                      required
                       placeholder="Ex: Escola Primária Nº 3004 ou Colégio Boa Esperança"
                       value={novoNomeEscola}
-                      onChange={(e) => setNovoNomeEscola(e.target.value)}
-                      className="w-full bg-slate-50 border border-[#DEE2E6] focus:border-[#1054A3] focus:bg-white text-xs font-semibold p-2.5 rounded-lg focus:outline-none transition-colors text-slate-800"
+                      onChange={(e) => {
+                        setNovoNomeEscola(e.target.value);
+                        if (invalidFieldKey === 'nome') {
+                          setInvalidFieldKey(undefined);
+                          setFormErro(null);
+                        }
+                      }}
+                      className={`w-full bg-slate-50 border focus:border-[#1054A3] focus:bg-white text-xs font-semibold p-2.5 rounded-lg focus:outline-none transition-colors text-slate-800 ${
+                        invalidFieldKey === 'nome' ? 'border-rose-500 ring-2 ring-rose-200 bg-rose-50/40' : 'border-[#DEE2E6]'
+                      }`}
                     />
                   </div>
                   <div>
@@ -1458,15 +1532,22 @@ export const SchoolsExplorer: React.FC = () => {
                       <option value="Mulenvos">Mulenvos</option>
                     </select>
                   </div>
-                  <div>
+                  <div data-field-key="bairro">
                     <label className="block text-[10px] font-bold text-[#5C677D] uppercase mb-1">Bairro *</label>
                     <input
                       type="text"
-                      required
                       placeholder="Ex: Vila Sede, Paraíso, Salga"
                       value={novoBairro}
-                      onChange={(e) => setNovoBairro(e.target.value)}
-                      className="w-full bg-slate-50 border border-[#DEE2E6] focus:border-[#1054A3] focus:bg-white text-xs font-semibold p-2.5 rounded-lg focus:outline-none transition-colors text-slate-800"
+                      onChange={(e) => {
+                        setNovoBairro(e.target.value);
+                        if (invalidFieldKey === 'bairro') {
+                          setInvalidFieldKey(undefined);
+                          setFormErro(null);
+                        }
+                      }}
+                      className={`w-full bg-slate-50 border focus:border-[#1054A3] focus:bg-white text-xs font-semibold p-2.5 rounded-lg focus:outline-none transition-colors text-slate-800 ${
+                        invalidFieldKey === 'bairro' ? 'border-rose-500 ring-2 ring-rose-200 bg-rose-50/40' : 'border-[#DEE2E6]'
+                      }`}
                     />
                   </div>
                   <div className="sm:col-span-2">
@@ -1616,15 +1697,22 @@ export const SchoolsExplorer: React.FC = () => {
               <div className="space-y-4">
                 <h4 className="text-xs font-bold text-[#1054A3] uppercase tracking-wider border-b pb-1.5">7. Dados do Promotor / Director / Coordenador</h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
+                  <div data-field-key="promotorNome">
                     <label className="block text-[10px] font-bold text-[#5C677D] uppercase mb-1">Nome Completo do Director / Promotor *</label>
                     <input
                       type="text"
-                      required
                       placeholder="Ex: Professor António Domingos Manuel"
                       value={promotorNome}
-                      onChange={(e) => setPromotorNome(e.target.value)}
-                      className="w-full bg-slate-50 border border-[#DEE2E6] focus:border-[#1054A3] focus:bg-white text-xs font-semibold p-2.5 rounded-lg focus:outline-none transition-colors text-slate-800"
+                      onChange={(e) => {
+                        setPromotorNome(e.target.value);
+                        if (invalidFieldKey === 'promotorNome') {
+                          setInvalidFieldKey(undefined);
+                          setFormErro(null);
+                        }
+                      }}
+                      className={`w-full bg-slate-50 border focus:border-[#1054A3] focus:bg-white text-xs font-semibold p-2.5 rounded-lg focus:outline-none transition-colors text-slate-800 ${
+                        invalidFieldKey === 'promotorNome' ? 'border-rose-500 ring-2 ring-rose-200 bg-rose-50/40' : 'border-[#DEE2E6]'
+                      }`}
                     />
                   </div>
                   <div>
@@ -1637,26 +1725,40 @@ export const SchoolsExplorer: React.FC = () => {
                       className="w-full bg-slate-50 border border-[#DEE2E6] focus:border-[#1054A3] focus:bg-white text-xs font-semibold p-2.5 rounded-lg focus:outline-none transition-colors text-slate-800"
                     />
                   </div>
-                  <div>
+                  <div data-field-key="promotorDoc">
                     <label className="block text-[10px] font-bold text-[#5C677D] uppercase mb-1">Nº do B.I. ou NIF da Entidade *</label>
                     <input
                       type="text"
-                      required
                       placeholder="Ex: 004928123LA042"
                       value={promotorDoc}
-                      onChange={(e) => setPromotorDoc(e.target.value)}
-                      className="w-full bg-slate-50 border border-[#DEE2E6] focus:border-[#1054A3] focus:bg-white text-xs font-semibold p-2.5 rounded-lg focus:outline-none transition-colors text-slate-800"
+                      onChange={(e) => {
+                        setPromotorDoc(e.target.value);
+                        if (invalidFieldKey === 'promotorDoc') {
+                          setInvalidFieldKey(undefined);
+                          setFormErro(null);
+                        }
+                      }}
+                      className={`w-full bg-slate-50 border focus:border-[#1054A3] focus:bg-white text-xs font-semibold p-2.5 rounded-lg focus:outline-none transition-colors text-slate-800 ${
+                        invalidFieldKey === 'promotorDoc' ? 'border-rose-500 ring-2 ring-rose-200 bg-rose-50/40' : 'border-[#DEE2E6]'
+                      }`}
                     />
                   </div>
-                  <div>
+                  <div data-field-key="promotorTelefone">
                     <label className="block text-[10px] font-bold text-[#5C677D] uppercase mb-1">Telefone do Requerente *</label>
                     <input
                       type="tel"
-                      required
                       placeholder="Ex: +244 923 000 000"
                       value={promotorTelefone}
-                      onChange={(e) => setPromotorTelefone(e.target.value)}
-                      className="w-full bg-slate-50 border border-[#DEE2E6] focus:border-[#1054A3] focus:bg-white text-xs font-semibold p-2.5 rounded-lg focus:outline-none transition-colors text-slate-800"
+                      onChange={(e) => {
+                        setPromotorTelefone(e.target.value);
+                        if (invalidFieldKey === 'promotorTelefone') {
+                          setInvalidFieldKey(undefined);
+                          setFormErro(null);
+                        }
+                      }}
+                      className={`w-full bg-slate-50 border focus:border-[#1054A3] focus:bg-white text-xs font-semibold p-2.5 rounded-lg focus:outline-none transition-colors text-slate-800 ${
+                        invalidFieldKey === 'promotorTelefone' ? 'border-rose-500 ring-2 ring-rose-200 bg-rose-50/40' : 'border-[#DEE2E6]'
+                      }`}
                     />
                   </div>
                   <div className="sm:col-span-2">
@@ -1773,21 +1875,30 @@ export const SchoolsExplorer: React.FC = () => {
                 )}
               </div>
 
+              {formErro && (
+                <div className="p-3 bg-rose-50 border border-rose-300 rounded-lg text-xs font-bold text-rose-800 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+                  <span>{formErro}</span>
+                </div>
+              )}
+
               {/* Submit triggers */}
               <div className="border-t border-[#DEE2E6] pt-4 flex items-center justify-end gap-3">
                 <button
                   type="button"
-                  onClick={() => setExibirModalAdicionar(false)}
-                  className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold rounded-lg transition-colors cursor-pointer"
+                  disabled={isSubmitting}
+                  onClick={() => { setFormErro(null); setInvalidFieldKey(undefined); setExibirModalAdicionar(false); }}
+                  className="px-4 py-2 bg-slate-200 hover:bg-slate-300 disabled:opacity-50 text-slate-800 text-xs font-bold rounded-lg transition-colors cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 bg-[#1054A3] hover:bg-[#0c3f7c] text-white text-xs font-bold rounded-lg transition-colors shadow-sm cursor-pointer flex items-center gap-2"
+                  disabled={isSubmitting}
+                  className="px-5 py-2.5 bg-[#1054A3] hover:bg-[#0c3f7c] disabled:opacity-60 text-white text-xs font-bold rounded-lg transition-colors shadow-sm cursor-pointer flex items-center gap-2"
                 >
                   <FileText className="w-4 h-4" />
-                  Submeter Requerimento & Gerar Protocolo
+                  {isSubmitting ? 'A processar e otimizar anexos...' : 'Submeter Requerimento & Gerar Protocolo'}
                 </button>
               </div>
 

@@ -1302,19 +1302,16 @@ export const filterProtocolsByScope = <T extends { setorResponsavel?: string; ca
   }
 
   // 2. Atendente Setorial de Direção Específica:
-  // Conforme regra municipal expressa: submissões do canal de denúncia, conselhos municipais e contactos gerais
-  // caem SOMENTE para a Atendente Geral (Balcão Central). O Atendente Setorial só recebe o que foi formalmente
-  // validado e encaminhado pelo Balcão Central para a sua Direção respetiva.
+  // Atendimento conjunto: vê de imediato protocolos da sua respectiva Direção (Recebido, Encaminhado ou Analisado),
+  // além de notificações que lhe tenham sido encaminhadas, independentemente da conta de utilizador existir ou ter sido alterada.
   const isSectoralAttendant = (user.nivel === 'atendimento_municipe' || (user.nivel as string) === 'atendente' || user.nivel === 'secretaria_geral') &&
     Boolean(user.direcaoId && user.direcaoId !== 'geral' && user.direcaoId !== 'todos');
 
   if (isSectoralAttendant) {
     const myDir = user.direcaoId!.toLowerCase().trim();
     return protocols.filter(p => {
-      const isEncaminhado = p.status === 'Encaminhado' || p.encaminhadoPorAtendente === true;
-      if (!isEncaminhado) return false;
       const targetDir = ((p as any).direcaoDestinoId || '').toLowerCase().trim();
-      if (targetDir) {
+      if (targetDir && targetDir !== 'admin_geral' && targetDir !== 'gabinete_administrador' && targetDir !== 'administracao') {
         return isMatchingDirecaoId(targetDir, myDir) || targetDir.includes(myDir);
       }
       return matchesProtocolToDirecao(p, user.direcaoId!);

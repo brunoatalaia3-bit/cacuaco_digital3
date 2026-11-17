@@ -30,6 +30,8 @@ import { addProtocolo, CitizenProtocol, getStoredHealthFacilities, saveHealthFac
 import { descarregarPdfSeguro, descarregarSomenteFichaOficial, converterProtocoloParaPdfOptions } from '../utils/pdfDocumentGenerator';
 import { fsSubscreverInstituicoes } from '../services/firestoreService';
 import { FotoUploadField } from './common/FotoUploadField';
+import { scrollToInvalidFormField } from '../utils/formValidation';
+import { otimizarDataUrlImagem } from '../utils/imageOptimizer';
 import { getDefaultDirectorPhoto, getDefaultDirecaoPhotos } from '../data/direcoesEntidadesData';
 import { usePagination } from '../hooks/usePagination';
 import { PaginationControls } from './common/PaginationControls';
@@ -326,7 +328,10 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
 
   // Estado do Modal de Requerimento de Abertura / Registo
   const [showAddModal, setShowAddModal] = useState(false);
+  const healthFormRef = useRef<HTMLFormElement | null>(null);
   const [formErro, setFormErro] = useState<string | null>(null);
+  const [invalidFieldKey, setInvalidFieldKey] = useState<string | undefined>(undefined);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [protocoloGerado, setProtocoloGerado] = useState<CitizenProtocol | null>(null);
   const [protocoloCopiado, setProtocoloCopiado] = useState(false);
 
@@ -335,7 +340,7 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
   const [newType, setNewType] = useState<'publica' | 'privada'>('privada');
   const [newCategory, setNewCategory] = useState('Centro Médico com Maternidade');
   const [newStatusText, setNewStatusText] = useState('Em Processo de Licenciamento');
-  const [newDistrict, setNewDistrict] = useState('Sede');
+  const [newDistrict, setNewDistrict] = useState('Cacuaco Sede');
   const [newNeighborhood, setNewNeighborhood] = useState('');
   const [newStreet, setNewStreet] = useState('');
   const [promotorNome, setPromotorNome] = useState('');
@@ -424,146 +429,182 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
     e.target.value = '';
   };
 
-  const handleSubmitRequerimentoSaude = (e: React.FormEvent) => {
+  const handleSubmitRequerimentoSaude = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
+
     setFormErro(null);
+    setInvalidFieldKey(undefined);
 
-    if (!newName.trim()) {
-      setFormErro('Por favor, informe o Nome Oficial da Unidade de Saúde.');
-      return;
-    }
-
-    if (!promotorNome.trim() || !promotorTelefone.trim()) {
-      setFormErro('Por favor, informe o Nome do Promotor / Director e o Contacto Telefónico.');
-      return;
-    }
-
-    const anexosList = pdfAnexos.map(anx => ({
-      id: anx.id,
-      nomeOriginal: anx.nome,
-      tamanhoFormatado: anx.tamanho,
-      urlPreview: anx.dataUrl,
-      tipoMime: 'application/pdf'
-    }));
-    const firstAnexo = pdfAnexos[0];
-    const imagensUnidade = [fotoFachadaSaude, fotoInfra1Saude, fotoInfra2Saude]
-      .map(s => s.trim())
-      .filter(Boolean);
-
-    // Criar o Protocolo Oficial na base municipal
-    const novoProt = addProtocolo({
-      cidadaoNome: promotorNome.trim(),
-      cidadaoEmail: promotorEmail.trim(),
-      cidadaoTelefone: promotorTelefone.trim(),
-      bi: promotorDoc.trim(),
-      distrito: newDistrict,
-      bairro: newNeighborhood.trim() || 'Vila Sede',
-      tipoPedido: 'Requerimento de Criação de Entidade',
-      categoria: 'Saúde',
-      direcaoDestino: 'saude',
-      prioridade: 'Média',
-      assunto: `Requerimento para Licenciamento e Abertura: ${newName.trim()}`,
-      mensagem: `Solicitação formal de abertura e licenciamento da unidade de saúde "${newName.trim()}" (${newCategory}, regime ${newType === 'publica' ? 'Público' : 'Privado'}), no Bairro ${newNeighborhood.trim() || 'Vila Sede'}, Distrito de ${newDistrict}. Promotor responsável: ${promotorNome.trim()} (${promotorTelefone.trim()}). ${observacoesRequerimento ? 'Observações: ' + observacoesRequerimento : ''}${pdfAnexos.length > 0 ? ' [Documento(s) PDF Anexado(s): ' + pdfAnexos.map(a => a.nome).join(', ') + ']' : ''}`,
-      anexos: anexosList,
-      dadosCriacaoEntidade: {
-        tipoEntidade: newCategory.toLowerCase().includes('posto') ? 'centro_saude' : newCategory.toLowerCase().includes('centro') ? 'centro_saude' : 'hospital',
-        nomeEntidade: newName.trim(),
-        distrito: newDistrict,
-        bairro: newNeighborhood.trim() || 'Vila Sede',
-        rua: newStreet.trim() || 'Rua Principal',
-        responsavelNome: promotorNome.trim(),
-        responsavelCargo: directorCargo.trim() || 'Director Clínico / Promotor',
-        responsavelFoto: directorFoto.trim() || undefined,
-        director: {
-          nome: promotorNome.trim(),
-          cargo: directorCargo.trim() || 'Director Clínico / Promotor',
-          fotoUrl: directorFoto.trim() || undefined,
-          foto: directorFoto.trim() || undefined
-        },
-        telefone: promotorTelefone.trim(),
-        email: promotorEmail.trim(),
-        tipoGestao: newType,
-        nivelEnsinoOuEspecialidade: newCategory,
-        capacidadeQtd: Number(newBedsCount) || 25,
-        cursosOuServicos: newServices ? newServices.split(',').map(s => s.trim()) : ['Consultas de Clínica Geral', 'Atendimento de Enfermagem', 'Urgências'],
-        infraestruturas: newInfrastructures ? newInfrastructures.split(',').map(i => i.trim()) : ['Gabinete de Consulta', 'Sala de Observação', 'Posto de Enfermagem'],
-        turnosOuHorario: [newHours || '08:00 - 20:00'],
-        foto_url: imagensUnidade[0] || undefined,
-        imagens: imagensUnidade.length > 0 ? imagensUnidade : undefined,
-        observacoes: observacoesRequerimento,
-        documentoPdf: firstAnexo ? {
-          id: firstAnexo.id,
-          nome: firstAnexo.nome,
-          tamanho: firstAnexo.tamanho,
-          dataUrl: firstAnexo.dataUrl
-        } : undefined
-      }
-    });
-
-    const novaFacility: HealthFacility = {
-      id: `health-${Date.now()}`,
-      name: newName.trim(),
-      type: newType,
-      category: newCategory,
-      rating: 5.0,
-      directorNome: promotorNome.trim(),
-      directorCargo: directorCargo.trim() || 'Director Clínico',
-      foto_director_url: directorFoto.trim() || undefined,
-      foto_url: imagensUnidade[0] || undefined,
-      imagens: imagensUnidade.length > 0 ? imagensUnidade : undefined,
-      statusText: canRectifyHealth ? 'Aberto e Em Funcionamento' : 'Em Processo de Licenciamento',
-      location: {
-        district: newDistrict,
-        neighborhood: newNeighborhood.trim() || 'Vila Sede',
-        street: newStreet.trim() || 'Rua Principal'
-      },
-      doctors: [
-        { role: 'Direção Médica / Especialistas', count: Number(newDoctorsCount) || 4 },
-        { role: 'Equipa de Enfermagem', count: Number(newNursesCount) || 10 },
-        { role: 'Técnicos Auxiliares', count: 4 }
-      ],
-      services: newServices ? newServices.split(',').map(s => s.trim()) : ['Consultas de Clínica Geral', 'Atendimento de Enfermagem', 'Urgências'],
-      infrastructures: newInfrastructures ? newInfrastructures.split(',').map(i => i.trim()) : ['Gabinete de Consulta', 'Sala de Observação', 'Posto de Enfermagem'],
-      statistics: {
-        bedsCount: Number(newBedsCount) || 25,
-        dailyConsultations: Number(newDailyConsultations) || 80,
-        doctorsCount: Number(newDoctorsCount) || 6,
-        nursesCount: Number(newNursesCount) || 15
-      },
-      contacts: {
-        phone: newPhone || promotorTelefone || '+244 923 000 000',
-        email: newEmail || promotorEmail || 'saude.unidade@cacuaco.gov.ao',
-        hours: newHours || 'Segunda a Sábado 08:00 - 20:00'
-      }
+    const failValidation = (fieldKey: string, message: string) => {
+      setInvalidFieldKey(fieldKey);
+      setFormErro(message);
+      scrollToInvalidFormField(healthFormRef.current, fieldKey);
     };
 
-    const updatedFacilities = [novaFacility, ...facilities];
-    setFacilities(updatedFacilities);
-    saveHealthFacilities(updatedFacilities);
+    if (!newName.trim()) {
+      failValidation('nome', 'Por favor, informe o Nome Oficial da Unidade de Saúde.');
+      return;
+    }
 
-    setProtocoloGerado(novoProt);
-    setShowAddModal(false);
+    if (!newNeighborhood.trim()) {
+      failValidation('bairro', 'Por favor, informe o Bairro da Unidade de Saúde.');
+      return;
+    }
 
-    // Limpar estados
-    setPdfAnexos([]);
-    setPdfErro(null);
+    if (!promotorNome.trim()) {
+      failValidation('promotorNome', 'Por favor, informe o Nome Completo do Promotor / Diretor Clínico.');
+      return;
+    }
 
-    // Reset Form
-    setNewName('');
-    setPromotorNome('');
-    setDirectorCargo('Director Clínico / Coordenador');
-    setDirectorFoto('');
-    setPromotorTelefone('');
-    setPromotorEmail('');
-    setPromotorDoc('');
-    setNewNeighborhood('');
-    setNewStreet('');
-    setNewServices('');
-    setNewInfrastructures('');
-    setFotoFachadaSaude('');
-    setFotoInfra1Saude('');
-    setFotoInfra2Saude('');
-    setObservacoesRequerimento('');
+    if (!promotorTelefone.trim()) {
+      failValidation('promotorTelefone', 'Por favor, informe o Telefone de Contacto do Promotor.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const [directorFotoOpt, fachadaOpt, infra1Opt, infra2Opt] = await Promise.all([
+        directorFoto.trim() ? otimizarDataUrlImagem(directorFoto.trim()) : Promise.resolve(''),
+        fotoFachadaSaude.trim() ? otimizarDataUrlImagem(fotoFachadaSaude.trim()) : Promise.resolve(''),
+        fotoInfra1Saude.trim() ? otimizarDataUrlImagem(fotoInfra1Saude.trim()) : Promise.resolve(''),
+        fotoInfra2Saude.trim() ? otimizarDataUrlImagem(fotoInfra2Saude.trim()) : Promise.resolve('')
+      ]);
+
+      const anexosList = pdfAnexos.map(anx => ({
+        id: anx.id,
+        nomeOriginal: anx.nome,
+        tamanhoFormatado: anx.tamanho,
+        urlPreview: anx.dataUrl,
+        tipoMime: 'application/pdf'
+      }));
+      const firstAnexo = pdfAnexos[0];
+      const imagensUnidade = [fachadaOpt, infra1Opt, infra2Opt]
+        .map(s => s.trim())
+        .filter(Boolean);
+
+      // Criar o Protocolo Oficial na base municipal
+      const novoProt = addProtocolo({
+        cidadaoNome: promotorNome.trim(),
+        cidadaoEmail: promotorEmail.trim(),
+        cidadaoTelefone: promotorTelefone.trim(),
+        bi: promotorDoc.trim(),
+        distrito: newDistrict,
+        bairro: newNeighborhood.trim() || 'Vila Sede',
+        tipoPedido: 'Requerimento de Criação de Entidade',
+        categoria: 'Saúde',
+        direcaoDestino: 'saude',
+        prioridade: 'Média',
+        assunto: `Requerimento para Licenciamento e Abertura: ${newName.trim()}`,
+        mensagem: `Solicitação formal de abertura e licenciamento da unidade de saúde "${newName.trim()}" (${newCategory}, regime ${newType === 'publica' ? 'Público' : 'Privado'}), no Bairro ${newNeighborhood.trim() || 'Vila Sede'}, Distrito de ${newDistrict}. Promotor responsável: ${promotorNome.trim()} (${promotorTelefone.trim()}). ${observacoesRequerimento ? 'Observações: ' + observacoesRequerimento : ''}${pdfAnexos.length > 0 ? ' [Documento(s) PDF Anexado(s): ' + pdfAnexos.map(a => a.nome).join(', ') + ']' : ''}`,
+        anexos: anexosList,
+        dadosCriacaoEntidade: {
+          tipoEntidade: newCategory.toLowerCase().includes('posto') ? 'centro_saude' : newCategory.toLowerCase().includes('centro') ? 'centro_saude' : 'hospital',
+          nomeEntidade: newName.trim(),
+          distrito: newDistrict,
+          bairro: newNeighborhood.trim() || 'Vila Sede',
+          rua: newStreet.trim() || 'Rua Principal',
+          responsavelNome: promotorNome.trim(),
+          responsavelCargo: directorCargo.trim() || 'Director Clínico / Promotor',
+          responsavelFoto: directorFotoOpt || undefined,
+          director: {
+            nome: promotorNome.trim(),
+            cargo: directorCargo.trim() || 'Director Clínico / Promotor',
+            fotoUrl: directorFotoOpt || undefined,
+            foto: directorFotoOpt || undefined
+          },
+          telefone: promotorTelefone.trim(),
+          email: promotorEmail.trim(),
+          tipoGestao: newType,
+          nivelEnsinoOuEspecialidade: newCategory,
+          capacidadeQtd: Number(newBedsCount) || 25,
+          cursosOuServicos: newServices ? newServices.split(',').map(s => s.trim()) : ['Consultas de Clínica Geral', 'Atendimento de Enfermagem', 'Urgências'],
+          infraestruturas: newInfrastructures ? newInfrastructures.split(',').map(i => i.trim()) : ['Gabinete de Consulta', 'Sala de Observação', 'Posto de Enfermagem'],
+          turnosOuHorario: [newHours || '08:00 - 20:00'],
+          foto_url: imagensUnidade[0] || undefined,
+          imagens: imagensUnidade.length > 0 ? imagensUnidade : undefined,
+          observacoes: observacoesRequerimento,
+          documentoPdf: firstAnexo ? {
+            id: firstAnexo.id,
+            nome: firstAnexo.nome,
+            tamanho: firstAnexo.tamanho,
+            dataUrl: firstAnexo.dataUrl
+          } : undefined
+        }
+      });
+
+      const novaFacility: HealthFacility = {
+        id: `health-${Date.now()}`,
+        name: newName.trim(),
+        type: newType,
+        category: newCategory,
+        rating: 5.0,
+        directorNome: promotorNome.trim(),
+        directorCargo: directorCargo.trim() || 'Director Clínico',
+        foto_director_url: directorFotoOpt || undefined,
+        foto_url: imagensUnidade[0] || undefined,
+        imagens: imagensUnidade.length > 0 ? imagensUnidade : undefined,
+        statusText: canRectifyHealth ? 'Aberto e Em Funcionamento' : 'Em Processo de Licenciamento',
+        location: {
+          district: newDistrict,
+          neighborhood: newNeighborhood.trim() || 'Vila Sede',
+          street: newStreet.trim() || 'Rua Principal'
+        },
+        doctors: [
+          { role: 'Direção Médica / Especialistas', count: Number(newDoctorsCount) || 4 },
+          { role: 'Equipa de Enfermagem', count: Number(newNursesCount) || 10 },
+          { role: 'Técnicos Auxiliares', count: 4 }
+        ],
+        services: newServices ? newServices.split(',').map(s => s.trim()) : ['Consultas de Clínica Geral', 'Atendimento de Enfermagem', 'Urgências'],
+        infrastructures: newInfrastructures ? newInfrastructures.split(',').map(i => i.trim()) : ['Gabinete de Consulta', 'Sala de Observação', 'Posto de Enfermagem'],
+        statistics: {
+          bedsCount: Number(newBedsCount) || 25,
+          dailyConsultations: Number(newDailyConsultations) || 80,
+          doctorsCount: Number(newDoctorsCount) || 6,
+          nursesCount: Number(newNursesCount) || 15
+        },
+        contacts: {
+          phone: newPhone || promotorTelefone || '+244 923 000 000',
+          email: newEmail || promotorEmail || 'saude.unidade@cacuaco.gov.ao',
+          hours: newHours || 'Segunda a Sábado 08:00 - 20:00'
+        }
+      };
+
+      const updatedFacilities = [novaFacility, ...facilities];
+      setFacilities(updatedFacilities);
+      saveHealthFacilities(updatedFacilities);
+
+      setProtocoloGerado(novoProt);
+      setShowAddModal(false);
+
+      // Limpar estados
+      setPdfAnexos([]);
+      setPdfErro(null);
+      setFormErro(null);
+      setInvalidFieldKey(undefined);
+
+      // Reset Form
+      setNewName('');
+      setPromotorNome('');
+      setDirectorCargo('Director Clínico / Coordenador');
+      setDirectorFoto('');
+      setPromotorTelefone('');
+      setPromotorEmail('');
+      setPromotorDoc('');
+      setNewNeighborhood('');
+      setNewStreet('');
+      setNewServices('');
+      setNewInfrastructures('');
+      setFotoFachadaSaude('');
+      setFotoInfra1Saude('');
+      setFotoInfra2Saude('');
+      setObservacoesRequerimento('');
+    } catch (err) {
+      console.error('Erro ao submeter requerimento de saúde:', err);
+      setFormErro('Não foi possível submeter o requerimento de saúde. Verifique os anexos e tente novamente.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleCopiarProtocolo = (numero: string) => {
@@ -1499,7 +1540,7 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
               </div>
               <button
                 type="button"
-                onClick={() => setShowAddModal(false)}
+                onClick={() => { setFormErro(null); setInvalidFieldKey(undefined); setShowAddModal(false); }}
                 className="p-1.5 hover:bg-white/10 rounded-full text-white/80 hover:text-white transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -1507,7 +1548,7 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
             </div>
 
             {/* Form */}
-            <form onSubmit={handleSubmitRequerimentoSaude} className="flex-grow overflow-y-auto p-6 space-y-6 text-left">
+            <form ref={healthFormRef} onSubmit={handleSubmitRequerimentoSaude} noValidate className="flex-grow overflow-y-auto p-6 space-y-6 text-left">
               
               {/* Informative notice */}
               <div className="p-3.5 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-900 leading-relaxed font-medium flex items-start gap-2.5">
@@ -1517,19 +1558,33 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
                 </span>
               </div>
 
+              {formErro && (
+                <div className="p-3 bg-rose-50 border border-rose-300 rounded-lg text-xs font-bold text-rose-800 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+                  <span>{formErro}</span>
+                </div>
+              )}
+
               {/* Section 1: Identificação */}
               <div className="space-y-4">
                 <h4 className="text-xs font-bold text-rose-700 uppercase tracking-wider border-b pb-1.5">1. Identificação da Unidade</h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="sm:col-span-2">
+                  <div className="sm:col-span-2" data-field-key="nome">
                     <label className="block text-[10px] font-bold text-[#5C677D] uppercase mb-1">Nome Oficial da Unidade *</label>
                     <input
                       type="text"
-                      required
                       placeholder="Ex: Centro de Saúde Dr. António Agostinho Neto ou Hospital Geral do Cacuaco"
                       value={newName}
-                      onChange={(e) => setNewName(e.target.value)}
-                      className="w-full bg-slate-50 border border-[#DEE2E6] focus:border-rose-700 focus:bg-white text-xs font-semibold p-2.5 rounded-lg focus:outline-none transition-colors text-slate-800"
+                      onChange={(e) => {
+                        setNewName(e.target.value);
+                        if (invalidFieldKey === 'nome') {
+                          setInvalidFieldKey(undefined);
+                          setFormErro(null);
+                        }
+                      }}
+                      className={`w-full bg-slate-50 border focus:border-rose-700 focus:bg-white text-xs font-semibold p-2.5 rounded-lg focus:outline-none transition-colors text-slate-800 ${
+                        invalidFieldKey === 'nome' ? 'border-rose-500 ring-2 ring-rose-200 bg-rose-50/40' : 'border-[#DEE2E6]'
+                      }`}
                     />
                   </div>
                   <div>
@@ -1575,15 +1630,22 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
                       <option value="Mulenvos">Mulenvos</option>
                     </select>
                   </div>
-                  <div>
+                  <div data-field-key="bairro">
                     <label className="block text-[10px] font-bold text-[#5C677D] uppercase mb-1">Bairro *</label>
                     <input
                       type="text"
-                      required
                       placeholder="Ex: Vila Sede, Paraíso, Kicolo Centro"
                       value={newNeighborhood}
-                      onChange={(e) => setNewNeighborhood(e.target.value)}
-                      className="w-full bg-slate-50 border border-[#DEE2E6] focus:border-rose-700 focus:bg-white text-xs font-semibold p-2.5 rounded-lg focus:outline-none transition-colors text-slate-800"
+                      onChange={(e) => {
+                        setNewNeighborhood(e.target.value);
+                        if (invalidFieldKey === 'bairro') {
+                          setInvalidFieldKey(undefined);
+                          setFormErro(null);
+                        }
+                      }}
+                      className={`w-full bg-slate-50 border focus:border-rose-700 focus:bg-white text-xs font-semibold p-2.5 rounded-lg focus:outline-none transition-colors text-slate-800 ${
+                        invalidFieldKey === 'bairro' ? 'border-rose-500 ring-2 ring-rose-200 bg-rose-50/40' : 'border-[#DEE2E6]'
+                      }`}
                     />
                   </div>
                   <div className="sm:col-span-2">
@@ -1605,26 +1667,40 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
                   <span>3. Identificação do Promotor / Requerente</span>
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="sm:col-span-2">
+                  <div className="sm:col-span-2" data-field-key="promotorNome">
                     <label className="block text-[10px] font-bold text-[#5C677D] uppercase mb-1">Nome Completo do Promotor / Diretor Clínico *</label>
                     <input
                       type="text"
-                      required
                       placeholder="Ex: Dr. Manuel António Domingos"
                       value={promotorNome}
-                      onChange={(e) => setPromotorNome(e.target.value)}
-                      className="w-full bg-slate-50 border border-[#DEE2E6] focus:border-rose-700 focus:bg-white text-xs font-semibold p-2.5 rounded-lg focus:outline-none transition-colors text-slate-800"
+                      onChange={(e) => {
+                        setPromotorNome(e.target.value);
+                        if (invalidFieldKey === 'promotorNome') {
+                          setInvalidFieldKey(undefined);
+                          setFormErro(null);
+                        }
+                      }}
+                      className={`w-full bg-slate-50 border focus:border-rose-700 focus:bg-white text-xs font-semibold p-2.5 rounded-lg focus:outline-none transition-colors text-slate-800 ${
+                        invalidFieldKey === 'promotorNome' ? 'border-rose-500 ring-2 ring-rose-200 bg-rose-50/40' : 'border-[#DEE2E6]'
+                      }`}
                     />
                   </div>
-                  <div>
+                  <div data-field-key="promotorTelefone">
                     <label className="block text-[10px] font-bold text-[#5C677D] uppercase mb-1">Telefone de Contacto *</label>
                     <input
                       type="tel"
-                      required
                       placeholder="Ex: +244 923 456 789"
                       value={promotorTelefone}
-                      onChange={(e) => setPromotorTelefone(e.target.value)}
-                      className="w-full bg-slate-50 border border-[#DEE2E6] focus:border-rose-700 focus:bg-white text-xs font-semibold p-2.5 rounded-lg focus:outline-none transition-colors text-slate-800"
+                      onChange={(e) => {
+                        setPromotorTelefone(e.target.value);
+                        if (invalidFieldKey === 'promotorTelefone') {
+                          setInvalidFieldKey(undefined);
+                          setFormErro(null);
+                        }
+                      }}
+                      className={`w-full bg-slate-50 border focus:border-rose-700 focus:bg-white text-xs font-semibold p-2.5 rounded-lg focus:outline-none transition-colors text-slate-800 ${
+                        invalidFieldKey === 'promotorTelefone' ? 'border-rose-500 ring-2 ring-rose-200 bg-rose-50/40' : 'border-[#DEE2E6]'
+                      }`}
                     />
                   </div>
                   <div>
@@ -1845,21 +1921,30 @@ export const HealthExplorer: React.FC<HealthExplorerProps> = ({
                 )}
               </div>
 
+              {formErro && (
+                <div className="p-3 bg-rose-50 border border-rose-300 rounded-lg text-xs font-bold text-rose-800 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+                  <span>{formErro}</span>
+                </div>
+              )}
+
               {/* Submit triggers */}
               <div className="border-t border-[#DEE2E6] pt-4 flex items-center justify-end gap-3">
                 <button
                   type="button"
-                  onClick={() => setShowAddModal(false)}
-                  className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold rounded-lg transition-colors cursor-pointer"
+                  disabled={isSubmitting}
+                  onClick={() => { setFormErro(null); setInvalidFieldKey(undefined); setShowAddModal(false); }}
+                  className="px-4 py-2 bg-slate-200 hover:bg-slate-300 disabled:opacity-50 text-slate-800 text-xs font-bold rounded-lg transition-colors cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold uppercase tracking-wider rounded-lg transition-colors shadow-sm cursor-pointer flex items-center gap-1.5"
+                  disabled={isSubmitting}
+                  className="px-5 py-2.5 bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white text-xs font-bold uppercase tracking-wider rounded-lg transition-colors shadow-sm cursor-pointer flex items-center gap-1.5"
                 >
                   <FileText className="w-4 h-4 text-rose-200" />
-                  <span>Submeter Requerimento & Gerar Protocolo</span>
+                  <span>{isSubmitting ? 'A processar e otimizar anexos...' : 'Submeter Requerimento & Gerar Protocolo'}</span>
                 </button>
               </div>
 

@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CheckCircle2, Send, RotateCcw, Download, Smartphone, AlertCircle, Search, Copy, Check } from 'lucide-react';
 import { 
@@ -21,6 +21,8 @@ import {
 import { CondicionalCamposForm } from './common/CondicionalCamposForm';
 import { FotoSlotMatrix4 } from './common/FotoSlotMatrix4';
 import { FichaInstitucionalResponsiva } from './common/FichaInstitucionalResponsiva';
+import { scrollToInvalidFormField } from '../utils/formValidation';
+import { otimizarDataUrlImagem } from '../utils/imageOptimizer';
 
 const CATEGORIAS_COMERCIAIS = [
   { id: 'loja', label: 'Loja Comercial' },
@@ -39,10 +41,13 @@ interface CadastramentoComercialFormProps {
 
 export const CadastramentoComercialForm: React.FC<CadastramentoComercialFormProps> = ({ onCancel }) => {
   const navigate = useNavigate();
+  const formRef = useRef<HTMLFormElement | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [generatedProtocol, setGeneratedProtocol] = useState<ProtocolItem | null>(null);
   const [protocoloCopiado, setProtocoloCopiado] = useState(false);
   const [formErro, setFormErro] = useState<string | null>(null);
+  const [invalidFieldKey, setInvalidFieldKey] = useState<string | undefined>(undefined);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [fotoErroValidacao, setFotoErroValidacao] = useState(false);
 
   const identidade = useMemo(() => getIdentidadeDirecao('promocao'), []);
@@ -139,16 +144,54 @@ export const CadastramentoComercialForm: React.FC<CadastramentoComercialFormProp
     setFoto2('');
     setFoto3('');
     setFormErro(null);
+    setInvalidFieldKey(undefined);
+    setIsSubmitting(false);
     setFotoErroValidacao(false);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setFormErro(null);
+    setInvalidFieldKey(undefined);
     setFotoErroValidacao(false);
 
-    if (!cadDenominacao.trim() || !cadNif.trim() || !cadResponsavel.trim() || !cadTelefone.trim() || !cadBairro.trim()) {
-      setFormErro('Por favor, preencha todos os campos obrigatórios de identificação, morada e contacto (*).');
+    const failValidation = (fieldKey: string, message: string) => {
+      setInvalidFieldKey(fieldKey);
+      setFormErro(message);
+      scrollToInvalidFormField(formRef.current, fieldKey);
+    };
+
+    if (!cadDenominacao.trim()) {
+      failValidation('denominacao', 'Por favor, informe a Denominação Fiscal / Comercial do estabelecimento.');
+      return;
+    }
+    if (!cadNif.trim()) {
+      failValidation('nif', 'Por favor, informe o NIF (Número de Identificação Fiscal).');
+      return;
+    }
+    if (!cadInicioActividade.trim()) {
+      failValidation('inicioActividade', 'Por favor, informe a data de Início de Actividade.');
+      return;
+    }
+    if (!cadObjectoSocial.trim()) {
+      failValidation('objectoSocial', 'Por favor, informe o Objecto Social / Tipo de Actividade.');
+      return;
+    }
+    if (!cadTipoImovel.trim()) {
+      failValidation('tipoImovel', 'Por favor, selecione o regime do imóvel.');
+      return;
+    }
+    if (!cadBairro.trim()) {
+      failValidation('bairro', 'Por favor, informe o Bairro / Zona do estabelecimento.');
+      return;
+    }
+    if (!cadResponsavel.trim()) {
+      failValidation('responsavel', 'Por favor, informe o Nome do Director / Responsável.');
+      return;
+    }
+    if (!cadTelefone.trim()) {
+      failValidation('telefone', 'Por favor, informe o Telefone Principal de contacto.');
       return;
     }
 
@@ -158,246 +201,269 @@ export const CadastramentoComercialForm: React.FC<CadastramentoComercialFormProp
         const val = camposValores[campo.chave];
         const vazio = Array.isArray(val) ? val.length === 0 : !String(val ?? '').trim();
         if (vazio) {
-          setFormErro(`Preencha o campo obrigatório para ${schemaCondicional.label}: "${campo.label}".`);
+          failValidation(`campo-${campo.chave}`, `Preencha o campo obrigatório para ${schemaCondicional.label}: "${campo.label}".`);
           return;
         }
       }
     }
 
-    if (!indicadorValor.trim() || !indicadorRotulo.trim()) {
-      setFormErro('Informe o Valor e o Rótulo do Indicador Principal para a Ficha Institucional.');
+    if (!indicadorValor.trim()) {
+      failValidation('indicadorValor', 'Informe o Valor do Indicador Principal para a Ficha Institucional.');
+      return;
+    }
+    if (!indicadorRotulo.trim()) {
+      failValidation('indicadorRotulo', 'Informe o Rótulo do Indicador Principal para a Ficha Institucional.');
       return;
     }
 
     if (servicosSelecionados.length === 0) {
-      setFormErro('Selecione ou adicione pelo menos 1 Serviço Oferecido pelo estabelecimento.');
+      failValidation('servicos', 'Selecione ou adicione pelo menos 1 Serviço Oferecido pelo estabelecimento.');
       return;
     }
 
     if (infraSelecionadas.length === 0) {
-      setFormErro('Selecione ou adicione pelo menos 1 Infraestrutura Disponível.');
+      failValidation('infraestruturas', 'Selecione ou adicione pelo menos 1 Infraestrutura Disponível.');
       return;
     }
 
     if (!directorFoto.trim() || !foto1.trim() || !foto2.trim() || !foto3.trim()) {
       setFotoErroValidacao(true);
-      setFormErro('Todas as 4 fotografias são obrigatórias (Director, Foto 1 Capa, Foto 2 Infraestrutura e Foto 3 Espaço Complementar).');
+      failValidation('fotos', 'Todas as 4 fotografias são obrigatórias (Director, Foto 1 Capa, Foto 2 Infraestrutura e Foto 3 Espaço Complementar).');
       return;
     }
 
-    const cat = cadCategoria;
-    const catLabel = CATEGORIAS_COMERCIAIS.find(c => c.id === cat)?.label || 'Estabelecimento Comercial';
+    setIsSubmitting(true);
+    try {
+      const cat = cadCategoria;
+      const catLabel = CATEGORIAS_COMERCIAIS.find(c => c.id === cat)?.label || 'Estabelecimento Comercial';
 
-    const camposEspecificosSerializados: Array<{ chave: string; label: string; valor: string }> = [];
-    if (schemaCondicional) {
-      schemaCondicional.camposEspecificos.forEach((campo) => {
-        const raw = camposValores[campo.chave];
-        const valStr = Array.isArray(raw) ? raw.join(', ') : String(raw ?? '').trim();
-        if (!valStr) return;
-        const valorFormatado =
-          campo.unidade && !valStr.toLowerCase().includes(campo.unidade.toLowerCase())
-            ? `${valStr} ${campo.unidade}`
-            : valStr;
-        camposEspecificosSerializados.push({
-          chave: campo.chave,
-          label: campo.label,
-          valor: valorFormatado
+      const camposEspecificosSerializados: Array<{ chave: string; label: string; valor: string }> = [];
+      if (schemaCondicional) {
+        schemaCondicional.camposEspecificos.forEach((campo) => {
+          const raw = camposValores[campo.chave];
+          const valStr = Array.isArray(raw) ? raw.join(', ') : String(raw ?? '').trim();
+          if (!valStr) return;
+          const valorFormatado =
+            campo.unidade && !valStr.toLowerCase().includes(campo.unidade.toLowerCase())
+              ? `${valStr} ${campo.unidade}`
+              : valStr;
+          camposEspecificosSerializados.push({
+            chave: campo.chave,
+            label: campo.label,
+            valor: valorFormatado
+          });
         });
+      }
+
+      const extrasFiscais: Array<{ chave: string; label: string; valor: string }> = [
+        { chave: 'nif', label: 'NIF Fiscal', valor: cadNif.trim() },
+        { chave: 'ramo_atividade', label: 'Objecto Social / Actividade', valor: cadObjectoSocial.trim() || catLabel },
+        { chave: 'inicio_actividade', label: 'Início de Actividade', valor: cadInicioActividade || 'Imediato' },
+        { chave: 'tipo_imovel', label: 'Regime do Imóvel', valor: cadTipoImovel || 'Imóvel Comercial' },
+        { chave: 'paga_ip', label: 'Imposto Predial (IP)', valor: cadPagaIp || 'Declarado' },
+        { chave: 'epal', label: 'Água Potável (EPAL)', valor: cadEpal || 'Não especificado' },
+        { chave: 'ende', label: 'Energia Eléctrica (ENDE)', valor: cadEnde || 'Não especificado' },
+        {
+          chave: 'recolha_lixo',
+          label: 'Recolha de Resíduos',
+          valor: `${cadRecolhaLixo || 'Não especificado'}${cadEmpresaLixo ? ` (${cadEmpresaLixo})` : ''}`
+        }
+      ];
+      extrasFiscais.forEach((item) => {
+        if (!camposEspecificosSerializados.some(c => c.chave === item.chave)) {
+          camposEspecificosSerializados.push(item);
+        }
       });
+
+      const [directorFotoFinal, foto1Opt, foto2Opt, foto3Opt] = await Promise.all([
+        otimizarDataUrlImagem(directorFoto.trim()),
+        otimizarDataUrlImagem(foto1.trim()),
+        otimizarDataUrlImagem(foto2.trim()),
+        otimizarDataUrlImagem(foto3.trim())
+      ]);
+      const infraPhotosFinal = [foto1Opt, foto2Opt, foto3Opt];
+
+      const dadosCriacaoEntidade = {
+        direcaoId: 'promocao',
+        tipoEntidade: cat as any,
+        nomeEntidade: cadDenominacao.trim(),
+        sigla: cadDenominacao.trim().slice(0, 8).toUpperCase(),
+        distrito: cadDistrito,
+        bairro: cadBairro.trim(),
+        rua: cadRua.trim() || 'Principal',
+        responsavelNome: cadResponsavel.trim(),
+        responsavelCargo: cadResponsavelCargo.trim() || 'Titular / Gerente Comercial',
+        responsavelFoto: directorFotoFinal,
+        director: {
+          nome: cadResponsavel.trim(),
+          cargo: cadResponsavelCargo.trim() || 'Titular / Gerente Comercial',
+          fotoUrl: directorFotoFinal,
+          foto: directorFotoFinal
+        },
+        telefone: cadTelefone.trim(),
+        email: cadEmail.trim() || undefined,
+        categoria: catLabel,
+        ramoAtividade: cadObjectoSocial.trim() || catLabel,
+        nif: cadNif.trim(),
+        inicioActividade: cadInicioActividade || 'Imediato',
+        tipoImovel: cadTipoImovel || 'Imóvel Comercial',
+        pagaIp: cadPagaIp || 'Declarado',
+        epal: cadEpal || 'Sim',
+        ende: cadEnde || 'Sim',
+        recolhaLixo: cadRecolhaLixo || 'Sim',
+        empresaLixo: cadEmpresaLixo,
+        tipoGestao: 'privada' as const,
+        turnosOuHorario: [cadHorario.trim() || '08:00 - 18:00'],
+        indicadorPrincipal: {
+          valor: indicadorValor.trim(),
+          rotulo: indicadorRotulo.trim()
+        },
+        camposEspecificos: camposEspecificosSerializados,
+        cursosOuServicos: servicosSelecionados,
+        infraestruturas: infraSelecionadas,
+        foto_url: infraPhotosFinal[0],
+        imagens: infraPhotosFinal,
+        observacoesTecnicas: `Ficha cadastral de estabelecimento comercial (${catLabel}) sob NIF ${cadNif.trim()}. Actividade: ${cadObjectoSocial.trim() || catLabel}. Requerente: ${cadResponsavel.trim()} (${cadTelefone.trim()}).`
+      };
+
+      const resumoCampos = camposEspecificosSerializados
+        .map(c => `- ${c.label}: ${c.valor}`)
+        .join('\n');
+
+      const created = createNewProtocol({
+        cidadaoNome: cadResponsavel.trim(),
+        cidadaoEmail: cadEmail.trim() || undefined,
+        cidadaoTelefone: cadTelefone.trim(),
+        bi: cadNif.trim(),
+        distrito: cadDistrito,
+        bairro: cadBairro.trim(),
+        tipoPedido: 'Requerimento de Criação de Entidade',
+        categoria: identidade.nomeOficial,
+        canalOrigem: 'cadastramento',
+        skipComunicado: true,
+        prioridade: 'Alta',
+        assunto: `Cadastramento & Licenciamento Comercial (${catLabel}): ${cadDenominacao.trim()}`,
+        mensagem: `FICHA DE CADASTRAMENTO DE ESTABELECIMENTO COMERCIAL (${catLabel}):\n- Denominação Comercial: ${cadDenominacao.trim()}\n- Indicador Principal: ${indicadorRotulo.trim()} = ${indicadorValor.trim()}\n${resumoCampos}\n- Localização: ${cadDistrito}, Bairro ${cadBairro.trim()}, Rua/Ref: ${cadRua.trim() || 'Principal'}\n- Responsável: ${cadResponsavel.trim()} (${cadTelefone.trim()}${cadEmail ? ` / ${cadEmail}` : ''})`,
+        dadosCriacaoEntidade,
+        consentimentoDados: true
+      });
+
+      addDirecaoEntidade('promocao', {
+        dirId: 'promocao',
+        nome: cadDenominacao.trim(),
+        categoria: cat,
+        categoriaLabel: catLabel,
+        tipoGestao: 'privada',
+        distrito: cadDistrito,
+        bairro: cadBairro.trim(),
+        rua: cadRua.trim() || undefined,
+        responsavelNome: cadResponsavel.trim(),
+        responsavelCargo: cadResponsavelCargo.trim() || 'Titular / Gerente Comercial',
+        responsavelFoto: directorFotoFinal,
+        fotoUrl: directorFotoFinal,
+        director: {
+          nome: cadResponsavel.trim(),
+          cargo: cadResponsavelCargo.trim() || 'Titular / Gerente Comercial',
+          fotoUrl: directorFotoFinal,
+          foto: directorFotoFinal
+        },
+        telefone: cadTelefone.trim(),
+        email: cadEmail.trim() || undefined,
+        horario: cadHorario.trim() || '08:00 - 18:00',
+        status: 'Regularizado',
+        indicadorPrincipal: {
+          valor: indicadorValor.trim(),
+          rotulo: indicadorRotulo.trim()
+        },
+        camposEspecificos: camposEspecificosSerializados,
+        servicos: servicosSelecionados,
+        infraestruturas: infraSelecionadas,
+        infrastructurePhotos: infraPhotosFinal,
+        imagens: infraPhotosFinal,
+        detalhesTexto: `Estabelecimento comercial (${catLabel}) cadastrado formalmente sob o NIF ${cadNif.trim()}.`,
+        nifOuAlvara: cadNif.trim()
+      });
+
+      // 1. Guardar no Firestore na coleção de cadastramentos_comerciais
+      saveCadastramentoComercial({
+        id: `cad-${Date.now()}`,
+        protocolo: created.protocolo,
+        razaoSocial: cadDenominacao.trim(),
+        nomeFantasia: cadDenominacao.trim(),
+        nif: cadNif.trim(),
+        ramoAtividade: cadObjectoSocial.trim() || catLabel,
+        tipoEstabelecimento: cat,
+        distrito: cadDistrito,
+        bairro: cadBairro.trim(),
+        rua: cadRua.trim() || '',
+        responsavelNome: cadResponsavel.trim(),
+        telefone: cadTelefone.trim(),
+        email: cadEmail.trim() || '',
+        estado: 'Pendente_Validacao',
+        dataSubmissao: new Date().toLocaleDateString('pt-PT')
+      });
+
+      // 2. Registar no catálogo unificado
+      apiCriarInstituicao({
+        id: `inst-com-${Date.now()}`,
+        nome: cadDenominacao.trim(),
+        categoria: (cat === 'mercado' ? 'mercado' : cat === 'cantina' ? 'cantina' : cat === 'armazem' ? 'armazem' : 'outra') as any,
+        sigla: cadDenominacao.trim().slice(0, 8).toUpperCase(),
+        tipo_gestao: 'privada',
+        nivel_ensino_ou_especialidade: cadObjectoSocial.trim() || catLabel,
+        area_setorial: 'Serviços Municipais',
+        distrito: cadDistrito,
+        bairro: cadBairro.trim(),
+        rua: cadRua.trim() || '',
+        responsavel_nome: cadResponsavel.trim(),
+        responsavel_cargo: cadResponsavelCargo.trim() || 'Gerente / Proprietário',
+        telefone: cadTelefone.trim(),
+        email: cadEmail.trim() || '',
+        foto_url: infraPhotosFinal[0],
+        imagens: infraPhotosFinal,
+        status_operacional: 'Ativa',
+        approval_status: 'Pendente'
+      }).catch(() => {});
+
+      // 3. Emitir comunicação única por SMS institucional com dados + Ficha Oficial vinculada (visível para Atendente Geral e Direção)
+      addComunicadoInstitucional({
+        protocolo: created.protocolo,
+        fluxo: 'instituicao_para_direcao',
+        canal: 'sms',
+        urgencia: 'Prioritária',
+        remetenteNome: cadResponsavel.trim(),
+        remetenteCargo: cadResponsavelCargo.trim() || 'Titular / Gerente Comercial',
+        remetenteTelefone: cadTelefone.trim(),
+        remetenteEmail: cadEmail.trim() || undefined,
+        destinatarioTipo: 'direcao_setorial',
+        destinatarioNome: identidade.nomeOficial,
+        direcaoDestinoId: 'promocao',
+        direcaoDestinoNome: identidade.nomeOficial,
+        visivelAtendenteGeral: true,
+        tipoComunicado: 'SMS de Cadastramento Comercial',
+        assunto: `Novo Cadastramento: ${cadDenominacao.trim()} (${catLabel})`,
+        mensagem: `Estabelecimento "${cadDenominacao.trim()}" (NIF: ${cadNif.trim()}) submeteu ficha cadastral para o distrito ${cadDistrito}, Bairro ${cadBairro.trim()}. Protocolo oficial: ${created.protocolo}.`,
+        documentoPdf: created.documentoPdf,
+        fichaOficialPdf: created.fichaOficialPdf,
+        documentoAnexo: created.documentoAnexo,
+        anexos: created.anexos,
+        fotoUrl: infraPhotosFinal[0],
+        cidadaoNome: cadResponsavel.trim(),
+        cidadaoTelefone: cadTelefone.trim(),
+        cidadaoBairro: `${cadDistrito} • ${cadBairro.trim()}`,
+        protocoloOriginal: created.protocolo,
+        smsEntregue: true,
+        smsNumeroDestino: cadTelefone.trim()
+      });
+
+      setGeneratedProtocol(created);
+      setSubmitted(true);
+    } catch (err) {
+      console.error('Erro ao submeter cadastramento comercial:', err);
+      setFormErro('Ocorreu um erro ao submeter o cadastramento. Verifique os dados e fotografias e tente novamente.');
+    } finally {
+      setIsSubmitting(false);
     }
-
-    const extrasFiscais: Array<{ chave: string; label: string; valor: string }> = [
-      { chave: 'nif', label: 'NIF Fiscal', valor: cadNif.trim() },
-      { chave: 'ramo_atividade', label: 'Objecto Social / Actividade', valor: cadObjectoSocial.trim() || catLabel },
-      { chave: 'inicio_actividade', label: 'Início de Actividade', valor: cadInicioActividade || 'Imediato' },
-      { chave: 'tipo_imovel', label: 'Regime do Imóvel', valor: cadTipoImovel || 'Imóvel Comercial' },
-      { chave: 'paga_ip', label: 'Imposto Predial (IP)', valor: cadPagaIp || 'Declarado' },
-      { chave: 'epal', label: 'Água Potável (EPAL)', valor: cadEpal || 'Não especificado' },
-      { chave: 'ende', label: 'Energia Eléctrica (ENDE)', valor: cadEnde || 'Não especificado' },
-      {
-        chave: 'recolha_lixo',
-        label: 'Recolha de Resíduos',
-        valor: `${cadRecolhaLixo || 'Não especificado'}${cadEmpresaLixo ? ` (${cadEmpresaLixo})` : ''}`
-      }
-    ];
-    extrasFiscais.forEach((item) => {
-      if (!camposEspecificosSerializados.some(c => c.chave === item.chave)) {
-        camposEspecificosSerializados.push(item);
-      }
-    });
-
-    const infraPhotosFinal = [foto1.trim(), foto2.trim(), foto3.trim()];
-    const directorFotoFinal = directorFoto.trim();
-
-    const dadosCriacaoEntidade = {
-      direcaoId: 'promocao',
-      tipoEntidade: cat as any,
-      nomeEntidade: cadDenominacao.trim(),
-      sigla: cadDenominacao.trim().slice(0, 8).toUpperCase(),
-      distrito: cadDistrito,
-      bairro: cadBairro.trim(),
-      rua: cadRua.trim() || 'Principal',
-      responsavelNome: cadResponsavel.trim(),
-      responsavelCargo: cadResponsavelCargo.trim() || 'Titular / Gerente Comercial',
-      responsavelFoto: directorFotoFinal,
-      director: {
-        nome: cadResponsavel.trim(),
-        cargo: cadResponsavelCargo.trim() || 'Titular / Gerente Comercial',
-        fotoUrl: directorFotoFinal,
-        foto: directorFotoFinal
-      },
-      telefone: cadTelefone.trim(),
-      email: cadEmail.trim() || undefined,
-      categoria: catLabel,
-      ramoAtividade: cadObjectoSocial.trim() || catLabel,
-      nif: cadNif.trim(),
-      inicioActividade: cadInicioActividade || 'Imediato',
-      tipoImovel: cadTipoImovel || 'Imóvel Comercial',
-      pagaIp: cadPagaIp || 'Declarado',
-      epal: cadEpal || 'Sim',
-      ende: cadEnde || 'Sim',
-      recolhaLixo: cadRecolhaLixo || 'Sim',
-      empresaLixo: cadEmpresaLixo,
-      tipoGestao: 'privada' as const,
-      turnosOuHorario: [cadHorario.trim() || '08:00 - 18:00'],
-      indicadorPrincipal: {
-        valor: indicadorValor.trim(),
-        rotulo: indicadorRotulo.trim()
-      },
-      camposEspecificos: camposEspecificosSerializados,
-      cursosOuServicos: servicosSelecionados,
-      infraestruturas: infraSelecionadas,
-      foto_url: infraPhotosFinal[0],
-      imagens: infraPhotosFinal,
-      observacoesTecnicas: `Ficha cadastral de estabelecimento comercial (${catLabel}) sob NIF ${cadNif.trim()}. Actividade: ${cadObjectoSocial.trim() || catLabel}. Requerente: ${cadResponsavel.trim()} (${cadTelefone.trim()}).`
-    };
-
-    const resumoCampos = camposEspecificosSerializados
-      .map(c => `- ${c.label}: ${c.valor}`)
-      .join('\n');
-
-    const created = createNewProtocol({
-      cidadaoNome: cadResponsavel.trim(),
-      cidadaoEmail: cadEmail.trim() || undefined,
-      cidadaoTelefone: cadTelefone.trim(),
-      bi: cadNif.trim(),
-      distrito: cadDistrito,
-      bairro: cadBairro.trim(),
-      tipoPedido: 'Requerimento de Criação de Entidade',
-      categoria: identidade.nomeOficial,
-      canalOrigem: 'cadastramento',
-      prioridade: 'Alta',
-      assunto: `Cadastramento & Licenciamento Comercial (${catLabel}): ${cadDenominacao.trim()}`,
-      mensagem: `FICHA DE CADASTRAMENTO DE ESTABELECIMENTO COMERCIAL (${catLabel}):\n- Denominação Comercial: ${cadDenominacao.trim()}\n- Indicador Principal: ${indicadorRotulo.trim()} = ${indicadorValor.trim()}\n${resumoCampos}\n- Localização: ${cadDistrito}, Bairro ${cadBairro.trim()}, Rua/Ref: ${cadRua.trim() || 'Principal'}\n- Responsável: ${cadResponsavel.trim()} (${cadTelefone.trim()}${cadEmail ? ` / ${cadEmail}` : ''})`,
-      dadosCriacaoEntidade,
-      consentimentoDados: true
-    });
-
-    addDirecaoEntidade('promocao', {
-      dirId: 'promocao',
-      nome: cadDenominacao.trim(),
-      categoria: cat,
-      categoriaLabel: catLabel,
-      tipoGestao: 'privada',
-      distrito: cadDistrito,
-      bairro: cadBairro.trim(),
-      rua: cadRua.trim() || undefined,
-      responsavelNome: cadResponsavel.trim(),
-      responsavelCargo: cadResponsavelCargo.trim() || 'Titular / Gerente Comercial',
-      responsavelFoto: directorFotoFinal,
-      fotoUrl: directorFotoFinal,
-      director: {
-        nome: cadResponsavel.trim(),
-        cargo: cadResponsavelCargo.trim() || 'Titular / Gerente Comercial',
-        fotoUrl: directorFotoFinal,
-        foto: directorFotoFinal
-      },
-      telefone: cadTelefone.trim(),
-      email: cadEmail.trim() || undefined,
-      horario: cadHorario.trim() || '08:00 - 18:00',
-      status: 'Regularizado',
-      indicadorPrincipal: {
-        valor: indicadorValor.trim(),
-        rotulo: indicadorRotulo.trim()
-      },
-      camposEspecificos: camposEspecificosSerializados,
-      servicos: servicosSelecionados,
-      infraestruturas: infraSelecionadas,
-      infrastructurePhotos: infraPhotosFinal,
-      imagens: infraPhotosFinal,
-      detalhesTexto: `Estabelecimento comercial (${catLabel}) cadastrado formalmente sob o NIF ${cadNif.trim()}.`,
-      nifOuAlvara: cadNif.trim()
-    });
-
-    // 1. Guardar no Firestore na coleção de cadastramentos_comerciais
-    saveCadastramentoComercial({
-      id: `cad-${Date.now()}`,
-      protocolo: created.protocolo,
-      razaoSocial: cadDenominacao.trim(),
-      nomeFantasia: cadDenominacao.trim(),
-      nif: cadNif.trim(),
-      ramoAtividade: cadObjectoSocial.trim() || catLabel,
-      tipoEstabelecimento: cat,
-      distrito: cadDistrito,
-      bairro: cadBairro.trim(),
-      rua: cadRua.trim() || '',
-      responsavelNome: cadResponsavel.trim(),
-      telefone: cadTelefone.trim(),
-      email: cadEmail.trim() || '',
-      estado: 'Pendente_Validacao',
-      dataSubmissao: new Date().toLocaleDateString('pt-PT')
-    });
-
-    // 2. Registar no catálogo unificado
-    apiCriarInstituicao({
-      id: `inst-com-${Date.now()}`,
-      nome: cadDenominacao.trim(),
-      categoria: (cat === 'mercado' ? 'mercado' : cat === 'cantina' ? 'cantina' : cat === 'armazem' ? 'armazem' : 'outra') as any,
-      sigla: cadDenominacao.trim().slice(0, 8).toUpperCase(),
-      tipo_gestao: 'privada',
-      nivel_ensino_ou_especialidade: cadObjectoSocial.trim() || catLabel,
-      area_setorial: 'Serviços Municipais',
-      distrito: cadDistrito,
-      bairro: cadBairro.trim(),
-      rua: cadRua.trim() || '',
-      responsavel_nome: cadResponsavel.trim(),
-      responsavel_cargo: cadResponsavelCargo.trim() || 'Gerente / Proprietário',
-      telefone: cadTelefone.trim(),
-      email: cadEmail.trim() || '',
-      foto_url: infraPhotosFinal[0],
-      imagens: infraPhotosFinal,
-      status_operacional: 'Ativa',
-      approval_status: 'Pendente'
-    }).catch(() => {});
-
-    // 3. Emitir comunicação por SMS institucional COM A FICHA OFICIAL ANEXADA
-    addComunicadoInstitucional({
-      protocolo: created.protocolo,
-      fluxo: 'instituicao_para_direcao',
-      canal: 'sms',
-      urgencia: 'Prioritária',
-      remetenteNome: cadResponsavel.trim(),
-      remetenteCargo: cadResponsavelCargo.trim() || 'Titular / Gerente Comercial',
-      remetenteTelefone: cadTelefone.trim(),
-      remetenteEmail: cadEmail.trim() || undefined,
-      destinatarioTipo: 'direcao_setorial',
-      destinatarioNome: identidade.nomeOficial,
-      direcaoDestinoId: 'promocao',
-      direcaoDestinoNome: identidade.nomeOficial,
-      tipoComunicado: 'SMS de Cadastramento Comercial',
-      assunto: `Novo Cadastramento: ${cadDenominacao.trim()} (${catLabel})`,
-      mensagem: `Estabelecimento "${cadDenominacao.trim()}" (NIF: ${cadNif.trim()}) submeteu ficha cadastral para o distrito ${cadDistrito}, Bairro ${cadBairro.trim()}. Protocolo oficial: ${created.protocolo}.`,
-      documentoPdf: created.documentoPdf,
-      cidadaoNome: cadResponsavel.trim(),
-      cidadaoTelefone: cadTelefone.trim(),
-      cidadaoBairro: cadBairro.trim(),
-      protocoloOriginal: created.protocolo,
-      smsEntregue: true,
-      smsNumeroDestino: cadTelefone.trim()
-    });
-
-    setGeneratedProtocol(created);
-    setSubmitted(true);
   };
 
   if (submitted && generatedProtocol) {
@@ -519,7 +585,7 @@ export const CadastramentoComercialForm: React.FC<CadastramentoComercialFormProp
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6 max-w-4xl mx-auto text-left animate-in fade-in duration-300">
+    <form ref={formRef} onSubmit={handleSubmit} noValidate className="space-y-6 max-w-4xl mx-auto text-left animate-in fade-in duration-300">
       {/* BANNER PRINCIPAL DO FORMULÁRIO COM IDENTIDADE COMERCIAL */}
       <div
         className="bg-white border border-slate-300 rounded-2xl p-5 sm:p-6 shadow-xs border-t-8 space-y-1"
@@ -584,60 +650,64 @@ export const CadastramentoComercialForm: React.FC<CadastramentoComercialFormProp
           2. Dados da Empresa / Estabelecimento
         </div>
         <div className="p-5 sm:p-6 space-y-4">
-          <div>
+          <div data-field-key="denominacao">
             <label className="block text-xs font-bold text-slate-800 mb-1">
               Denominação Fiscal de Cacuaco / Comercial *
             </label>
             <input
               type="text"
-              required
               value={cadDenominacao}
               onChange={(e) => setCadDenominacao(e.target.value)}
               placeholder="Ex: Comercial Cacuaco & Filhos, Lda"
-              className="w-full px-4 py-3 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:ring-2 focus:ring-[#0F52BA] focus:bg-white focus:outline-none transition-all"
+              className={`w-full px-4 py-3 bg-slate-50 border rounded-xl text-xs font-medium text-slate-900 focus:ring-2 focus:ring-[#0F52BA] focus:bg-white focus:outline-none transition-all ${
+                invalidFieldKey === 'denominacao' ? 'border-rose-500 ring-1 ring-rose-300 bg-rose-50/40' : 'border-slate-300'
+              }`}
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-            <div>
+            <div data-field-key="nif">
               <label className="block text-xs font-bold text-slate-800 mb-1">
                 NIF (Número de Identificação Fiscal) *
               </label>
               <input
                 type="text"
-                required
                 value={cadNif}
                 onChange={(e) => setCadNif(e.target.value)}
                 placeholder="Ex: 5417009823"
-                className="w-full px-4 py-3 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:ring-2 focus:ring-[#0F52BA] focus:bg-white focus:outline-none transition-all"
+                className={`w-full px-4 py-3 bg-slate-50 border rounded-xl text-xs font-medium text-slate-900 focus:ring-2 focus:ring-[#0F52BA] focus:bg-white focus:outline-none transition-all ${
+                  invalidFieldKey === 'nif' ? 'border-rose-500 ring-1 ring-rose-300 bg-rose-50/40' : 'border-slate-300'
+                }`}
               />
             </div>
 
-            <div>
+            <div data-field-key="inicioActividade">
               <label className="block text-xs font-bold text-slate-800 mb-1">
                 Início de Actividade *
               </label>
               <input
                 type="date"
-                required
                 value={cadInicioActividade}
                 onChange={(e) => setCadInicioActividade(e.target.value)}
-                className="w-full px-4 py-3 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:ring-2 focus:ring-[#0F52BA] focus:bg-white focus:outline-none transition-all"
+                className={`w-full px-4 py-3 bg-slate-50 border rounded-xl text-xs font-medium text-slate-900 focus:ring-2 focus:ring-[#0F52BA] focus:bg-white focus:outline-none transition-all ${
+                  invalidFieldKey === 'inicioActividade' ? 'border-rose-500 ring-1 ring-rose-300 bg-rose-50/40' : 'border-slate-300'
+                }`}
               />
             </div>
           </div>
 
-          <div>
+          <div data-field-key="objectoSocial">
             <label className="block text-xs font-bold text-slate-800 mb-1">
               Objecto Social / Tipo de Actividade *
             </label>
             <input
               type="text"
-              required
               value={cadObjectoSocial}
               onChange={(e) => setCadObjectoSocial(e.target.value)}
               placeholder="Ex: Comércio a retalho de produtos alimentares, restauração e bebidas"
-              className="w-full px-4 py-3 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:ring-2 focus:ring-[#0F52BA] focus:bg-white focus:outline-none transition-all"
+              className={`w-full px-4 py-3 bg-slate-50 border rounded-xl text-xs font-medium text-slate-900 focus:ring-2 focus:ring-[#0F52BA] focus:bg-white focus:outline-none transition-all ${
+                invalidFieldKey === 'objectoSocial' ? 'border-rose-500 ring-1 ring-rose-300 bg-rose-50/40' : 'border-slate-300'
+              }`}
             />
           </div>
         </div>
@@ -649,15 +719,16 @@ export const CadastramentoComercialForm: React.FC<CadastramentoComercialFormProp
           3. Sobre o Imóvel
         </div>
         <div className="p-5 sm:p-6 space-y-4">
-          <div>
+          <div data-field-key="tipoImovel">
             <label className="block text-xs font-bold text-slate-800 mb-2">
               O imóvel é: *
             </label>
             <select
-              required
               value={cadTipoImovel}
               onChange={(e) => setCadTipoImovel(e.target.value)}
-              className="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:ring-2 focus:ring-[#0F52BA] focus:bg-white focus:outline-none transition-all cursor-pointer"
+              className={`w-full px-4 py-2.5 bg-slate-50 border rounded-xl text-xs font-medium text-slate-900 focus:ring-2 focus:ring-[#0F52BA] focus:bg-white focus:outline-none transition-all cursor-pointer ${
+                invalidFieldKey === 'tipoImovel' ? 'border-rose-500 ring-1 ring-rose-300 bg-rose-50/40' : 'border-slate-300'
+              }`}
             >
               <option value="">Seleccionar...</option>
               <option value="Próprio">Próprio</option>
@@ -840,15 +911,16 @@ export const CadastramentoComercialForm: React.FC<CadastramentoComercialFormProp
               </select>
             </div>
 
-            <div>
+            <div data-field-key="bairro">
               <label className="block text-xs font-bold text-slate-800 mb-1">Bairro / Zona *</label>
               <input
                 type="text"
-                required
                 value={cadBairro}
                 onChange={(e) => setCadBairro(e.target.value)}
                 placeholder="Ex: Bairro Comercial"
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-[#0F52BA] focus:outline-none"
+                className={`w-full px-3.5 py-2.5 bg-slate-50 border rounded-xl text-xs focus:ring-2 focus:ring-[#0F52BA] focus:outline-none ${
+                  invalidFieldKey === 'bairro' ? 'border-rose-500 ring-1 ring-rose-300 bg-rose-50/40' : 'border-slate-300'
+                }`}
               />
             </div>
 
@@ -865,27 +937,29 @@ export const CadastramentoComercialForm: React.FC<CadastramentoComercialFormProp
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-slate-100">
-            <div>
+            <div data-field-key="responsavel">
               <label className="block text-xs font-bold text-slate-800 mb-1">Nome do Director / Responsável *</label>
               <input
                 type="text"
-                required
                 value={cadResponsavel}
                 onChange={(e) => setCadResponsavel(e.target.value)}
                 placeholder="Ex: Manuel António Domingos"
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-[#0F52BA] focus:outline-none"
+                className={`w-full px-3.5 py-2.5 bg-slate-50 border rounded-xl text-xs focus:ring-2 focus:ring-[#0F52BA] focus:outline-none ${
+                  invalidFieldKey === 'responsavel' ? 'border-rose-500 ring-1 ring-rose-300 bg-rose-50/40' : 'border-slate-300'
+                }`}
               />
             </div>
 
-            <div>
+            <div data-field-key="telefone">
               <label className="block text-xs font-bold text-slate-800 mb-1">Telefone Principal *</label>
               <input
                 type="tel"
-                required
                 value={cadTelefone}
                 onChange={(e) => setCadTelefone(e.target.value)}
                 placeholder="Ex: +244 923 000 000"
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-[#0F52BA] focus:outline-none"
+                className={`w-full px-3.5 py-2.5 bg-slate-50 border rounded-xl text-xs focus:ring-2 focus:ring-[#0F52BA] focus:outline-none ${
+                  invalidFieldKey === 'telefone' ? 'border-rose-500 ring-1 ring-rose-300 bg-rose-50/40' : 'border-slate-300'
+                }`}
               />
             </div>
 
@@ -950,13 +1024,14 @@ export const CadastramentoComercialForm: React.FC<CadastramentoComercialFormProp
               indicadorRotulo={indicadorRotulo}
               onIndicadorRotuloChange={setIndicadorRotulo}
               corHex={identidade.corHex}
+              invalidFieldKey={invalidFieldKey}
             />
           </div>
         </div>
       )}
 
       {/* CARD 6: GESTÃO FOTOGRÁFICA OBRIGATÓRIA DAS 4 IMAGENS */}
-      <div className="bg-white border border-slate-300 rounded-2xl shadow-xs overflow-hidden">
+      <div data-field-key="fotos" className="bg-white border border-slate-300 rounded-2xl shadow-xs overflow-hidden">
         <div
           className="text-white px-5 py-3 font-bold text-xs uppercase tracking-wider"
           style={{ backgroundColor: identidade.corHex }}
@@ -983,6 +1058,13 @@ export const CadastramentoComercialForm: React.FC<CadastramentoComercialFormProp
         </div>
       </div>
 
+      {formErro && (
+        <div className="bg-rose-50 border border-rose-300 text-rose-800 p-3.5 rounded-xl flex items-center gap-2.5 text-xs font-bold">
+          <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+          <span>{formErro}</span>
+        </div>
+      )}
+
       {/* BOTÕES DE NAVEGAÇÃO / AÇÕES */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-slate-200">
         <div className="flex items-center gap-3 w-full sm:w-auto">
@@ -990,24 +1072,27 @@ export const CadastramentoComercialForm: React.FC<CadastramentoComercialFormProp
             <button
               type="button"
               onClick={onCancel}
-              className="w-full sm:w-auto px-6 py-3 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 font-bold rounded-xl text-xs transition-all shadow-2xs cursor-pointer"
+              disabled={isSubmitting}
+              className="w-full sm:w-auto px-6 py-3 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 font-bold rounded-xl text-xs transition-all shadow-2xs cursor-pointer disabled:opacity-50"
             >
               Cancelar
             </button>
           )}
           <button
             type="submit"
-            className="w-full sm:w-auto px-8 py-3 bg-[#0F52BA] hover:bg-[#0b3d88] text-white font-extrabold rounded-xl text-xs transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
+            disabled={isSubmitting}
+            className="w-full sm:w-auto px-8 py-3 bg-[#0F52BA] hover:bg-[#0b3d88] text-white font-extrabold rounded-xl text-xs transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
           >
             <Send className="w-4 h-4" />
-            Submeter Cadastramento
+            <span>{isSubmitting ? 'A Submeter...' : 'Submeter Cadastramento'}</span>
           </button>
         </div>
 
         <button
           type="button"
           onClick={handleResetCadastramento}
-          className="text-xs font-bold text-slate-600 hover:text-slate-900 hover:underline flex items-center gap-1.5 cursor-pointer"
+          disabled={isSubmitting}
+          className="text-xs font-bold text-slate-600 hover:text-slate-900 hover:underline flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
         >
           <RotateCcw className="w-3.5 h-3.5" />
           Limpar formulário

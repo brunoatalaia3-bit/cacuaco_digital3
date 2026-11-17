@@ -9,7 +9,7 @@ import {
   AlertCircle, 
   User
 } from 'lucide-react';
-import { comprimirArquivoParaDataUrl } from '../../utils/imageOptimizer';
+import { comprimirArquivoParaDataUrl, otimizarDataUrlImagem } from '../../utils/imageOptimizer';
 
 export interface FotoUploadFieldProps {
   label?: string;
@@ -68,8 +68,11 @@ export const FotoUploadField: React.FC<FotoUploadFieldProps> = ({
       const maxW = isPerfil ? 400 : 850;
       const maxH = isPerfil ? 400 : 550;
       const { dataUrl } = await comprimirArquivoParaDataUrl(file, maxW, maxH, isPerfil ? 0.72 : 0.68);
-      onChange(dataUrl);
-      setInputUrlVal(dataUrl);
+      const compactUrl = dataUrl.length > 150000
+        ? await otimizarDataUrlImagem(dataUrl, maxW, maxH, 0.55)
+        : dataUrl;
+      onChange(compactUrl);
+      setInputUrlVal(compactUrl);
     } catch (err: any) {
       setErro(err?.message || 'Erro ao processar e comprimir imagem.');
     } finally {
@@ -94,7 +97,7 @@ export const FotoUploadField: React.FC<FotoUploadFieldProps> = ({
     }
   };
 
-  const handleUrlSubmit = () => {
+  const handleUrlSubmit = async () => {
     const val = inputUrlVal.trim();
     if (!val) return;
     const isValidUrl =
@@ -107,6 +110,17 @@ export const FotoUploadField: React.FC<FotoUploadFieldProps> = ({
       return;
     }
     setErro(null);
+    if (val.startsWith('data:image/') && val.length > 140000) {
+      setIsProcessando(true);
+      try {
+        const optimized = await otimizarDataUrlImagem(val, isPerfil ? 400 : 850, isPerfil ? 400 : 550, 0.65);
+        onChange(optimized);
+        setInputUrlVal(optimized);
+      } finally {
+        setIsProcessando(false);
+      }
+      return;
+    }
     onChange(val);
   };
 

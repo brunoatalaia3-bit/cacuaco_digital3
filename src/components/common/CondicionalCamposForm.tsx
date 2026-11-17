@@ -15,6 +15,7 @@ export interface CondicionalCamposFormProps {
   indicadorRotulo: string;
   onIndicadorRotuloChange: (r: string) => void;
   corHex?: string;
+  invalidFieldKey?: string;
 }
 
 export const CondicionalCamposForm: React.FC<CondicionalCamposFormProps> = ({
@@ -29,7 +30,8 @@ export const CondicionalCamposForm: React.FC<CondicionalCamposFormProps> = ({
   onIndicadorValorChange,
   indicadorRotulo,
   onIndicadorRotuloChange,
-  corHex = '#1054A3'
+  corHex = '#1054A3',
+  invalidFieldKey
 }) => {
   const [novoServicoExtra, setNovoServicoExtra] = useState('');
   const [novaInfraExtra, setNovaInfraExtra] = useState('');
@@ -83,11 +85,17 @@ export const CondicionalCamposForm: React.FC<CondicionalCamposFormProps> = ({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {schema.camposEspecificos.map((campo) => {
             const val = valoresCampos[campo.chave];
+            const fieldKey = `campo-${campo.chave}`;
+            const isInvalid = invalidFieldKey === fieldKey;
 
             if (campo.tipo === 'multiselect') {
               const selecionados: string[] = Array.isArray(val) ? val : [];
               return (
-                <div key={campo.chave} className="md:col-span-2 space-y-2 pt-1">
+                <div
+                  key={campo.chave}
+                  data-field-key={fieldKey}
+                  className={`md:col-span-2 space-y-2 pt-1 rounded-lg ${isInvalid ? 'p-2 border border-rose-400 bg-rose-50/40' : ''}`}
+                >
                   <label className="block text-xs font-bold text-slate-800">
                     {campo.label} {campo.obrigatorio && <span className="text-rose-600">*</span>}
                   </label>
@@ -124,15 +132,16 @@ export const CondicionalCamposForm: React.FC<CondicionalCamposFormProps> = ({
 
             if (campo.tipo === 'select') {
               return (
-                <div key={campo.chave} className="space-y-1">
+                <div key={campo.chave} data-field-key={fieldKey} className="space-y-1">
                   <label className="block text-xs font-bold text-slate-800">
                     {campo.label} {campo.obrigatorio && <span className="text-rose-600">*</span>}
                   </label>
                   <select
-                    required={campo.obrigatorio}
                     value={typeof val === 'string' ? val : ''}
                     onChange={(e) => onCampoChange(campo.chave, e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-300 focus:border-slate-800 focus:bg-white p-2.5 rounded-lg text-xs font-medium text-slate-900 focus:outline-none cursor-pointer"
+                    className={`w-full bg-slate-50 border p-2.5 rounded-lg text-xs font-medium text-slate-900 focus:outline-none cursor-pointer ${
+                      isInvalid ? 'border-rose-500 ring-1 ring-rose-300 bg-rose-50/40' : 'border-slate-300 focus:border-slate-800 focus:bg-white'
+                    }`}
                   >
                     <option value="">Seleccionar opção...</option>
                     {(campo.opcoes || []).map((opt) => (
@@ -147,7 +156,7 @@ export const CondicionalCamposForm: React.FC<CondicionalCamposFormProps> = ({
 
             if (campo.tipo === 'number') {
               return (
-                <div key={campo.chave} className="space-y-1">
+                <div key={campo.chave} data-field-key={fieldKey} className="space-y-1">
                   <label className="block text-xs font-bold text-slate-800">
                     {campo.label} {campo.obrigatorio && <span className="text-rose-600">*</span>}
                   </label>
@@ -156,7 +165,6 @@ export const CondicionalCamposForm: React.FC<CondicionalCamposFormProps> = ({
                       type="number"
                       min={0}
                       step="any"
-                      required={campo.obrigatorio}
                       placeholder={campo.placeholder || '0'}
                       value={val ?? ''}
                       onChange={(e) => {
@@ -174,7 +182,9 @@ export const CondicionalCamposForm: React.FC<CondicionalCamposFormProps> = ({
                           }
                         }
                       }}
-                      className="w-full bg-slate-50 border border-slate-300 focus:border-slate-800 focus:bg-white p-2.5 rounded-lg text-xs font-semibold text-slate-900 tabular-nums focus:outline-none pr-20"
+                      className={`w-full bg-slate-50 border p-2.5 rounded-lg text-xs font-semibold text-slate-900 tabular-nums focus:outline-none pr-20 ${
+                        isInvalid ? 'border-rose-500 ring-1 ring-rose-300 bg-rose-50/40' : 'border-slate-300 focus:border-slate-800 focus:bg-white'
+                      }`}
                     />
                     {campo.unidade && (
                       <span className="absolute right-3 text-[11px] font-bold text-slate-500 pointer-events-none">
@@ -187,17 +197,18 @@ export const CondicionalCamposForm: React.FC<CondicionalCamposFormProps> = ({
             }
 
             return (
-              <div key={campo.chave} className="space-y-1">
+              <div key={campo.chave} data-field-key={fieldKey} className="space-y-1">
                 <label className="block text-xs font-bold text-slate-800">
                   {campo.label} {campo.obrigatorio && <span className="text-rose-600">*</span>}
                 </label>
                 <input
                   type="text"
-                  required={campo.obrigatorio}
                   placeholder={campo.placeholder || ''}
                   value={typeof val === 'string' ? val : ''}
                   onChange={(e) => onCampoChange(campo.chave, e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-300 focus:border-slate-800 focus:bg-white p-2.5 rounded-lg text-xs font-medium text-slate-900 focus:outline-none"
+                  className={`w-full bg-slate-50 border p-2.5 rounded-lg text-xs font-medium text-slate-900 focus:outline-none ${
+                    isInvalid ? 'border-rose-500 ring-1 ring-rose-300 bg-rose-50/40' : 'border-slate-300 focus:border-slate-800 focus:bg-white'
+                  }`}
                 />
               </div>
             );
@@ -206,30 +217,32 @@ export const CondicionalCamposForm: React.FC<CondicionalCamposFormProps> = ({
 
         {/* Indicador Principal da Ficha (Linha limpa, sem caixa pesada aninhada) */}
         <div className="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="space-y-1">
+          <div data-field-key="indicadorValor" className="space-y-1">
             <label className="block text-[11px] font-bold text-slate-700 uppercase">
               Valor do Indicador na Ficha *
             </label>
             <input
               type="text"
-              required
               placeholder={schema.placeholderIndicadorPadrao}
               value={indicadorValor}
               onChange={(e) => onIndicadorValorChange(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-300 focus:bg-white p-2.5 rounded-lg text-xs font-bold text-slate-900 tabular-nums focus:outline-none"
+              className={`w-full bg-slate-50 border focus:bg-white p-2.5 rounded-lg text-xs font-bold text-slate-900 tabular-nums focus:outline-none ${
+                invalidFieldKey === 'indicadorValor' ? 'border-rose-500 ring-1 ring-rose-300 bg-rose-50/40' : 'border-slate-300'
+              }`}
             />
           </div>
-          <div className="space-y-1">
+          <div data-field-key="indicadorRotulo" className="space-y-1">
             <label className="block text-[11px] font-bold text-slate-700 uppercase">
               Rótulo do Indicador na Ficha *
             </label>
             <input
               type="text"
-              required
               placeholder={schema.rotuloIndicadorPadrao}
               value={indicadorRotulo}
               onChange={(e) => onIndicadorRotuloChange(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-300 focus:bg-white p-2.5 rounded-lg text-xs font-semibold text-slate-800 focus:outline-none"
+              className={`w-full bg-slate-50 border focus:bg-white p-2.5 rounded-lg text-xs font-semibold text-slate-800 focus:outline-none ${
+                invalidFieldKey === 'indicadorRotulo' ? 'border-rose-500 ring-1 ring-rose-300 bg-rose-50/40' : 'border-slate-300'
+              }`}
             />
           </div>
         </div>
@@ -238,7 +251,10 @@ export const CondicionalCamposForm: React.FC<CondicionalCamposFormProps> = ({
       {/* Bloco 2: Serviços Oferecidos & Infraestruturas Disponíveis (Divisória limpa, zero ícones decorativos) */}
       <div className="pt-4 border-t border-slate-200 grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* Serviços Oferecidos */}
-        <div className="space-y-3">
+        <div
+          data-field-key="servicos"
+          className={`space-y-3 rounded-lg ${invalidFieldKey === 'servicos' ? 'p-2 border border-rose-400 bg-rose-50/40' : ''}`}
+        >
           <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
             <span className="text-xs font-bold text-slate-900 uppercase tracking-wide">
               Serviços Oferecidos *
@@ -302,7 +318,10 @@ export const CondicionalCamposForm: React.FC<CondicionalCamposFormProps> = ({
         </div>
 
         {/* Infraestruturas Disponíveis */}
-        <div className="space-y-3">
+        <div
+          data-field-key="infraestruturas"
+          className={`space-y-3 rounded-lg ${invalidFieldKey === 'infraestruturas' ? 'p-2 border border-rose-400 bg-rose-50/40' : ''}`}
+        >
           <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
             <span className="text-xs font-bold text-slate-900 uppercase tracking-wide">
               Infraestruturas Disponíveis *
