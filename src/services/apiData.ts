@@ -43,6 +43,7 @@ import {
   getStoredHealthFacilities, 
   getStoredInstituicoes, 
   getStoredProtocols, 
+  saveStoredProtocols,
   getStoredNews,
   getStoredUsers,
   saveStoredUsers,
@@ -51,6 +52,7 @@ import {
   getDynamicStatistics
 } from '../data/municipalStore';
 import { getStoredDirecaoEntidades } from '../data/direcoesEntidadesData';
+import { deduplicateProtocols, getProtocolDeduplicationKey } from '../utils/protocolDeduplication';
 import { 
   fsSalvarInstituicao, 
   fsEliminarInstituicao, 
@@ -166,36 +168,55 @@ export function initializeRealtimeDataSync(): () => void {
   // 2. Subscrição em Tempo Real: Protocolos dos Munícipes
   try {
     const unsubProt = onSnapshot(collection(db, 'protocolos'), (snapshot) => {
-      const docs = snapshot.docs.map(d => {
+      const localMap = new Map(
+        getStoredProtocols().map(lp => [getProtocolDeduplicationKey(lp), lp])
+      );
+      const rawDocs = snapshot.docs.map(d => {
         const data = d.data();
+        const protCode = data.protocolo || d.id;
+        const localMatch = localMap.get(getProtocolDeduplicationKey({ id: d.id, protocolo: protCode }));
         return {
           id: d.id,
-          protocolo: data.protocolo || d.id,
-          cidadaoNome: data.cidadaoNome || 'Munícipe',
-          cidadaoEmail: data.cidadaoEmail || '',
-          cidadaoTelefone: data.cidadaoTelefone || '',
-          bi: data.bi || '',
-          distrito: data.distrito || 'Sede',
-          bairro: data.bairro || 'Vila Sede',
-          tipoPedido: data.tipoPedido || 'Pedido de Informação',
-          categoria: data.categoria || 'Geral',
-          prioridade: data.prioridade || 'Média',
-          assunto: data.assunto || 'Requerimento',
-          mensagem: data.mensagem || '',
-          dataSubmissao: data.dataSubmissao || new Date().toLocaleString('pt-PT'),
-          setorResponsavel: data.setorResponsavel || 'Atendimento Geral',
-          status: data.status || 'Recebido',
-          respostaOficial: data.respostaOficial,
-          respondidoPor: data.respondidoPor,
-          dataResposta: data.dataResposta,
-          historicoTramitacao: Array.isArray(data.historicoTramitacao) ? data.historicoTramitacao : []
+          protocolo: protCode,
+          cidadaoNome: data.cidadaoNome || localMatch?.cidadaoNome || 'Munícipe',
+          cidadaoEmail: data.cidadaoEmail || localMatch?.cidadaoEmail || '',
+          cidadaoTelefone: data.cidadaoTelefone || localMatch?.cidadaoTelefone || '',
+          bi: data.bi || localMatch?.bi || '',
+          distrito: data.distrito || localMatch?.distrito || 'Sede',
+          bairro: data.bairro || localMatch?.bairro || 'Vila Sede',
+          tipoPedido: data.tipoPedido || localMatch?.tipoPedido || 'Pedido de Informação',
+          categoria: data.categoria || localMatch?.categoria || 'Geral',
+          prioridade: data.prioridade || localMatch?.prioridade || 'Média',
+          assunto: data.assunto || localMatch?.assunto || 'Requerimento',
+          mensagem: data.mensagem || localMatch?.mensagem || '',
+          anexos: (Array.isArray(data.anexos) && data.anexos.length > 0) ? data.anexos : (localMatch?.anexos || []),
+          documentoAnexo: data.documentoAnexo || localMatch?.documentoAnexo,
+          fichaOficialPdf: data.fichaOficialPdf || localMatch?.fichaOficialPdf,
+          documentoPdf: data.documentoPdf || localMatch?.documentoPdf,
+          fotoUrl: data.fotoUrl || localMatch?.fotoUrl,
+          dadosCriacaoEntidade: data.dadosCriacaoEntidade || localMatch?.dadosCriacaoEntidade,
+          dadosConvocatoria: data.dadosConvocatoria || localMatch?.dadosConvocatoria,
+          canalOrigem: data.canalOrigem || localMatch?.canalOrigem,
+          direcaoDestinoId: data.direcaoDestinoId || localMatch?.direcaoDestinoId,
+          visivelAtendenteGeral: data.visivelAtendenteGeral ?? localMatch?.visivelAtendenteGeral ?? true,
+          analisadoPor: data.analisadoPor || localMatch?.analisadoPor,
+          analisadoEm: data.analisadoEm || localMatch?.analisadoEm,
+          encaminhadoPorAtendente: data.encaminhadoPorAtendente ?? localMatch?.encaminhadoPorAtendente,
+          dataSubmissao: data.dataSubmissao || localMatch?.dataSubmissao || new Date().toLocaleString('pt-PT'),
+          setorResponsavel: data.setorResponsavel || localMatch?.setorResponsavel || 'Atendimento Geral',
+          status: data.status || localMatch?.status || 'Recebido',
+          respostaOficial: data.respostaOficial || localMatch?.respostaOficial,
+          respondidoPor: data.respondidoPor || localMatch?.respondidoPor,
+          dataResposta: data.dataResposta || localMatch?.dataResposta,
+          historicoTramitacao: (Array.isArray(data.historicoTramitacao) && data.historicoTramitacao.length > 0)
+            ? data.historicoTramitacao
+            : (localMatch?.historicoTramitacao || [])
         } as CitizenProtocol;
       });
 
+      const docs = deduplicateProtocols(rawDocs);
       state.protocolos = docs;
-      try {
-        localStorage.setItem('cacuaco_protocols_prod_v1', JSON.stringify(docs));
-      } catch {}
+      saveStoredProtocols(docs);
 
       window.dispatchEvent(new Event('municipal_protocolos_changed'));
       window.dispatchEvent(new Event('municipal_statistics_changed'));
@@ -749,7 +770,10 @@ export const apiData = {
     ).length;
     const totalMercados = Math.max(mercados, 6);
 
-    const totalProtocolos = state.protocolos.length > 0 ? state.protocolos.length : getStoredProtocols().length;
+    const uniqueProtocols = deduplicateProtocols(
+      state.protocolos.length > 0 ? state.protocolos : getStoredProtocols()
+    );
+    const totalProtocolos = uniqueProtocols.length;
     const totalServicos = String(totalProtocolos);
 
     const infraEntidades = getStoredDirecaoEntidades('infraestruturas');

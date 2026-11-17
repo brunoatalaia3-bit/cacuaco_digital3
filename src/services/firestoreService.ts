@@ -350,16 +350,38 @@ export interface FirestoreEvento {
 // 1. PROTOCOLOS (LEITURA, ESCRITA, SNAPSHOT)
 // ==========================================
 
+function deduplicarDocsProtocoloFirestore(docs: FirestoreProtocolo[]): FirestoreProtocolo[] {
+  const map = new Map<string, FirestoreProtocolo>();
+  // Preferir documentos cujo doc.id corresponde ao código canónico do protocolo
+  const ordered = [...docs].sort((a, b) => {
+    const aCanon = a.id && a.protocolo && a.id === a.protocolo ? 0 : 1;
+    const bCanon = b.id && b.protocolo && b.id === b.protocolo ? 0 : 1;
+    return aCanon - bCanon;
+  });
+  for (const item of ordered) {
+    const key = String(item.protocolo || item.id || '').trim().toUpperCase();
+    if (!key) continue;
+    if (!map.has(key)) {
+      map.set(key, item);
+    }
+  }
+  return Array.from(map.values());
+}
+
 export async function fsListarProtocolos(): Promise<FirestoreProtocolo[]> {
   try {
     const q = query(collection(db, 'protocolos'), orderBy('createdAt', 'desc'));
     const snap = await withFirestoreTimeout(getDocs(q), 5000);
-    return snap.docs.map(d => ({ id: d.id, ...d.data() } as FirestoreProtocolo));
+    return deduplicarDocsProtocoloFirestore(
+      snap.docs.map(d => ({ id: d.id, ...d.data() } as FirestoreProtocolo))
+    );
   } catch {
     try {
       const snap = await withFirestoreTimeout(getDocs(collection(db, 'protocolos')), 4000, null);
       if (!snap) return [];
-      return snap.docs.map(d => ({ id: d.id, ...d.data() } as FirestoreProtocolo));
+      return deduplicarDocsProtocoloFirestore(
+        snap.docs.map(d => ({ id: d.id, ...d.data() } as FirestoreProtocolo))
+      );
     } catch {
       return [];
     }
@@ -368,7 +390,9 @@ export async function fsListarProtocolos(): Promise<FirestoreProtocolo[]> {
 
 export function fsSubscreverProtocolos(callback: (protocolos: FirestoreProtocolo[]) => void): Unsubscribe {
   return onSnapshot(collection(db, 'protocolos'), (snapshot) => {
-    const proms = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as FirestoreProtocolo));
+    const proms = deduplicarDocsProtocoloFirestore(
+      snapshot.docs.map(d => ({ id: d.id, ...d.data() } as FirestoreProtocolo))
+    );
     callback(proms);
   }, (error) => {
     console.warn('Erro ao escutar protocolos do Firestore:', error);
@@ -537,25 +561,21 @@ export async function fsBuscarProtocoloPorNumeroOuBi(queryStr: string): Promise<
 }
 
 export async function fsCriarProtocolo(data: Omit<FirestoreProtocolo, 'id'> & { id?: string }): Promise<FirestoreProtocolo> {
-  const docId = data.protocolo || data.id || `prot_${Date.now()}`;
+  const docId = String(data.protocolo || data.id || `prot_${Date.now()}`).trim();
   const payload = sanitizeForFirestore({
     ...data,
     id: docId,
+    protocolo: data.protocolo || docId,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp()
   });
   try {
     const dRef = doc(db, 'protocolos', docId);
-    await withFirestoreTimeout(setDoc(dRef, payload, { merge: true }), 5000);
+    await withFirestoreTimeout(setDoc(dRef, payload, { merge: true }), 15000);
     return { id: docId, ...data };
-  } catch {
-    try {
-      const col = collection(db, 'protocolos');
-      const docRef = await withFirestoreTimeout(addDoc(col, payload), 5000);
-      return { id: docRef.id, ...data };
-    } catch {
-      return { id: docId, ...data };
-    }
+  } catch (err) {
+    console.warn('Aviso ao gravar protocolo de forma idempotente no Firestore:', err);
+    return { id: docId, ...data };
   }
 }
 

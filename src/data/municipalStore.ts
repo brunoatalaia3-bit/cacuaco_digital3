@@ -71,7 +71,7 @@ import {
 import { fsSalvarConfiguracao, fsSubscreverConfiguracao } from '../services/firestoreService';
 import { sanitizarUrlImagem } from '../utils/imageOptimizer';
 import { gerarPdfDataUrl, converterProtocoloParaPdfOptions } from '../utils/pdfDocumentGenerator';
-import { deduplicateProtocols } from '../utils/protocolDeduplication';
+import { deduplicateProtocols, getProtocolDeduplicationKey } from '../utils/protocolDeduplication';
 import { normalizeDirecaoId } from '../utils/rbac';
 
 export interface GovMemberData {
@@ -6359,45 +6359,59 @@ export const inicializarSincronizacaoEmTempoReal = () => {
     fsSubscreverProtocolos((remoteProts) => {
       if (Array.isArray(remoteProts)) {
         const currentLocal = getStoredProtocols();
-        const remoteMap = new Map();
-        
+        const localMap = new Map(currentLocal.map(lp => [getProtocolDeduplicationKey(lp), lp]));
+
         const novosFormatados: CitizenProtocol[] = remoteProts.map((item: any) => {
           const protNum = item.protocolo || item.numero_protocolo || item.id;
-          const pObj: CitizenProtocol = {
+          const localExistente = localMap.get(getProtocolDeduplicationKey({ id: item.id, protocolo: protNum }));
+          return {
             id: String(item.id || protNum || 'prot-' + Date.now()),
-            protocolo: item.protocolo || item.numero_protocolo || `PROT-${item.id}`,
-            cidadaoNome: item.cidadaoNome || item.cidadao_nome || 'Munícipe',
-            cidadaoEmail: item.cidadaoEmail || item.cidadao_email || '',
-            cidadaoTelefone: item.cidadaoTelefone || item.cidadao_telefone || '',
-            bi: item.bi || '',
-            distrito: item.distrito || 'Sede',
-            bairro: item.bairro || 'Vila Sede',
-            tipoPedido: (item.tipoPedido || item.tipo_pedido || 'Pedido de Informação') as any,
-            categoria: item.categoria || 'Geral',
-            prioridade: (item.prioridade || 'Média') as any,
-            assunto: item.assunto || 'Solicitação',
-            mensagem: item.mensagem || item.descricao || '',
-            anexos: item.anexos || [],
-            consentimentoDados: true,
-            dataSubmissao: item.dataSubmissao || item.criado_em || new Date().toLocaleString('pt-PT'),
-            setorResponsavel: item.setorResponsavel || 'Atendimento Geral ao Munícipe',
-            status: (item.status || item.estado || 'Recebido') as any,
-            respostaOficial: item.respostaOficial || item.resposta_admin || '',
-            respondidoPor: item.respondidoPor || '',
-            dataResposta: item.dataResposta || item.data_resposta || '',
-            dadosCriacaoEntidade: item.dadosCriacaoEntidade,
-            historicoTramitacao: item.historicoTramitacao || []
+            protocolo: item.protocolo || item.numero_protocolo || localExistente?.protocolo || `PROT-${item.id}`,
+            cidadaoNome: item.cidadaoNome || item.cidadao_nome || localExistente?.cidadaoNome || 'Munícipe',
+            cidadaoEmail: item.cidadaoEmail || item.cidadao_email || localExistente?.cidadaoEmail || '',
+            cidadaoTelefone: item.cidadaoTelefone || item.cidadao_telefone || localExistente?.cidadaoTelefone || '',
+            bi: item.bi || localExistente?.bi || '',
+            distrito: item.distrito || localExistente?.distrito || 'Sede',
+            bairro: item.bairro || localExistente?.bairro || 'Vila Sede',
+            tipoPedido: (item.tipoPedido || item.tipo_pedido || localExistente?.tipoPedido || 'Pedido de Informação') as any,
+            categoria: item.categoria || localExistente?.categoria || 'Geral',
+            prioridade: (item.prioridade || localExistente?.prioridade || 'Média') as any,
+            assunto: item.assunto || localExistente?.assunto || 'Solicitação',
+            mensagem: item.mensagem || item.descricao || localExistente?.mensagem || '',
+            anexos: (Array.isArray(item.anexos) && item.anexos.length > 0) ? item.anexos : (localExistente?.anexos || []),
+            documentoAnexo: item.documentoAnexo || localExistente?.documentoAnexo,
+            fichaOficialPdf: item.fichaOficialPdf || localExistente?.fichaOficialPdf,
+            documentoPdf: item.documentoPdf || localExistente?.documentoPdf,
+            fotoUrl: item.fotoUrl || localExistente?.fotoUrl,
+            dadosConvocatoria: item.dadosConvocatoria || localExistente?.dadosConvocatoria,
+            canalOrigem: item.canalOrigem || localExistente?.canalOrigem,
+            conselhoAlvo: item.conselhoAlvo || localExistente?.conselhoAlvo,
+            nomeConselhoAlvo: item.nomeConselhoAlvo || localExistente?.nomeConselhoAlvo,
+            organizacaoRepresentada: item.organizacaoRepresentada || localExistente?.organizacaoRepresentada,
+            direcaoDestinoId: item.direcaoDestinoId || localExistente?.direcaoDestinoId,
+            visivelAtendenteGeral: item.visivelAtendenteGeral ?? localExistente?.visivelAtendenteGeral ?? true,
+            analisadoPor: item.analisadoPor || localExistente?.analisadoPor || '',
+            analisadoEm: item.analisadoEm || localExistente?.analisadoEm || '',
+            encaminhadoPorAtendente: item.encaminhadoPorAtendente ?? localExistente?.encaminhadoPorAtendente,
+            consentimentoDados: localExistente?.consentimentoDados ?? true,
+            dataSubmissao: item.dataSubmissao || item.criado_em || localExistente?.dataSubmissao || new Date().toLocaleString('pt-PT'),
+            setorResponsavel: item.setorResponsavel || localExistente?.setorResponsavel || 'Atendimento Geral ao Munícipe',
+            status: (item.status || item.estado || localExistente?.status || 'Recebido') as any,
+            respostaOficial: item.respostaOficial || item.resposta_admin || localExistente?.respostaOficial || '',
+            respondidoPor: item.respondidoPor || localExistente?.respondidoPor || '',
+            dataResposta: item.dataResposta || item.data_resposta || localExistente?.dataResposta || '',
+            dadosCriacaoEntidade: item.dadosCriacaoEntidade || localExistente?.dadosCriacaoEntidade,
+            historicoTramitacao: (Array.isArray(item.historicoTramitacao) && item.historicoTramitacao.length > 0)
+              ? item.historicoTramitacao
+              : (localExistente?.historicoTramitacao || [])
           };
-          if (pObj.protocolo) remoteMap.set(pObj.protocolo.toLowerCase(), true);
-          if (pObj.id) remoteMap.set(pObj.id.toLowerCase(), true);
-          return pObj;
         });
 
         if (remoteProts.length === 0) {
           safeLocalStorageSet(LOCALSTORAGE_KEY_PROTOCOLS, []);
           window.dispatchEvent(new Event('municipal_protocols_changed'));
         } else {
-          saveStoredProtocols(novosFormatados);
+          saveStoredProtocols(deduplicateProtocols(novosFormatados));
         }
       }
     });

@@ -59,7 +59,7 @@ import { ComunicadoInstitucional } from '../../types';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import { apiEditarProtocolo, apiReencaminharProtocoloTransacional } from '../../services/apiConfig';
-import { deduplicateProtocols, sortByArrivalOrder, normalizeProtocolCode } from '../../utils/protocolDeduplication';
+import { deduplicateProtocols, sortByArrivalOrder, normalizeProtocolCode, getProtocolDeduplicationKey } from '../../utils/protocolDeduplication';
 import { usePagination } from '../../hooks/usePagination';
 import { PaginationControls } from '../common/PaginationControls';
 import { FichaInstitucionalResponsiva } from '../common/FichaInstitucionalResponsiva';
@@ -180,8 +180,27 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
     sincronizarComunicadosComFirestore().catch(() => {});
 
     const unsubProt = onSnapshot(collection(db, 'protocolos'), (snapshot) => {
-      if (!snapshot.empty) {
-        const firestoreList = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as CitizenProtocol[];
+      if (snapshot.empty) {
+        setProtocolos([]);
+      } else {
+        const localMap = new Map(getStoredProtocols().map(lp => [getProtocolDeduplicationKey(lp), lp]));
+        const firestoreList = snapshot.docs.map(docSnap => {
+          const data = docSnap.data() as any;
+          const protCode = data.protocolo || docSnap.id;
+          const localMatch = localMap.get(getProtocolDeduplicationKey({ id: docSnap.id, protocolo: protCode }));
+          return {
+            ...localMatch,
+            ...data,
+            id: docSnap.id,
+            protocolo: protCode,
+            anexos: (Array.isArray(data.anexos) && data.anexos.length > 0) ? data.anexos : (localMatch?.anexos || []),
+            documentoAnexo: data.documentoAnexo || localMatch?.documentoAnexo,
+            fichaOficialPdf: data.fichaOficialPdf || localMatch?.fichaOficialPdf,
+            documentoPdf: data.documentoPdf || localMatch?.documentoPdf,
+            fotoUrl: data.fotoUrl || localMatch?.fotoUrl,
+            dadosCriacaoEntidade: data.dadosCriacaoEntidade || localMatch?.dadosCriacaoEntidade
+          } as CitizenProtocol;
+        });
         setProtocolos(deduplicateProtocols(firestoreList));
       }
     }, (err) => {
@@ -189,7 +208,9 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
     });
 
     const unsubCom = onSnapshot(collection(db, 'comunicados_institucionais'), (snapshot) => {
-      if (!snapshot.empty) {
+      if (snapshot.empty) {
+        setComunicados([]);
+      } else {
         const firestoreComs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as ComunicadoInstitucional[];
         setComunicados(firestoreComs);
       }
@@ -1330,10 +1351,10 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
             return (
               <div
                 key={item.id}
-                className="bg-white rounded-xl border border-slate-200 p-4 hover:border-slate-300 transition-all shadow-2xs space-y-3"
+                className="bg-white rounded-xl border border-slate-200 p-3.5 sm:p-4 hover:border-slate-300 transition-all shadow-2xs space-y-2.5"
               >
                 {/* Cabeçalho: Código, Título, Estado e Sinal de Análise/Encaminhamento */}
-                <div className="flex flex-wrap items-start justify-between gap-2 pb-2.5 border-b border-slate-100">
+                <div className="flex flex-wrap items-start justify-between gap-2 pb-2 border-b border-slate-100">
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-[11px] font-bold text-[#1054A3] tabular-nums">
@@ -1359,77 +1380,13 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
                   </div>
                 </div>
 
-                {/* TOPO DA SMS: Dados Estruturados do Formulário */}
-                <div className="bg-slate-50/70 border border-slate-200/80 rounded-lg p-3 space-y-2 text-[11px]">
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-600">
-                    <span>De: <strong className="text-slate-900 font-semibold">{item.remetente}</strong></span>
-                    <span className="text-slate-300">|</span>
-                    <span>Para: <strong className="text-slate-900 font-semibold">{item.destinatario}</strong></span>
-                    <span className="text-slate-300">|</span>
-                    <span className="font-mono tabular-nums text-slate-500">{item.dataHora}</span>
-                  </div>
-
-                  {(item.cidadaoTelefone || item.cidadaoEmail || item.distritoBairro) && (
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-600 pt-1.5 border-t border-slate-200/70">
-                      {item.cidadaoTelefone && (
-                        <span>Telefone: <strong className="text-slate-800 font-mono tabular-nums">{item.cidadaoTelefone}</strong></span>
-                      )}
-                      {item.cidadaoEmail && (
-                        <span>E-mail: <strong className="text-slate-800">{item.cidadaoEmail}</strong></span>
-                      )}
-                      {item.distritoBairro && (
-                        <span>Localização: <strong className="text-slate-800">{item.distritoBairro}</strong></span>
-                      )}
-                    </div>
-                  )}
-
-                  {ent ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-1.5 pt-1.5 border-t border-slate-200/70">
-                      <div>
-                        <span className="text-slate-500">Entidade: </span>
-                        <strong className="text-slate-900">{ent.nomeEntidade}</strong>
-                      </div>
-                      <div>
-                        <span className="text-slate-500">Categoria: </span>
-                        <strong className="text-slate-800">{ent.categoria || ent.nivelEnsinoOuEspecialidade || ent.tipoEntidade}</strong>
-                      </div>
-                      <div>
-                        <span className="text-slate-500">Responsável: </span>
-                        <strong className="text-slate-800">{ent.responsavelNome || item.remetente}</strong>
-                      </div>
-                      {ent.nif && (
-                        <div>
-                          <span className="text-slate-500">NIF / Alvará: </span>
-                          <strong className="text-slate-800 font-mono tabular-nums">{ent.nif}</strong>
-                        </div>
-                      )}
-                      {ent.indicadorPrincipal?.valor && (
-                        <div>
-                          <span className="text-slate-500">{ent.indicadorPrincipal.rotulo}: </span>
-                          <strong className="text-slate-800 tabular-nums">{ent.indicadorPrincipal.valor}</strong>
-                        </div>
-                      )}
-                      {Array.isArray(ent.camposEspecificos) && ent.camposEspecificos.slice(0, 3).map((ce) => (
-                        <div key={ce.chave} className="truncate" title={`${ce.label}: ${ce.valor}`}>
-                          <span className="text-slate-500">{ce.label}: </span>
-                          <strong className="text-slate-800">{ce.valor}</strong>
-                        </div>
-                      ))}
-                    </div>
-                  ) : item.mensagem ? (
-                    <p className="text-slate-700 leading-relaxed line-clamp-2 pt-1.5 border-t border-slate-200/70">
-                      {item.mensagem.replace(/━+/g, '').trim()}
-                    </p>
-                  ) : null}
-
-                  {(item.rawProtocol?.respostaOficial || item.linkedComunicado?.despachoOficial?.texto || item.rawComunicado?.despachoOficial?.texto) && (
-                    <div className="pt-1.5 border-t border-emerald-200/70 text-emerald-900">
-                      <span className="font-bold">Parecer / Resposta: </span>
-                      <span>
-                        {item.rawProtocol?.respostaOficial || item.linkedComunicado?.despachoOficial?.texto || item.rawComunicado?.despachoOficial?.texto}
-                      </span>
-                    </div>
-                  )}
+                {/* VISÃO MINIMIZADA: Linha compacta De • Para • Data */}
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-slate-600">
+                  <span>De: <strong className="text-slate-900 font-semibold">{item.remetente}</strong></span>
+                  <span className="text-slate-300">•</span>
+                  <span>Para: <strong className="text-slate-800 font-semibold">{item.destinatario}</strong></span>
+                  <span className="text-slate-300">•</span>
+                  <span className="font-mono tabular-nums text-slate-500">{item.dataHora}</span>
                 </div>
 
                 {/* BASE DA SMS: Botões Separados de PDF + Fotografias + Ações */}
@@ -1477,10 +1434,10 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
                         type="button"
                         onClick={() => handleAbrirVisorFotos(item, 0)}
                         className="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-semibold rounded-md border border-indigo-200 flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
-                        title={`Ver todas as ${item.fotos.length} fotografia(s) separada(s)`}
+                        title={`Ver e descarregar todas as ${item.fotos.length} imagem(ns) apenas em formato de imagem`}
                       >
                         <Camera className="w-3.5 h-3.5 text-indigo-700" />
-                        <span>Fotos ({item.fotos.length})</span>
+                        <span>{item.fotos.length === 1 ? 'Imagem (1)' : `Imagens (${item.fotos.length})`}</span>
                       </button>
                     )}
                   </div>
@@ -1536,8 +1493,9 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
                     <button
                       type="button"
                       onClick={() => toggleExpand(item.id)}
+                      aria-expanded={isExpanded}
                       className="px-2 py-1 bg-white hover:bg-slate-100 text-slate-600 text-xs font-medium rounded-md border border-slate-300 flex items-center gap-1 cursor-pointer transition-colors"
-                      title="Ver conteúdo completo, histórico e fotografias"
+                      title={isExpanded ? 'Minimizar detalhes completos' : 'Maximizar detalhes completos'}
                     >
                       <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
                     </button>
@@ -1755,9 +1713,76 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
                   </div>
                 )}
 
-                {/* PAINEL EXPANSÍVEL DE CONTEÚDO, NOTAS E TODAS AS FOTOS SEPARADAS */}
+                {/* PAINEL EXPANSÍVEL DE CONTEÚDO, DADOS DO FORMULÁRIO, NOTAS E TODAS AS FOTOS SEPARADAS */}
                 {isExpanded && (
-                  <div className="pt-2 border-t border-slate-100 mt-2 text-xs text-slate-700 space-y-3 animate-in fade-in duration-150">
+                  <div className="pt-2.5 border-t border-slate-100 mt-2 text-xs text-slate-700 space-y-3 animate-in fade-in duration-150">
+                    {/* Dados Estruturados do Formulário */}
+                    {(item.cidadaoTelefone || item.cidadaoEmail || item.distritoBairro || ent || item.rawProtocol?.respostaOficial || item.linkedComunicado?.despachoOficial?.texto || item.rawComunicado?.despachoOficial?.texto) && (
+                      <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-2 text-[11px]">
+                        <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
+                          Dados Estruturados do Formulário
+                        </span>
+
+                        {(item.cidadaoTelefone || item.cidadaoEmail || item.distritoBairro) && (
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-600">
+                            {item.cidadaoTelefone && (
+                              <span>Telefone: <strong className="text-slate-800 font-mono tabular-nums">{item.cidadaoTelefone}</strong></span>
+                            )}
+                            {item.cidadaoEmail && (
+                              <span>E-mail: <strong className="text-slate-800">{item.cidadaoEmail}</strong></span>
+                            )}
+                            {item.distritoBairro && (
+                              <span>Localização: <strong className="text-slate-800">{item.distritoBairro}</strong></span>
+                            )}
+                          </div>
+                        )}
+
+                        {ent && (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-1.5 pt-1.5 border-t border-slate-200/70">
+                            <div>
+                              <span className="text-slate-500">Entidade: </span>
+                              <strong className="text-slate-900">{ent.nomeEntidade}</strong>
+                            </div>
+                            <div>
+                              <span className="text-slate-500">Categoria: </span>
+                              <strong className="text-slate-800">{ent.categoria || ent.nivelEnsinoOuEspecialidade || ent.tipoEntidade}</strong>
+                            </div>
+                            <div>
+                              <span className="text-slate-500">Responsável: </span>
+                              <strong className="text-slate-800">{ent.responsavelNome || item.remetente}</strong>
+                            </div>
+                            {ent.nif && (
+                              <div>
+                                <span className="text-slate-500">NIF / Alvará: </span>
+                                <strong className="text-slate-800 font-mono tabular-nums">{ent.nif}</strong>
+                              </div>
+                            )}
+                            {ent.indicadorPrincipal?.valor && (
+                              <div>
+                                <span className="text-slate-500">{ent.indicadorPrincipal.rotulo}: </span>
+                                <strong className="text-slate-800 tabular-nums">{ent.indicadorPrincipal.valor}</strong>
+                              </div>
+                            )}
+                            {Array.isArray(ent.camposEspecificos) && ent.camposEspecificos.map((ce) => (
+                              <div key={ce.chave} title={`${ce.label}: ${ce.valor}`}>
+                                <span className="text-slate-500">{ce.label}: </span>
+                                <strong className="text-slate-800">{ce.valor}</strong>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        {(item.rawProtocol?.respostaOficial || item.linkedComunicado?.despachoOficial?.texto || item.rawComunicado?.despachoOficial?.texto) && (
+                          <div className="pt-1.5 border-t border-emerald-200/70 text-emerald-900">
+                            <span className="font-bold">Parecer / Resposta: </span>
+                            <span>
+                              {item.rawProtocol?.respostaOficial || item.linkedComunicado?.despachoOficial?.texto || item.rawComunicado?.despachoOficial?.texto}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     {item.mensagem && (
                       <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-200">
                         <span className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Conteúdo:</span>
@@ -1766,6 +1791,41 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
                         </p>
                       </div>
                     )}
+
+                    {(() => {
+                      const entExp = item.dadosCriacaoEntidade;
+                      const servsExp: string[] = Array.isArray(entExp?.cursosOuServicos)
+                        ? entExp!.cursosOuServicos
+                        : Array.isArray((entExp as any)?.servicos)
+                          ? (entExp as any).servicos
+                          : [];
+                      const infrasExp: string[] = Array.isArray(entExp?.infraestruturas) ? entExp!.infraestruturas : [];
+                      if (servsExp.length === 0 && infrasExp.length === 0) return null;
+                      return (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                          {servsExp.length > 0 && (
+                            <div>
+                              <span className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Serviços Oferecidos pela Instituição</span>
+                              <ul className="space-y-0.5 text-xs text-slate-800 list-disc list-inside">
+                                {servsExp.map((s, idx) => (
+                                  <li key={idx}>{s}</li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                          {infrasExp.length > 0 && (
+                            <div>
+                              <span className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Infraestruturas e Recursos Disponíveis</span>
+                              <ul className="space-y-0.5 text-xs text-slate-800 list-disc list-inside">
+                                {infrasExp.map((inf, idx) => (
+                                  <li key={idx}>{inf}</li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     {/* Grelha Separada com Todas as Fotos (Fale Connosco e Requerimento Oficial) */}
                     {item.fotos.length > 0 && (

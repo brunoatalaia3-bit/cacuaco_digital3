@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   FileText, Plus, X, Search, Paperclip,
   CheckCircle2, AlertCircle, Clock, ChevronDown,
-  ChevronUp, ArrowRight, ShieldCheck, Download,
+  ChevronUp, ChevronLeft, ChevronRight, ArrowRight, ShieldCheck, Download,
   Mail, ClipboardList, Shield, Landmark, Lock, Edit3, MessageSquare,
   Building2, GraduationCap, Globe, Smartphone, FileDown, Eye, Image as ImageIcon,
 } from 'lucide-react';
@@ -31,15 +31,19 @@ import {
   descarregarPdfSeguro, 
   descarregarSomenteFichaOficial,
   descarregarAnexosEnviados,
+  descarregarImagemSegura,
   converterProtocoloParaPdfOptions, 
   converterComunicadoParaPdfOptions,
   obterAnexosEnviadosProtocolo,
   obterAnexosEnviadosComunicado,
+  extrairFotosItemBalcao,
+  FotoExtraidaBalcao,
   PdfDocumentOptions,
   PdfAttachmentInput
 } from '../../utils/pdfDocumentGenerator';
+import { resolverDataUrlDocumento } from '../../utils/attachmentStorage';
 import { apiEditarProtocolo } from '../../services/apiConfig';
-import { deduplicateProtocols, sortByArrivalOrder, parseArrivalTimestamp, normalizeProtocolCode } from '../../utils/protocolDeduplication';
+import { deduplicateProtocols, sortByArrivalOrder, parseArrivalTimestamp, normalizeProtocolCode, getProtocolDeduplicationKey } from '../../utils/protocolDeduplication';
 
 interface AdminComunicacoesSMSProps {
   direcaoFiltroId?: string;
@@ -97,6 +101,7 @@ interface DocumentoProtocoloItem {
     dataUpload?: string;
   };
   fotoUrl?: string;
+  fotos?: FotoExtraidaBalcao[];
   nomeEntidade?: string;
   despachoOficial?: {
     texto?: string;
@@ -165,7 +170,7 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
   const [selectedItemForDespacho, setSelectedItemForDespacho] = useState<DocumentoProtocoloItem | null>(null);
   const [despachoTexto, setDespachoTexto] = useState<string>('');
   const [novoStatus, setNovoStatus] = useState<string>('Despachado');
-  const [selectedPhotoModal, setSelectedPhotoModal] = useState<{ url: string; titulo: string } | null>(null);
+  const [selectedPhotoModal, setSelectedPhotoModal] = useState<{ fotos: FotoExtraidaBalcao[]; index: number; titulo: string } | null>(null);
 
   // Modal Convocatória para Assinatura Presencial (Notificação SMS e E-mail)
   const [showModalConvocar, setShowModalConvocar] = useState<boolean>(false);
@@ -259,7 +264,25 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
           setCitizenProtocols([]);
           saveStoredProtocols([]);
         } else {
-          const list = snapshot.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data() } as CitizenProtocol));
+          const localMap = new Map(getStoredProtocols().map(lp => [getProtocolDeduplicationKey(lp), lp]));
+          const rawList = snapshot.docs.map(docSnap => {
+            const data = docSnap.data() as any;
+            const protCode = data.protocolo || docSnap.id;
+            const localMatch = localMap.get(getProtocolDeduplicationKey({ id: docSnap.id, protocolo: protCode }));
+            return {
+              ...localMatch,
+              ...data,
+              id: docSnap.id,
+              protocolo: protCode,
+              anexos: (Array.isArray(data.anexos) && data.anexos.length > 0) ? data.anexos : (localMatch?.anexos || []),
+              documentoAnexo: data.documentoAnexo || localMatch?.documentoAnexo,
+              fichaOficialPdf: data.fichaOficialPdf || localMatch?.fichaOficialPdf,
+              documentoPdf: data.documentoPdf || localMatch?.documentoPdf,
+              fotoUrl: data.fotoUrl || localMatch?.fotoUrl,
+              dadosCriacaoEntidade: data.dadosCriacaoEntidade || localMatch?.dadosCriacaoEntidade
+            } as CitizenProtocol;
+          });
+          const list = deduplicateProtocols(rawList);
           setCitizenProtocols(list);
           saveStoredProtocols(list);
         }
@@ -401,6 +424,68 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
       addAnx(item.documentoAnexo);
     }
     return lista;
+  };
+
+  const resolveFotosSms = async (fotos: FotoExtraidaBalcao[]): Promise<FotoExtraidaBalcao[]> => {
+    const out: FotoExtraidaBalcao[] = [];
+    for (const f of fotos) {
+      let url = f.url || '';
+      if (!url && f.anexoId) {
+        try {
+          url = (await resolverDataUrlDocumento({ id: f.anexoId, dataUrl: '', nome: f.nome })) || '';
+        } catch {}
+      }
+      if (url) {
+        out.push({ ...f, url });
+      }
+    }
+    return out;
+  };
+
+  const handleAbrirGaleriaFotos = async (item: DocumentoProtocoloItem, startIdx = 0) => {
+    const rawFotos = item.fotos && item.fotos.length > 0
+      ? item.fotos
+      : extrairFotosItemBalcao(item.rawProtocol, item.rawComunicado);
+    const resolvidas = await resolveFotosSms(rawFotos);
+    if (resolvidas.length === 0) {
+      onShowFeedback?.('Nenhuma imagem disponível para visualização neste registo.');
+      return;
+    }
+    setSelectedPhotoModal({
+      fotos: resolvidas,
+      index: Math.min(Math.max(0, startIdx), resolvidas.length - 1),
+      titulo: item.nomeEntidade || item.titulo
+    });
+  };
+
+  const handleBaixarFotoSms = async (foto: FotoExtraidaBalcao) => {
+    let url = foto.url || '';
+    if (!url && foto.anexoId) {
+      try {
+        url = (await resolverDataUrlDocumento({ id: foto.anexoId, dataUrl: '', nome: foto.nome })) || '';
+      } catch {}
+    }
+    if (!url) {
+      onShowFeedback?.(`Não foi possível descarregar a imagem "${foto.nome}".`);
+      return;
+    }
+    await descarregarImagemSegura(foto.nome, url);
+    onShowFeedback?.(`A descarregar imagem: ${foto.nome}`);
+  };
+
+  const handleBaixarTodasFotosSms = async (fotos: FotoExtraidaBalcao[]) => {
+    const resolvidas = await resolveFotosSms(fotos);
+    if (resolvidas.length === 0) {
+      onShowFeedback?.('Não há imagens disponíveis para download.');
+      return;
+    }
+    for (let i = 0; i < resolvidas.length; i++) {
+      await descarregarImagemSegura(resolvidas[i].nome, resolvidas[i].url);
+      if (i < resolvidas.length - 1) {
+        await new Promise(resolve => setTimeout(resolve, 180));
+      }
+    }
+    onShowFeedback?.(`Download concluído de ${resolvidas.length} imagem(ns).`);
   };
 
   // Download direto de um anexo ou ficha oficial quando chamado pelos modais internos
@@ -941,7 +1026,8 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
         tamanho: '1.25 MB'
       };
 
-      const fotoEstabelecimento = p.fotoUrl || p.dadosCriacaoEntidade?.foto_url || p.dadosCriacaoEntidade?.imagens?.[0];
+      const fotosExtraidas = extrairFotosItemBalcao(p, undefined);
+      const fotoEstabelecimento = fotosExtraidas[0]?.url || p.fotoUrl || p.dadosCriacaoEntidade?.foto_url || p.dadosCriacaoEntidade?.imagens?.[0];
       const nomeEnt = p.dadosCriacaoEntidade?.nomeEntidade || p.dadosCriacaoEntidade?.nome;
       const distritoBairro = [p.distrito, p.bairro].filter(Boolean).join(' • ');
 
@@ -972,6 +1058,7 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
         documentoAnexo: docAnexo,
         fichaOficialPdf: fichaOficial,
         fotoUrl: fotoEstabelecimento,
+        fotos: fotosExtraidas,
         nomeEntidade: nomeEnt,
         despachoOficial: p.respostaOficial ? {
           texto: p.respostaOficial,
@@ -1020,6 +1107,10 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
           if (!existing.fotoUrl && c.fotoUrl) {
             existing.fotoUrl = c.fotoUrl;
           }
+          const mergedFotos = extrairFotosItemBalcao(existing.rawProtocol, c);
+          if (mergedFotos.length > (existing.fotos?.length || 0)) {
+            existing.fotos = mergedFotos;
+          }
           if (!existing.cidadaoTelefone && (c.cidadaoTelefone || c.remetenteTelefone)) {
             existing.cidadaoTelefone = c.cidadaoTelefone || c.remetenteTelefone;
           }
@@ -1031,6 +1122,7 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
 
       const analisadoPorCom = c.analisadoPor || c.despachoOficial?.despachadoPor || c.despachoOficial?.responsavel;
       const analisadoEmCom = c.analisadoEm || c.despachoOficial?.dataDespacho || c.despachoOficial?.data;
+      const fotosCom = extrairFotosItemBalcao(undefined, c);
 
       if (isUtente) {
         const isDespachado = c.status === 'Despachado';
@@ -1066,7 +1158,8 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
             nome: `Ficha_Oficial_${protNum.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`,
             tamanho: '1.25 MB'
           },
-          fotoUrl: c.fotoUrl,
+          fotoUrl: fotosCom[0]?.url || c.fotoUrl,
+          fotos: fotosCom,
           despachoOficial: c.despachoOficial ? {
             texto: c.despachoOficial.despachoTexto || c.despachoOficial.texto,
             responsavel: c.despachoOficial.despachadoPor || c.despachoOficial.responsavel,
@@ -1115,7 +1208,8 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
             nome: `Ficha_Oficial_${(c.protocolo || c.numeroOficio).replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`,
             tamanho: '1.25 MB'
           },
-          fotoUrl: c.fotoUrl,
+          fotoUrl: fotosCom[0]?.url || c.fotoUrl,
+          fotos: fotosCom,
           despachoOficial: c.despachoOficial ? {
             texto: c.despachoOficial.despachoTexto || c.despachoOficial.texto,
             responsavel: c.despachoOficial.despachadoPor || c.despachoOficial.responsavel,
@@ -1831,72 +1925,23 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
                   </div>
                 </div>
 
-                {/* TOPO DA SMS ÚNICA: DADOS ESTRUTURADOS DO FORMULÁRIO */}
-                <div className="bg-slate-50/90 border border-slate-200/80 rounded-lg p-2.5 space-y-1.5 text-xs">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-3 gap-y-1 text-[11px]">
-                    <div className="truncate">
-                      <span className="text-slate-500">{item.tipoFluxo === 'protocolo_utente' ? 'Requerente: ' : 'De: '}</span>
-                      <strong className="text-slate-900">
-                        {item.tipoFluxo === 'protocolo_utente' ? formatMunicipeName(item.cidadaoNome) : formatRemetenteName(item.remetenteNome)}
-                      </strong>
-                    </div>
-                    <div className="truncate">
-                      <span className="text-slate-500">Direção / Destino: </span>
-                      <strong className="text-slate-800">{formatDestinatarioName(item.destinatarioNome)}</strong>
-                    </div>
-                    {item.cidadaoTelefone && (
-                      <div className="truncate tabular-nums">
-                        <span className="text-slate-500">Contacto: </span>
-                        <strong className="text-slate-800">{item.cidadaoTelefone}</strong>
-                      </div>
-                    )}
-                    <div className="truncate tabular-nums">
-                      <span className="text-slate-500">Data: </span>
-                      <strong className="text-slate-700">{formatCleanDate(item.dataHora)}</strong>
-                    </div>
-                    {item.distritoBairro && (
-                      <div className="truncate">
-                        <span className="text-slate-500">Localização: </span>
-                        <strong className="text-slate-800">{item.distritoBairro}</strong>
-                      </div>
-                    )}
-                    {item.dadosCriacaoEntidade?.nomeEntidade && (
-                      <div className="truncate">
-                        <span className="text-slate-500">Entidade: </span>
-                        <strong className="text-slate-900">{item.dadosCriacaoEntidade.nomeEntidade}</strong>
-                      </div>
-                    )}
-                    {item.dadosCriacaoEntidade?.nif && (
-                      <div className="truncate tabular-nums">
-                        <span className="text-slate-500">NIF / Alvará: </span>
-                        <strong className="text-slate-800">{item.dadosCriacaoEntidade.nif}</strong>
-                      </div>
-                    )}
-                    {item.dadosCriacaoEntidade?.indicadorPrincipal?.valor && (
-                      <div className="truncate tabular-nums">
-                        <span className="text-slate-500">{item.dadosCriacaoEntidade.indicadorPrincipal.rotulo}: </span>
-                        <strong className="text-slate-800">{item.dadosCriacaoEntidade.indicadorPrincipal.valor}</strong>
-                      </div>
-                    )}
-                  </div>
-
-                  {item.mensagem && (
-                    <p className="text-[11px] text-slate-600 line-clamp-2 pt-1 border-t border-slate-200/70 leading-relaxed">
-                      {item.mensagem}
-                    </p>
-                  )}
-
-                  {item.rawProtocol?.dadosConvocatoria?.dataComparência && (
-                    <div className="pt-1">
-                      <span className="text-[10px] bg-emerald-50 text-emerald-800 font-bold px-2 py-0.5 rounded border border-emerald-300 inline-flex items-center gap-1 tabular-nums">
-                        <Smartphone className="w-3 h-3 text-emerald-600" />
-                        <span>Comparecer: {item.rawProtocol.dadosConvocatoria.dataComparência} ({item.rawProtocol.dadosConvocatoria.horario || '09:30'})</span>
-                      </span>
-                    </div>
-                  )}
+                {/* VISÃO MINIMIZADA: LINHA COMPACTA DE / PARA / DATA */}
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-600">
+                  <span>
+                    {item.tipoFluxo === 'protocolo_utente' ? 'Requerente: ' : 'De: '}
+                    <strong className="text-slate-900 font-semibold">
+                      {item.tipoFluxo === 'protocolo_utente' ? formatMunicipeName(item.cidadaoNome) : formatRemetenteName(item.remetenteNome)}
+                    </strong>
+                  </span>
+                  <span className="text-slate-300">•</span>
+                  <span>
+                    Para: <strong className="text-slate-800 font-semibold">{formatDestinatarioName(item.destinatarioNome)}</strong>
+                  </span>
+                  <span className="text-slate-300">•</span>
+                  <span className="font-mono tabular-nums text-slate-500">{formatCleanDate(item.dataHora)}</span>
                 </div>
 
-                {/* EM BAIXO NA MESMA SMS: BOTÕES PDF SEPARADOS + AÇÕES */}
+                {/* EM BAIXO NA MESMA SMS: BOTÕES PDF SEPARADOS + BOTÃO ÚNICO DE IMAGENS + AÇÕES */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-0.5">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <button
@@ -1922,16 +1967,23 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
                       </button>
                     ))}
 
-                    {item.fotoUrl && (
-                      <button
-                        type="button"
-                        onClick={() => setSelectedPhotoModal({ url: item.fotoUrl!, titulo: item.nomeEntidade || item.titulo })}
-                        className="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold rounded-md border border-slate-300 flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
-                      >
-                        <ImageIcon className="w-3.5 h-3.5 text-slate-500" />
-                        <span>Foto</span>
-                      </button>
-                    )}
+                    {(() => {
+                      const itemFotos = item.fotos && item.fotos.length > 0
+                        ? item.fotos
+                        : extrairFotosItemBalcao(item.rawProtocol, item.rawComunicado);
+                      if (itemFotos.length === 0) return null;
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => handleAbrirGaleriaFotos(item, 0)}
+                          className="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-semibold rounded-md border border-indigo-200 flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
+                          title={`Abrir e descarregar todas as ${itemFotos.length} imagem(ns) do pedido em formato de imagem`}
+                        >
+                          <ImageIcon className="w-3.5 h-3.5 text-indigo-700" />
+                          <span>{itemFotos.length === 1 ? 'Imagem (1)' : `Imagens (${itemFotos.length})`}</span>
+                        </button>
+                      );
+                    })()}
                   </div>
 
                   <div className="flex items-center gap-1.5 flex-wrap shrink-0">
@@ -1970,8 +2022,9 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
                     <button
                       type="button"
                       onClick={() => toggleNote(item.id)}
+                      aria-expanded={isExpanded}
                       className="px-2 py-1 bg-white hover:bg-slate-100 text-slate-600 text-xs font-medium rounded-md border border-slate-300 flex items-center gap-1 cursor-pointer transition-colors"
-                      title="Clique para ler ou ocultar os detalhes completos"
+                      title={isExpanded ? 'Minimizar detalhes completos' : 'Maximizar detalhes completos'}
                     >
                       <MessageSquare className="w-3.5 h-3.5 text-slate-400" />
                       {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
@@ -1982,6 +2035,77 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
                 {/* CAIXA EXPANSÍVEL DA NOTA / SMS / DESPACHO */}
                 {isExpanded && (
                   <div className="mt-2 p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 space-y-2.5 animate-in fade-in duration-150">
+                    {/* DADOS ESTRUTURADOS COMPLETOS DO FORMULÁRIO */}
+                    <div className="bg-white border border-slate-200/90 rounded-lg p-2.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1.5">
+                        Dados Estruturados do Formulário
+                      </span>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-3 gap-y-1.5 text-[11px]">
+                        <div>
+                          <span className="text-slate-500">{item.tipoFluxo === 'protocolo_utente' ? 'Requerente: ' : 'De: '}</span>
+                          <strong className="text-slate-900">
+                            {item.tipoFluxo === 'protocolo_utente' ? formatMunicipeName(item.cidadaoNome) : formatRemetenteName(item.remetenteNome)}
+                          </strong>
+                        </div>
+                        <div>
+                          <span className="text-slate-500">Direção / Destino: </span>
+                          <strong className="text-slate-800">{formatDestinatarioName(item.destinatarioNome)}</strong>
+                        </div>
+                        {item.cidadaoTelefone && (
+                          <div className="tabular-nums">
+                            <span className="text-slate-500">Contacto: </span>
+                            <strong className="text-slate-800 font-mono">{item.cidadaoTelefone}</strong>
+                          </div>
+                        )}
+                        <div className="tabular-nums">
+                          <span className="text-slate-500">Data: </span>
+                          <strong className="text-slate-700 font-mono">{formatCleanDate(item.dataHora)}</strong>
+                        </div>
+                        {item.distritoBairro && (
+                          <div>
+                            <span className="text-slate-500">Localização: </span>
+                            <strong className="text-slate-800">{item.distritoBairro}</strong>
+                          </div>
+                        )}
+                        {item.dadosCriacaoEntidade?.nomeEntidade && (
+                          <div>
+                            <span className="text-slate-500">Entidade: </span>
+                            <strong className="text-slate-900">{item.dadosCriacaoEntidade.nomeEntidade}</strong>
+                          </div>
+                        )}
+                        {item.dadosCriacaoEntidade?.categoria && (
+                          <div>
+                            <span className="text-slate-500">Categoria: </span>
+                            <strong className="text-slate-800">{item.dadosCriacaoEntidade.categoria}</strong>
+                          </div>
+                        )}
+                        {item.dadosCriacaoEntidade?.responsavelNome && (
+                          <div>
+                            <span className="text-slate-500">Responsável: </span>
+                            <strong className="text-slate-800">{item.dadosCriacaoEntidade.responsavelNome}</strong>
+                          </div>
+                        )}
+                        {item.dadosCriacaoEntidade?.nif && (
+                          <div className="tabular-nums">
+                            <span className="text-slate-500">NIF / Alvará: </span>
+                            <strong className="text-slate-800 font-mono">{item.dadosCriacaoEntidade.nif}</strong>
+                          </div>
+                        )}
+                        {item.dadosCriacaoEntidade?.indicadorPrincipal?.valor && (
+                          <div className="tabular-nums">
+                            <span className="text-slate-500">{item.dadosCriacaoEntidade.indicadorPrincipal.rotulo}: </span>
+                            <strong className="text-slate-800">{item.dadosCriacaoEntidade.indicadorPrincipal.valor}</strong>
+                          </div>
+                        )}
+                        {Array.isArray(item.dadosCriacaoEntidade?.camposEspecificos) && item.dadosCriacaoEntidade.camposEspecificos.map((ce) => (
+                          <div key={ce.chave} title={`${ce.label}: ${ce.valor}`}>
+                            <span className="text-slate-500">{ce.label}: </span>
+                            <strong className="text-slate-800">{ce.valor}</strong>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
                     <div>
                       <div className="flex items-center justify-between mb-1">
                         <span className="text-[10px] font-bold text-slate-500 uppercase">
@@ -2032,31 +2156,126 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
                       </div>
                     )}
 
-                    {/* FOTOGRAFIA DO ESTABELECIMENTO / FACHADA */}
-                    {item.fotoUrl && (
-                      <div className="bg-white border border-slate-200 rounded-lg p-2.5 flex items-center justify-between gap-3 shadow-2xs">
-                        <div className="flex items-center gap-3 min-w-0">
-                          <img
-                            src={item.fotoUrl}
-                            alt="Fotografia do Estabelecimento"
-                            onClick={() => setSelectedPhotoModal({ url: item.fotoUrl!, titulo: item.nomeEntidade || item.titulo })}
-                            className="w-16 h-14 sm:w-20 sm:h-16 object-cover rounded-md border border-slate-300 shadow-2xs cursor-pointer hover:opacity-85 transition-opacity shrink-0"
-                          />
-                          <div className="min-w-0">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Fotografia da Fachada / Estabelecimento</span>
-                            <span className="text-xs font-semibold text-slate-800 truncate block">{item.nomeEntidade || item.titulo}</span>
-                            <button
-                              type="button"
-                              onClick={() => setSelectedPhotoModal({ url: item.fotoUrl!, titulo: item.nomeEntidade || item.titulo })}
-                              className="text-[11px] text-[#1054A3] hover:underline font-semibold mt-0.5 inline-flex items-center gap-1 cursor-pointer"
-                            >
-                              <Eye className="w-3 h-3" />
-                              <span>Ver Fotografia Ampliada</span>
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    )}
+                    {/* SERVIÇOS, INFRAESTRUTURAS & GALERIA DE IMAGENS (FORA DO PDF, DISPONÍVEIS NA SMS) */}
+                    {(() => {
+                      const ent = item.dadosCriacaoEntidade;
+                      const servicosEnt: string[] = Array.isArray(ent?.cursosOuServicos)
+                        ? ent!.cursosOuServicos
+                        : Array.isArray((ent as any)?.servicos)
+                          ? (ent as any).servicos
+                          : [];
+                      const infraEnt: string[] = Array.isArray(ent?.infraestruturas) ? ent!.infraestruturas : [];
+                      const itemFotos = item.fotos && item.fotos.length > 0
+                        ? item.fotos
+                        : extrairFotosItemBalcao(item.rawProtocol, item.rawComunicado);
+
+                      return (
+                        <>
+                          {(servicosEnt.length > 0 || infraEnt.length > 0) && (
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-white border border-slate-200 rounded-lg p-3">
+                              {servicosEnt.length > 0 && (
+                                <div>
+                                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
+                                    Serviços Oferecidos pela Instituição
+                                  </span>
+                                  <ul className="space-y-0.5 text-xs text-slate-800 list-disc list-inside">
+                                    {servicosEnt.map((s, idx) => (
+                                      <li key={idx}>{s}</li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              )}
+                              {infraEnt.length > 0 && (
+                                <div>
+                                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
+                                    Infraestruturas e Recursos Disponíveis
+                                  </span>
+                                  <ul className="space-y-0.5 text-xs text-slate-800 list-disc list-inside">
+                                    {infraEnt.map((inf, idx) => (
+                                      <li key={idx}>{inf}</li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {itemFotos.length > 0 && (
+                            <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-2.5">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+                                  <ImageIcon className="w-3.5 h-3.5 text-[#1054A3]" />
+                                  <span>Registo Fotográfico ({itemFotos.length} imagens — apenas formato imagem)</span>
+                                </span>
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleAbrirGaleriaFotos(item, 0)}
+                                    className="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-[11px] font-bold rounded-md border border-indigo-200 inline-flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <Eye className="w-3 h-3" />
+                                    <span>Abrir Galeria</span>
+                                  </button>
+                                  {itemFotos.length > 1 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleBaixarTodasFotosSms(itemFotos)}
+                                      className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[11px] font-bold rounded-md border border-emerald-200 inline-flex items-center gap-1 cursor-pointer"
+                                    >
+                                      <Download className="w-3 h-3" />
+                                      <span>Baixar Todas ({itemFotos.length})</span>
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                {itemFotos.map((foto, fIdx) => (
+                                  <div key={foto.id} className="border border-slate-200 rounded-lg overflow-hidden bg-slate-50 flex flex-col">
+                                    <div
+                                      onClick={() => handleAbrirGaleriaFotos(item, fIdx)}
+                                      className="aspect-video bg-slate-100 relative overflow-hidden cursor-pointer group"
+                                    >
+                                      {foto.url ? (
+                                        <img
+                                          src={foto.url}
+                                          alt={foto.categoria}
+                                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                                        />
+                                      ) : (
+                                        <div className="w-full h-full flex items-center justify-center text-[10px] text-slate-400">
+                                          Imagem
+                                        </div>
+                                      )}
+                                      <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-slate-900/75 text-white text-[9px] font-bold truncate max-w-[90%]">
+                                        {foto.categoria}
+                                      </span>
+                                    </div>
+                                    <div className="p-1.5 flex items-center justify-between gap-1 bg-white border-t border-slate-200">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleAbrirGaleriaFotos(item, fIdx)}
+                                        className="text-[10px] font-semibold text-[#1054A3] hover:underline cursor-pointer"
+                                      >
+                                        Ampliar
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleBaixarFotoSms(foto)}
+                                        className="text-[10px] font-semibold text-emerald-700 hover:underline inline-flex items-center gap-0.5 cursor-pointer"
+                                      >
+                                        <Download className="w-2.5 h-2.5" />
+                                        <span>Baixar</span>
+                                      </button>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
 
                     {/* DOWNLOADS: FICHA OFICIAL E DOCUMENTO ENVIADO PELO MUNÍCIPE */}
                     <div className="space-y-2 pt-1 border-t border-slate-200">
@@ -2826,46 +3045,121 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
         </div>
       )}
 
-      {/* MODAL DE VISUALIZAÇÃO DE FOTOGRAFIA DO ESTABELECIMENTO */}
-      {selectedPhotoModal && (
-        <div className="fixed inset-0 bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 z-50 overflow-y-auto animate-in fade-in duration-150">
-          <div className="bg-white rounded-2xl max-w-2xl w-full p-4 sm:p-5 space-y-4 shadow-2xl border border-slate-200 my-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <div className="min-w-0">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Fotografia da Fachada / Estabelecimento</span>
-                <h3 className="font-bold text-xs sm:text-sm text-slate-900 truncate">
-                  {selectedPhotoModal.titulo}
-                </h3>
+      {/* MODAL DE GALERIA DE IMAGENS DO PEDIDO (APENAS IMAGENS E DOWNLOAD EM FORMATO IMAGEM) */}
+      {selectedPhotoModal && selectedPhotoModal.fotos.length > 0 && (() => {
+        const currentFoto = selectedPhotoModal.fotos[selectedPhotoModal.index] || selectedPhotoModal.fotos[0];
+        const total = selectedPhotoModal.fotos.length;
+        return (
+          <div
+            onClick={() => setSelectedPhotoModal(null)}
+            className="fixed inset-0 bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 z-50 overflow-y-auto animate-in fade-in duration-150"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-2xl max-w-3xl w-full overflow-hidden shadow-2xl border border-slate-200 my-auto flex flex-col max-h-[90vh]"
+            >
+              <div className="bg-[#1054A3] text-white px-4 py-3 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-blue-200 block tabular-nums">
+                    {currentFoto.categoria} • Imagem {selectedPhotoModal.index + 1} de {total}
+                  </span>
+                  <h3 className="font-bold text-xs sm:text-sm truncate">
+                    {selectedPhotoModal.titulo}
+                  </h3>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleBaixarFotoSms(currentFoto)}
+                    className="px-2.5 py-1 bg-white/15 hover:bg-white/25 text-white rounded-lg text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                    title="Descarregar esta imagem em formato de imagem"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Descarregar Imagem</span>
+                  </button>
+                  {total > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => handleBaixarTodasFotosSms(selectedPhotoModal.fotos)}
+                      className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold inline-flex items-center gap-1 cursor-pointer tabular-nums"
+                      title="Descarregar todas as imagens em formato de imagem"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Todas ({total})</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPhotoModal(null)}
+                    className="p-1.5 rounded-lg text-white hover:bg-white/20 transition-colors cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setSelectedPhotoModal(null)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
 
-            <div className="rounded-xl overflow-hidden bg-slate-950 flex items-center justify-center max-h-[70vh]">
-              <img
-                src={selectedPhotoModal.url}
-                alt={selectedPhotoModal.titulo}
-                className="max-h-[70vh] w-auto max-w-full object-contain"
-              />
-            </div>
+              <div className="relative p-3 bg-slate-950 flex items-center justify-center flex-1 min-h-[300px]">
+                {total > 1 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedPhotoModal(prev =>
+                        prev ? { ...prev, index: (prev.index - 1 + total) % total } : null
+                      )
+                    }
+                    className="absolute left-3 top-1/2 -translate-y-1/2 p-2 bg-black/60 hover:bg-black/85 text-white rounded-full cursor-pointer transition-colors"
+                    title="Imagem Anterior"
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
+                )}
 
-            <div className="flex justify-end pt-1">
-              <button
-                type="button"
-                onClick={() => setSelectedPhotoModal(null)}
-                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg transition-colors cursor-pointer"
-              >
-                Fechar
-              </button>
+                <img
+                  src={currentFoto.url}
+                  alt={currentFoto.categoria}
+                  className="max-h-[60vh] w-auto max-w-full object-contain rounded-lg"
+                />
+
+                {total > 1 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedPhotoModal(prev =>
+                        prev ? { ...prev, index: (prev.index + 1) % total } : null
+                      )
+                    }
+                    className="absolute right-3 top-1/2 -translate-y-1/2 p-2 bg-black/60 hover:bg-black/85 text-white rounded-full cursor-pointer transition-colors"
+                    title="Próxima Imagem"
+                  >
+                    <ChevronRight className="w-5 h-5" />
+                  </button>
+                )}
+              </div>
+
+              {total > 1 && (
+                <div className="p-2.5 bg-slate-100 border-t border-slate-200 flex items-center gap-2 overflow-x-auto">
+                  {selectedPhotoModal.fotos.map((f, idx) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setSelectedPhotoModal(prev => (prev ? { ...prev, index: idx } : null))}
+                      className={`relative w-20 h-14 rounded-md overflow-hidden border-2 shrink-0 cursor-pointer transition-all ${
+                        idx === selectedPhotoModal.index ? 'border-[#1054A3] ring-2 ring-blue-200' : 'border-transparent opacity-70 hover:opacity-100'
+                      }`}
+                      title={f.categoria}
+                    >
+                      <img src={f.url} alt={f.categoria} className="w-full h-full object-cover" />
+                      <span className="absolute bottom-0 inset-x-0 bg-black/65 text-white text-[9px] font-semibold px-1 truncate">
+                        {f.categoria}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
 
     </div>

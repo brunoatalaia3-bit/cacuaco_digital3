@@ -783,7 +783,7 @@ export function gerarPdfOficialProtocolo(dados: PdfDocumentOptions): jsPDF {
     ]);
     desenharBlocoTextoCorrido('Descrição Pormenorizada:', descricaoLimpa);
 
-    // Caracterização completa da entidade + campos condicionais + serviços + infraestruturas + 4 fotos
+    // Caracterização essencial da entidade + campos condicionais (Serviços, Infraestruturas e Fotos mantidos apenas na Ficha do Portal e na SMS)
     const ent = dados.dadosCriacaoEntidade;
     if (ent && (ent.nomeEntidade || ent.nome || ent.tipoEntidade || ent.nif)) {
       desenharTituloSecao('Caracterização da Entidade & Indicador Principal');
@@ -848,95 +848,6 @@ export function gerarPdfOficialProtocolo(dados: PdfDocumentOptions): jsPDF {
       if (camposEsp.length > 0) {
         desenharTituloSecao('Especificações Técnicas Condicionais do Setor');
         desenharTabelaInvisivel(camposEsp);
-      }
-
-      // Serviços Oferecidos & Infraestruturas Disponíveis
-      const listaServicos: string[] = Array.isArray(ent.cursosOuServicos)
-        ? ent.cursosOuServicos
-        : Array.isArray(ent.servicos)
-          ? ent.servicos
-          : [];
-      const listaInfra: string[] = Array.isArray(ent.infraestruturas) ? ent.infraestruturas : [];
-
-      if (listaServicos.length > 0) {
-        desenharTituloSecao('Serviços Oferecidos pela Instituição');
-        desenharBlocoTextoCorrido(
-          null,
-          listaServicos.map((s) => `• ${s}`).join('\n')
-        );
-      }
-
-      if (listaInfra.length > 0) {
-        desenharTituloSecao('Infraestruturas e Recursos Disponíveis');
-        desenharBlocoTextoCorrido(
-          null,
-          listaInfra.map((inf) => `• ${inf}`).join('\n')
-        );
-      }
-
-      // Registo Fotográfico Oficial (4 imagens em grelha 2x2 responsiva no PDF)
-      const dirFoto = ent.director?.fotoUrl || ent.director?.foto || ent.responsavelFoto || '';
-      const imgsInst: string[] = [];
-      if (ent.foto_url) imgsInst.push(ent.foto_url);
-      if (Array.isArray(ent.imagens)) {
-        ent.imagens.forEach((im: string) => {
-          if (im && !imgsInst.includes(im)) imgsInst.push(im);
-        });
-      }
-
-      const blocosFotos = [
-        { titulo: `Director: ${dirNome}`, url: dirFoto },
-        { titulo: 'Foto 1: Capa Principal (Fachada)', url: imgsInst[0] || '' },
-        { titulo: 'Foto 2: Infraestrutura Interior', url: imgsInst[1] || '' },
-        { titulo: 'Foto 3: Espaço Complementar', url: imgsInst[2] || '' }
-      ].filter((f) => Boolean(f.url));
-
-      if (blocosFotos.length > 0) {
-        desenharTituloSecao('Registo Fotográfico Oficial (Director e Instalações)');
-        const cellW = (contentWidth - 6) / 2;
-        const imgH = 34;
-        const captionH = 7;
-        const rowH = imgH + captionH + 4;
-
-        for (let i = 0; i < blocosFotos.length; i += 2) {
-          assegurarEspaco(rowH + 2);
-          const par = blocosFotos.slice(i, i + 2);
-          par.forEach((fotoItem, colIdx) => {
-            const bx = margin + colIdx * (cellW + 6);
-            doc.setDrawColor(203, 213, 225);
-            doc.setFillColor(248, 250, 252);
-            doc.rect(bx, y, cellW, imgH + captionH, 'FD');
-
-            let drawn = false;
-            if (fotoItem.url.startsWith('data:image/')) {
-              try {
-                const lower = fotoItem.url.slice(0, 40).toLowerCase();
-                const fmt = lower.includes('png') ? 'PNG' : lower.includes('webp') ? 'WEBP' : 'JPEG';
-                doc.addImage(fotoItem.url, fmt as any, bx + 1.5, y + 1.5, cellW - 3, imgH - 2, undefined, 'FAST');
-                drawn = true;
-              } catch {
-                drawn = false;
-              }
-            }
-            if (!drawn) {
-              doc.setFont('helvetica', 'normal');
-              doc.setFontSize(7);
-              doc.setTextColor(100, 116, 139);
-              const refTxt = fotoItem.url.startsWith('http')
-                ? `Imagem externa vinculada`
-                : 'Imagem registada no portal';
-              doc.text(refTxt, bx + cellW / 2, y + imgH / 2, { align: 'center' });
-            }
-
-            doc.setFont('helvetica', 'bold');
-            doc.setFontSize(7.2);
-            doc.setTextColor(15, 23, 42);
-            const capLines = quebrarTextoNaturalmente(doc, fotoItem.titulo, cellW - 4);
-            doc.text(capLines[0] || fotoItem.titulo, bx + 2, y + imgH + 4.5);
-          });
-          y += rowH;
-        }
-        y += 2;
       }
     }
 
@@ -1371,6 +1282,9 @@ export function obterAnexosEnviadosProtocolo(prot?: CitizenProtocol | null): Pdf
 
   const adicionar = (item?: PdfAttachmentInput | null, isExplicitUserUpload = false) => {
     if (!item) return;
+    if (isArquivoImagem(item.nome, item.tipoMime, item.dataUrl)) {
+      return;
+    }
     const nome = (item.nome || '').trim();
     const nomeLow = nome.toLowerCase();
     if (nomeFichaOficial && nomeLow && nomeLow === nomeFichaOficial && !isExplicitUserUpload) {
@@ -1447,6 +1361,9 @@ export function obterAnexosEnviadosComunicado(c?: ComunicadoInstitucional | null
 
   const adicionar = (item?: PdfAttachmentInput | null, isExplicitUserUpload = false) => {
     if (!item) return;
+    if (isArquivoImagem(item.nome, item.tipoMime, item.dataUrl)) {
+      return;
+    }
     const nome = (item.nome || '').trim();
     const nomeLow = nome.toLowerCase();
     if (nomeFichaOficial && nomeLow && nomeLow === nomeFichaOficial && !isExplicitUserUpload) {
@@ -1922,11 +1839,21 @@ export async function descarregarAnexosEnviados(
  */
 export async function descarregarImagemSegura(nomeArquivo: string, urlImagem: string): Promise<boolean> {
   if (!urlImagem) return false;
-  const safeBase = (nomeArquivo || 'fotografia').replace(/[^a-zA-Z0-9._-]/g, '_');
-  const finalName = /\.(png|jpe?g|webp|gif)$/i.test(safeBase) ? safeBase : `${safeBase}.webp`;
+  const cleanName = (nomeArquivo || 'imagem').replace(/\.pdf$/i, '').replace(/[^a-zA-Z0-9._-]/g, '_');
+  const mimeMatch = urlImagem.match(/^data:image\/(png|jpeg|jpg|webp|gif)/i);
+  const detectedExt = mimeMatch ? (mimeMatch[1].toLowerCase() === 'jpeg' ? 'jpg' : mimeMatch[1].toLowerCase()) : '';
+  const hasImgExt = /\.(png|jpe?g|webp|gif)$/i.test(cleanName);
+  const finalName = hasImgExt
+    ? (detectedExt ? cleanName.replace(/\.(png|jpe?g|webp|gif)$/i, `.${detectedExt}`) : cleanName)
+    : `${cleanName}.${detectedExt || 'webp'}`;
 
   if (urlImagem.startsWith('data:image/') || urlImagem.startsWith('blob:')) {
-    descarregarPdfSeguro(finalName, urlImagem);
+    const link = document.createElement('a');
+    link.href = urlImagem;
+    link.download = finalName;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
     return true;
   }
 
