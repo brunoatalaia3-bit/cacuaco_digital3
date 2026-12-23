@@ -1,93 +1,112 @@
 <?php
 /**
- * LISTAR INSTITUIÇÕES E ESCOLAS DO MYSQL
+ * LISTAR INSTITUIÇÕES MUNICIPAIS (PÚBLICO SÓ PUBLICADAS OU AUTENTICADO POR ÂMBITO)
  * GET /api/v1/instituicoes/listar.php
  */
 
-require_once __DIR__ . '/../db.php';
+require_once __DIR__ . '/../auth_middleware.php';
 
-if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
-    sendJsonResponse(false, 'Método não permitido', null, 405);
-}
+requireHttpMethod(['GET']);
+$user = authenticateRequest(false);
 
 try {
     $db = getDatabaseConnection();
-    $categoria = trim($_GET['categoria'] ?? '');
-    $search    = trim($_GET['search'] ?? $_GET['q'] ?? '');
+    $pag = getPaginationParams();
+    $categoria = trim((string)($_GET['categoria'] ?? ''));
+    $direcaoId = isset($_GET['direcao_id']) && $_GET['direcao_id'] !== '' ? (int)$_GET['direcao_id'] : null;
+    $search = trim((string)($_GET['search'] ?? $_GET['q'] ?? ''));
 
-    $sql = "SELECT * FROM instituicoes WHERE 1=1";
+    $where = ['i.eliminado_em IS NULL'];
     $params = [];
 
-    if (!empty($categoria)) {
-        $sql .= " AND categoria = :cat";
+    if ($user === null) {
+        $where[] = "i.visibilidade = 'publico' AND i.estado_aprovacao = 'publicada' AND i.ativo = 1";
+    } else {
+        requirePermission($user, 'instituicoes', 'visualizar');
+        if (!isMunicipalWideUser($user)) {
+            if ($user['ambito'] === 'direcao' && $user['direcao_id'] !== null) {
+                $where[] = 'i.direcao_id = :esc_dir';
+                $params[':esc_dir'] = $user['direcao_id'];
+            } elseif ($user['perfil_codigo'] === 'coordenador_instituicao' || $user['ambito'] === 'instituicao') {
+                $activeInst = $user['coordenador_instituicao_ativa_id'] ?? $user['instituicao_id'];
+                $where[] = 'i.id = :esc_inst';
+                $params[':esc_inst'] = (int)$activeInst;
+            }
+        }
+    }
+
+    if ($categoria !== '') {
+        $where[] = 'c.codigo = :cat';
         $params[':cat'] = $categoria;
     }
-
-    if (!empty($search)) {
-        $sql .= " AND (nome LIKE :search OR sigla LIKE :search OR distrito LIKE :search)";
-        $params[':search'] = "%{$search}%";
+    if ($direcaoId !== null && $direcaoId > 0) {
+        $where[] = 'i.direcao_id = :dir_filter';
+        $params[':dir_filter'] = $direcaoId;
+    }
+    if ($search !== '') {
+        $like = '%' . $search . '%';
+        $where[] = '(i.nome LIKE :q1 OR i.sigla LIKE :q2 OR dt.nome LIKE :q3)';
+        $params[':q1'] = $like;
+        $params[':q2'] = $like;
+        $params[':q3'] = $like;
     }
 
-    $sql .= " ORDER BY nome ASC LIMIT 200";
+    $whereSql = implode(' AND ', $where);
+    $countStmt = $db->prepare(
+        "SELECT COUNT(*) FROM instituicoes i
+         JOIN categorias_instituicao c ON c.id = i.categoria_id
+         JOIN distritos dt ON dt.id = i.distrito_id
+         WHERE {$whereSql}"
+    );
+    $countStmt->execute($params);
+    $total = (int)$countStmt->fetchColumn();
+
+    $sql = "SELECT
+                i.id, i.codigo_oficial, i.nome, i.sigla, i.tipo_gestao,
+                c.codigo AS categoria_codigo, c.nome AS categoria_nome,
+                i.direcao_id, d.nome AS direcao_nome,
+                i.distrito_id, dt.nome AS distrito_nome,
+                i.bairro_id, b.nome AS bairro_nome,
+                i.endereco, i.telefone, i.email, i.horario_funcionamento,
+                i.nivel_ensino_ou_especialidade, i.area_setorial,
+                i.director_nome, i.director_cargo,
+                i.estado_operacional, i.estado_aprovacao, i.visibilidade, i.ativo,
+                ica.utilizador_id AS coordenador_ativo_id,
+                u.nome_completo AS coordenador_ativo_nome
+            FROM instituicoes i
+            JOIN categorias_instituicao c ON c.id = i.categoria_id
+            JOIN direcoes d ON d.id = i.direcao_id
+            JOIN distritos dt ON dt.id = i.distrito_id
+            LEFT JOIN bairros b ON b.id = i.bairro_id
+            LEFT JOIN instituicao_coordenador_ativo ica ON ica.instituicao_id = i.id
+            LEFT JOIN utilizadores u ON u.id = ica.utilizador_id
+            WHERE {$whereSql}
+            ORDER BY i.nome ASC
+            LIMIT :lim OFFSET :off";
 
     $stmt = $db->prepare($sql);
-    $stmt->execute($params);
-    $instituicoes = $stmt->fetchAll();
+    foreach ($params as $k => $v) {
+        $stmt->bindValue($k, $v);
+    }
+    $stmt->bindValue(':lim', $pag['limit'], PDO::PARAM_INT);
+    $stmt->bindValue(':off', $pag['offset'], PDO::PARAM_INT);
+    $stmt->execute();
 
-    $formatted = array_map(function($i) {
-        $imagens = !empty($i['imagens_json']) ? json_decode($i['imagens_json'], true) : [];
-        if (!is_array($imagens)) $imagens = [];
-        if (!empty($i['foto_url']) && !in_array($i['foto_url'], $imagens)) {
-            array_unshift($imagens, $i['foto_url']);
-        }
+    $rows = array_map(static function (array $r): array {
+        $r['id'] = (string)$r['id'];
+        $r['direcao_id'] = (int)$r['direcao_id'];
+        $r['distrito_id'] = (int)$r['distrito_id'];
+        $r['bairro_id'] = $r['bairro_id'] !== null ? (int)$r['bairro_id'] : null;
+        $r['coordenador_ativo_id'] = $r['coordenador_ativo_id'] !== null ? (int)$r['coordenador_ativo_id'] : null;
+        $r['ativo'] = (int)$r['ativo'] === 1;
+        return $r;
+    }, $stmt->fetchAll());
 
-        $cursos = !empty($i['cursos_servicos_json']) ? json_decode($i['cursos_servicos_json'], true) : [];
-        if (!is_array($cursos)) $cursos = [];
-
-        $infras = !empty($i['infraestruturas_json']) ? json_decode($i['infraestruturas_json'], true) : [];
-        if (!is_array($infras)) $infras = [];
-
-        return [
-            'id'                           => String($i['id']),
-            'categoria'                    => $i['categoria'],
-            'nome'                         => $i['nome'],
-            'sigla'                        => $i['sigla'] ?? '',
-            'tipo_gestao'                  => $i['tipo_gestao'] ?? 'publica',
-            'nivel_ensino_ou_especialidade' => $i['nivel_ensino_ou_especialidade'] ?? 'Ensino Geral',
-            'area_setorial'                => $i['area_setorial'] ?? 'Educação',
-            'localizacao'                  => [
-                'distrito' => $i['distrito'] ?? 'Sede',
-                'bairro'   => $i['bairro'] ?? 'Vila Sede',
-                'rua'      => $i['rua'] ?? 'Avenida Principal'
-            ],
-            'coordenadores'                => [
-                [
-                    'cargo'  => $i['responsavel_cargo'] ?? 'Diretor / Responsável',
-                    'nome'   => $i['responsavel_nome'] ?? 'Responsável',
-                    'estado' => 'Em Exercício de Funções'
-                ]
-            ],
-            'contactos'                    => [
-                'telefone'            => $i['telefone'] ?? '',
-                'email'               => $i['email'] ?? '',
-                'horario_atendimento' => $i['horario_atendimento'] ?? '08:00 - 15:00'
-            ],
-            'cursos_ou_servicos'           => $cursos,
-            'infraestruturas'              => $infras,
-            'estatisticas'                 => [
-                'utentes_alunos_qtd' => (int)($i['capacidade_utentes'] ?? 0),
-                'funcionarios_qtd'   => (int)($i['funcionarios_qtd'] ?? 0),
-                'salas_ou_leitos_qtd'=> (int)($i['salas_leitos_qtd'] ?? 0)
-            ],
-            'foto_url'                     => $i['foto_url'] ?? '',
-            'imagens'                      => $imagens,
-            'status_operacional'           => $i['status_operacional'] ?? 'Ativa',
-            'approval_status'              => $i['approval_status'] ?? 'Publicado'
-        ];
-    }, $instituicoes);
-
-    sendJsonResponse(true, 'Lista de instituições recuperada do MySQL', $formatted);
-
-} catch (Exception $e) {
-    sendJsonResponse(false, 'Erro ao carregar instituições do MySQL: ' . $e->getMessage(), null, 500);
+    sendJsonResponse(true, 'Instituições carregadas com sucesso.', $rows, 200, [
+        'page'  => $pag['page'],
+        'limit' => $pag['limit'],
+        'total' => $total,
+    ]);
+} catch (Throwable $e) {
+    handleApiException($e, 'Erro ao listar instituições.');
 }

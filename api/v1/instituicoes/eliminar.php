@@ -1,36 +1,48 @@
 <?php
 /**
- * ELIMINAR INSTITUIÇÃO / ESCOLA NO MYSQL
+ * ELIMINAÇÃO LÓGICA (SOFT DELETE) DE INSTITUIÇÃO
  * POST/DELETE /api/v1/instituicoes/eliminar.php
  */
 
-require_once __DIR__ . '/../db.php';
 require_once __DIR__ . '/../auth_middleware.php';
 
-authenticateRequest();
-
-if (!in_array($_SERVER['REQUEST_METHOD'], ['POST', 'DELETE'])) {
-    sendJsonResponse(false, 'Método não permitido', null, 405);
-}
+requireHttpMethod(['POST', 'DELETE']);
+$user = authenticateRequest(true);
+requirePermission($user, 'instituicoes', 'eliminar');
 
 $input = getJsonInput();
-$id    = trim($input['id'] ?? $_GET['id'] ?? '');
-
-if (empty($id)) {
-    sendJsonResponse(false, 'ID da instituição é obrigatório para remoção', null, 400);
+$id = (int)($input['id'] ?? $_GET['id'] ?? 0);
+if ($id <= 0) {
+    sendJsonResponse(false, 'ID da instituição é obrigatório.', null, 400);
 }
 
 try {
     $db = getDatabaseConnection();
-    $stmt = $db->prepare("DELETE FROM instituicoes WHERE id = :id");
-    $stmt->execute([':id' => $id]);
+    $agora = utcNow();
 
-    if ($stmt->rowCount() > 0) {
-        sendJsonResponse(true, 'Instituição/Escola eliminada com sucesso do MySQL');
-    } else {
-        sendJsonResponse(false, 'Nenhuma instituição encontrada com o ID fornecido', null, 404);
+    $db->beginTransaction();
+    $stmt = $db->prepare(
+        "UPDATE instituicoes
+         SET ativo = 0, estado_aprovacao = 'arquivada', eliminado_em = :elim, atualizado_por_id = :actor, atualizado_em = :atualizado
+         WHERE id = :id AND eliminado_em IS NULL"
+    );
+    $stmt->execute([':elim' => $agora, ':actor' => $user['id'], ':atualizado' => $agora, ':id' => $id]);
+
+    if ($stmt->rowCount() === 0) {
+        $db->rollBack();
+        sendJsonResponse(false, 'Instituição não encontrada.', null, 404);
     }
 
-} catch (Exception $e) {
-    sendJsonResponse(false, 'Erro ao eliminar instituição do MySQL: ' . $e->getMessage(), null, 500);
+    $delCoord = $db->prepare('DELETE FROM instituicao_coordenador_ativo WHERE instituicao_id = :inst');
+    $delCoord->execute([':inst' => $id]);
+
+    logAudit($db, $user['id'], 'INSTITUICAO_ELIMINADA_LOGICO', 'instituicoes', 'instituicoes', $id, 'Instituição arquivada logicamente (soft delete).');
+    $db->commit();
+
+    sendJsonResponse(true, 'Instituição removida logicamente com sucesso.');
+} catch (Throwable $e) {
+    if (isset($db) && $db instanceof PDO && $db->inTransaction()) {
+        $db->rollBack();
+    }
+    handleApiException($e, 'Erro ao remover instituição.');
 }

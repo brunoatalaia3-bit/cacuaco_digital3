@@ -19,6 +19,7 @@ import { usePagination } from '../../hooks/usePagination';
 import { PaginationControls } from '../common/PaginationControls';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { db } from '../../firebase/config';
+import { isPhpBackendActive } from '../../services/phpApiClient';
 
 /*
  =========================================================================
@@ -195,26 +196,28 @@ export const AdminInstituicoes: React.FC<AdminInstituicoesProps> = ({
     loadInstituicoes();
 
     let unsub = () => {};
-    try {
-      unsub = onSnapshot(collection(db, 'instituicoes'), (snapshot) => {
-        if (!snapshot.empty) {
-          const remoteList = snapshot.docs.map(docSnap => ({
-            id: docSnap.id,
-            ...docSnap.data()
-          } as InstituicaoMunicipal));
+    if (!isPhpBackendActive()) {
+      try {
+        unsub = onSnapshot(collection(db, 'instituicoes'), (snapshot) => {
+          if (!snapshot.empty) {
+            const remoteList = snapshot.docs.map(docSnap => ({
+              id: docSnap.id,
+              ...docSnap.data()
+            } as InstituicaoMunicipal));
 
-          const localList = getStoredInstituicoes();
-          const map = new Map<string, InstituicaoMunicipal>();
-          remoteList.forEach(i => map.set(i.id, i));
-          localList.forEach(i => {
-            if (!map.has(i.id)) map.set(i.id, i);
-          });
-          const merged = Array.from(map.values());
-          setInstituicoes(merged);
-          saveInstituicoesList(merged);
-        }
-      }, (err) => console.warn('Erro ao escutar instituições em tempo real:', err));
-    } catch {}
+            const localList = getStoredInstituicoes();
+            const map = new Map<string, InstituicaoMunicipal>();
+            remoteList.forEach(i => map.set(i.id, i));
+            localList.forEach(i => {
+              if (!map.has(i.id)) map.set(i.id, i);
+            });
+            const merged = Array.from(map.values());
+            setInstituicoes(merged);
+            saveInstituicoesList(merged);
+          }
+        }, (err) => console.warn('Erro ao escutar instituições em tempo real:', err));
+      } catch {}
+    }
 
     const handleInstChange = () => {
       setInstituicoes(getStoredInstituicoes());

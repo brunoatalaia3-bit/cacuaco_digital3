@@ -1,105 +1,104 @@
 <?php
 /**
- * CRIAR INSTITUIÇÃO / ESCOLA NO MYSQL
+ * CRIAR INSTITUIÇÃO MUNICIPAL (COM RBAC, ÂMBITO E LOG DE AUDITORIA)
  * POST /api/v1/instituicoes/criar.php
  */
 
-require_once __DIR__ . '/../db.php';
 require_once __DIR__ . '/../auth_middleware.php';
 
-authenticateRequest();
-
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    sendJsonResponse(false, 'Método não permitido', null, 405);
-}
+requireHttpMethod(['POST']);
+$user = authenticateRequest(true);
+requirePermission($user, 'instituicoes', 'criar');
 
 $input = getJsonInput();
+$nome = trim((string)($input['nome'] ?? ''));
+$categoriaId = (int)($input['categoria_id'] ?? 0);
+$direcaoId = (int)($input['direcao_id'] ?? 0);
+$distritoId = (int)($input['distrito_id'] ?? 0);
+$bairroId = isset($input['bairro_id']) && $input['bairro_id'] !== '' ? (int)$input['bairro_id'] : null;
+$tipoGestao = trim((string)($input['tipo_gestao'] ?? 'publica'));
+$estadoAprov = trim((string)($input['estado_aprovacao'] ?? 'pendente_aprovacao'));
 
-$nome      = trim($input['nome'] ?? $input['nomeEntidade'] ?? '');
-$categoria = trim($input['categoria'] ?? $input['tipoEntidade'] ?? 'escola');
-$sigla     = trim($input['sigla'] ?? '');
-$tipoGestao= trim($input['tipo_gestao'] ?? $input['tipoGestao'] ?? 'publica');
-$nivelEsp  = trim($input['nivel_ensino_ou_especialidade'] ?? $input['nivelEnsinoOuEspecialidade'] ?? 'Ensino Geral');
-$areaSetor = trim($input['area_setorial'] ?? ($categoria === 'escola' ? 'Educação' : 'Serviços Municipais'));
-
-$loc       = $input['localizacao'] ?? [];
-$distrito  = trim($input['distrito'] ?? $loc['distrito'] ?? 'Sede');
-$bairro    = trim($input['bairro'] ?? $loc['bairro'] ?? 'Vila Sede');
-$rua       = trim($input['rua'] ?? $loc['rua'] ?? 'Avenida Principal');
-
-$respNome  = trim($input['responsavel_nome'] ?? $input['responsavelNome'] ?? '');
-$respCargo = trim($input['responsavel_cargo'] ?? $input['responsavelCargo'] ?? 'Diretor / Responsável');
-
-$tel       = trim($input['telefone'] ?? $input['contactos']['telefone'] ?? '');
-$email     = trim($input['email'] ?? $input['contactos']['email'] ?? '');
-$horario   = trim($input['horario_atendimento'] ?? $input['contactos']['horario_atendimento'] ?? '08:00 - 15:00');
-
-$fotoUrl   = trim($input['foto_url'] ?? $input['fotoUrl'] ?? '');
-$imagens   = is_array($input['imagens'] ?? null) ? json_encode($input['imagens']) : null;
-$cursos    = is_array($input['cursos_ou_servicos'] ?? null) ? json_encode($input['cursos_ou_servicos']) : null;
-$infras    = is_array($input['infraestruturas'] ?? null) ? json_encode($input['infraestruturas']) : null;
-
-$estat     = $input['estatisticas'] ?? [];
-$capacidade= (int)($input['capacidade_utentes'] ?? $estat['utentes_alunos_qtd'] ?? 100);
-$funcQtd   = (int)($input['funcionarios_qtd'] ?? $estat['funcionarios_qtd'] ?? 10);
-$salasQtd  = (int)($input['salas_leitos_qtd'] ?? $estat['salas_ou_leitos_qtd'] ?? 5);
-
-if (empty($nome)) {
-    sendJsonResponse(false, 'O nome da instituição/escola é obrigatório', null, 400);
+if ($nome === '' || $categoriaId <= 0 || $direcaoId <= 0 || $distritoId <= 0) {
+    sendJsonResponse(false, 'Nome, categoria_id, direcao_id e distrito_id são obrigatórios.', null, 400);
+}
+if (!in_array($tipoGestao, ['publica', 'comparticipada', 'privada', 'comunitaria'], true)) {
+    sendJsonResponse(false, 'tipo_gestao inválido.', null, 400);
+}
+if (!in_array($estadoAprov, ['rascunho','pendente_aprovacao','em_revisao','aprovada','publicada','rejeitada','arquivada'], true)) {
+    $estadoAprov = 'pendente_aprovacao';
 }
 
-$id = trim($input['id'] ?? '');
-if (empty($id)) {
-    $slug = strtolower(preg_replace('/[^a-zA-Z0-9]/', '-', $nome));
-    $id = "{$categoria}-{$slug}-" . substr(time(), -4);
-}
+enforceDirectionScope($user, $direcaoId);
 
 try {
     $db = getDatabaseConnection();
-    $sql = "INSERT INTO instituicoes 
-        (id, categoria, nome, sigla, tipo_gestao, nivel_ensino_ou_especialidade, area_setorial, distrito, bairro, rua, responsavel_nome, responsavel_cargo, telefone, email, horario_atendimento, foto_url, imagens_json, cursos_servicos_json, infraestruturas_json, capacidade_utentes, funcionarios_qtd, salas_leitos_qtd, status_operacional, approval_status)
-        VALUES 
-        (:id, :cat, :nome, :sigla, :gestao, :nivel, :area, :distrito, :bairro, :rua, :rnome, :rcargo, :tel, :email, :horario, :foto, :imgs, :cursos, :infras, :cap, :func, :salas, 'Ativa', 'Publicado')
-        ON DUPLICATE KEY UPDATE 
-            nome = VALUES(nome),
-            categoria = VALUES(categoria),
-            distrito = VALUES(distrito),
-            bairro = VALUES(bairro),
-            foto_url = VALUES(foto_url)";
+    if ($bairroId !== null) {
+        $chkBairro = $db->prepare('SELECT distrito_id FROM bairros WHERE id = :bid LIMIT 1');
+        $chkBairro->execute([':bid' => $bairroId]);
+        $bairroDist = $chkBairro->fetchColumn();
+        if ($bairroDist === false || (int)$bairroDist !== $distritoId) {
+            sendJsonResponse(false, 'O bairro informado não pertence ao distrito selecionado.', null, 422);
+        }
+    }
 
-    $stmt = $db->prepare($sql);
+    // Só perfis com permissão aprovar podem criar diretamente como publicada/aprovada
+    if (in_array($estadoAprov, ['aprovada', 'publicada'], true) && !hasPermission($user, 'instituicoes', 'aprovar')) {
+        $estadoAprov = 'pendente_aprovacao';
+    }
+
+    $agora = utcNow();
+    $db->beginTransaction();
+
+    $stmt = $db->prepare(
+        'INSERT INTO instituicoes
+            (nome, sigla, tipo_gestao, categoria_id, direcao_id, distrito_id, bairro_id,
+             endereco, telefone, email, horario_funcionamento, nivel_ensino_ou_especialidade,
+             area_setorial, descricao, observacoes, director_nome, director_cargo,
+             estado_operacional, estado_aprovacao, visibilidade,
+             submetido_por_id, criado_por_id, criado_em, atualizado_em)
+         VALUES
+            (:nome, :sigla, :gestao, :cat, :dir, :dist, :bairro,
+             :end, :tel, :email, :hor, :nivel,
+             :area, :desc, :obs, :dnome, :dcargo,
+             :op, :aprov, :vis,
+             :subm, :criador, :criado, :atualizado)'
+    );
     $stmt->execute([
-        ':id'       => $id,
-        ':cat'      => $categoria,
-        ':nome'     => $nome,
-        ':sigla'    => $sigla,
-        ':gestao'   => $tipoGestao,
-        ':nivel'    => $nivelEsp,
-        ':area'     => $areaSetor,
-        ':distrito' => $distrito,
-        ':bairro'   => $bairro,
-        ':rua'      => $rua,
-        ':rnome'    => $respNome,
-        ':rcargo'   => $respCargo,
-        ':tel'      => $tel,
-        ':email'    => $email,
-        ':horario'  => $horario,
-        ':foto'     => $fotoUrl,
-        ':imgs'     => $imagens,
-        ':cursos'   => $cursos,
-        ':infras'   => $infras,
-        ':cap'      => $capacidade,
-        ':func'     => $funcQtd,
-        ':salas'    => $salasQtd
+        ':nome'       => $nome,
+        ':sigla'      => trim((string)($input['sigla'] ?? '')) ?: null,
+        ':gestao'     => $tipoGestao,
+        ':cat'        => $categoriaId,
+        ':dir'        => $direcaoId,
+        ':dist'       => $distritoId,
+        ':bairro'     => $bairroId,
+        ':end'        => trim((string)($input['endereco'] ?? '')) ?: null,
+        ':tel'        => trim((string)($input['telefone'] ?? '')) ?: null,
+        ':email'      => trim((string)($input['email'] ?? '')) ?: null,
+        ':hor'        => trim((string)($input['horario_funcionamento'] ?? '')) ?: null,
+        ':nivel'      => trim((string)($input['nivel_ensino_ou_especialidade'] ?? '')) ?: null,
+        ':area'       => trim((string)($input['area_setorial'] ?? '')) ?: null,
+        ':desc'       => trim((string)($input['descricao'] ?? '')) ?: null,
+        ':obs'        => trim((string)($input['observacoes'] ?? '')) ?: null,
+        ':dnome'      => trim((string)($input['director_nome'] ?? '')) ?: null,
+        ':dcargo'     => trim((string)($input['director_cargo'] ?? '')) ?: null,
+        ':op'         => 'operacional',
+        ':aprov'      => $estadoAprov,
+        ':vis'        => in_array(($input['visibilidade'] ?? 'publico'), ['publico','interno','restrito'], true) ? $input['visibilidade'] : 'publico',
+        ':subm'       => $user['id'],
+        ':criador'    => $user['id'],
+        ':criado'     => $agora,
+        ':atualizado' => $agora,
     ]);
+    $newId = (int)$db->lastInsertId();
 
-    sendJsonResponse(true, 'Instituição/Escola criada com sucesso no MySQL', [
-        'id'        => $id,
-        'nome'      => $nome,
-        'categoria' => $categoria,
-        'distrito'  => $distrito
-    ], 201);
+    logAudit($db, $user['id'], 'INSTITUICAO_CRIADA', 'instituicoes', 'instituicoes', $newId, "Instituição criada: {$nome}.");
+    $db->commit();
 
-} catch (Exception $e) {
-    sendJsonResponse(false, 'Erro ao criar instituição no MySQL: ' . $e->getMessage(), null, 500);
+    sendJsonResponse(true, 'Instituição criada com sucesso.', ['id' => $newId, 'nome' => $nome, 'estado_aprovacao' => $estadoAprov], 201);
+} catch (Throwable $e) {
+    if (isset($db) && $db instanceof PDO && $db->inTransaction()) {
+        $db->rollBack();
+    }
+    handleApiException($e, 'Erro ao criar instituição.');
 }

@@ -1,78 +1,72 @@
 <?php
 /**
- * EDITAR EVENTO NO MYSQL
+ * EDITAR EVENTO MUNICIPAL
  * POST/PUT /api/v1/eventos/editar.php
  */
 
-require_once __DIR__ . '/../db.php';
 require_once __DIR__ . '/../auth_middleware.php';
 
-authenticateRequest();
-
-if (!in_array($_SERVER['REQUEST_METHOD'], ['POST', 'PUT'])) {
-    sendJsonResponse(false, 'Método não permitido', null, 405);
-}
+requireHttpMethod(['POST', 'PUT', 'PATCH']);
+$user = authenticateRequest(true);
+requirePermission($user, 'eventos', 'editar');
 
 $input = getJsonInput();
-$id    = (int)($input['id'] ?? 0);
-
+$id = (int)($input['id'] ?? 0);
 if ($id <= 0) {
-    sendJsonResponse(false, 'ID do evento é obrigatório para edição', null, 400);
+    sendJsonResponse(false, 'ID do evento é obrigatório.', null, 400);
 }
-
-$titulo    = trim($input['titulo'] ?? $input['title'] ?? '');
-$descricao = trim($input['descricao'] ?? $input['description'] ?? '');
-$categoria = trim($input['categoria'] ?? '');
-$data      = trim($input['data'] ?? '');
-$local     = trim($input['local'] ?? '');
-$imagem    = trim($input['imagem'] ?? $input['image'] ?? '');
-$status    = trim($input['status'] ?? '');
 
 try {
     $db = getDatabaseConnection();
+    $curStmt = $db->prepare('SELECT id, direcao_origem_id FROM eventos WHERE id = :id AND eliminado_em IS NULL LIMIT 1');
+    $curStmt->execute([':id' => $id]);
+    $current = $curStmt->fetch();
+    if (!$current) {
+        sendJsonResponse(false, 'Evento não encontrado.', null, 404);
+    }
+
+    if (!isMunicipalWideUser($user)) {
+        enforceDirectionScope($user, $current['direcao_origem_id'] !== null ? (int)$current['direcao_origem_id'] : null);
+    }
 
     $updates = [];
-    $params  = [':id' => $id];
-
-    if (!empty($titulo)) {
-        $updates[] = "titulo = :titulo";
-        $params[':titulo'] = $titulo;
+    $params = [':id' => $id, ':atualizado' => utcNow()];
+    foreach (['titulo', 'descricao', 'categoria', 'data_evento', 'hora_evento', 'local_evento', 'nota_devolucao'] as $field) {
+        if (array_key_exists($field, $input)) {
+            $val = trim((string)$input[$field]);
+            $updates[] = "`{$field}` = :f_{$field}";
+            $params[":f_{$field}"] = $val !== '' ? $val : null;
+        }
     }
-    if (!empty($descricao)) {
-        $updates[] = "descricao = :desc";
-        $params[':desc'] = $descricao;
-    }
-    if (!empty($categoria)) {
-        $updates[] = "categoria = :cat";
-        $params[':cat'] = $categoria;
-    }
-    if (!empty($data)) {
-        $updates[] = "data = :data";
-        $params[':data'] = $data;
-    }
-    if (!empty($local)) {
-        $updates[] = "local = :local";
-        $params[':local'] = $local;
-    }
-    if (!empty($imagem)) {
-        $updates[] = "imagem = :img";
-        $params[':img'] = $imagem;
-    }
-    if (!empty($status)) {
-        $updates[] = "status = :status";
-        $params[':status'] = $status;
+    if (array_key_exists('estado', $input)) {
+        $novoEstado = trim((string)$input['estado']);
+        if (!in_array($novoEstado, ['rascunho', 'em_revisao', 'publicado', 'cancelado', 'arquivado'], true)) {
+            sendJsonResponse(false, 'Estado inválido.', null, 400);
+        }
+        if ($novoEstado === 'publicado') {
+            requirePermission($user, 'eventos', 'aprovar');
+            $updates[] = 'aprovado_por_id = :aprov_id';
+            $params[':aprov_id'] = $user['id'];
+        }
+        $updates[] = 'estado = :estado';
+        $params[':estado'] = $novoEstado;
     }
 
     if (empty($updates)) {
-        sendJsonResponse(false, 'Nenhum campo fornecido para atualização', null, 400);
+        sendJsonResponse(false, 'Nenhum campo válido fornecido.', null, 400);
     }
+    $updates[] = 'atualizado_em = :atualizado';
 
-    $sql = "UPDATE eventos SET " . implode(', ', $updates) . " WHERE id = :id";
-    $stmt = $db->prepare($sql);
+    $db->beginTransaction();
+    $stmt = $db->prepare('UPDATE eventos SET ' . implode(', ', $updates) . ' WHERE id = :id');
     $stmt->execute($params);
+    logAudit($db, $user['id'], 'EVENTO_EDITADO', 'eventos', 'eventos', $id, 'Evento atualizado.');
+    $db->commit();
 
-    sendJsonResponse(true, 'Evento atualizado com sucesso no MySQL');
-
-} catch (Exception $e) {
-    sendJsonResponse(false, 'Erro ao atualizar evento no MySQL: ' . $e->getMessage(), null, 500);
+    sendJsonResponse(true, 'Evento atualizado com sucesso.');
+} catch (Throwable $e) {
+    if (isset($db) && $db instanceof PDO && $db->inTransaction()) {
+        $db->rollBack();
+    }
+    handleApiException($e, 'Erro ao atualizar evento.');
 }

@@ -11,7 +11,7 @@ import {
   getStoredProtocols, CitizenProtocol
 } from '../data/municipalStore';
 import { apiConsultarProtocolo } from '../services/apiConfig';
-import { extrairChavesBuscaProtocolo } from '../services/firestoreService';
+import { extrairChavesBuscaProtocolo } from '../utils/protocolSearch';
 import {
   descarregarSomenteFichaOficial,
   converterProtocoloParaPdfOptions

@@ -48,7 +48,8 @@ import { DIRECAO_CONFIGS } from '../../data/direcoesEntidadesData';
 import { HealthExplorer } from '../../components/HealthExplorer';
 import { DIRECOES_MUNICIPAIS_DATA } from '../../data/direcoesData';
 import { getStoredNews, authenticateUser, UserAccountItem, getStoredUsers, saveStoredUsers, getStoredProtocols, getStoredComunicadosInstitucionais, markAllSmsAsRead } from '../../data/municipalStore';
-import { apiLoginAdmin, USE_PHP_BACKEND } from '../../services/apiConfig';
+import { apiLoginAdmin, apiLogoutAdmin, USE_PHP_BACKEND, isPhpEnvironmentActive } from '../../services/apiConfig';
+import { guardarSessao, limparSessao } from '../../utils/session';
 import { AdminPerfilModal } from '../../components/admin/AdminPerfilModal';
 import { AdminExecutiveOverview } from '../../components/admin/AdminExecutiveOverview';
 import { AdminDirecoesExecutivas } from '../../components/admin/AdminDirecoesExecutivas';
@@ -234,6 +235,19 @@ export const AdminPage: React.FC = () => {
       }
     }
   }, [isAuthenticated, userSession]);
+
+  // Encerrar sessão automaticamente quando a API PHP devolver HTTP 401 (sessão expirada/revogada)
+  useEffect(() => {
+    const onSessionExpired = (evt: Event) => {
+      const detail = (evt as CustomEvent<{ message?: string }>)?.detail;
+      limparSessao();
+      setIsAuthenticated(false);
+      setLoginError(detail?.message || 'A sua sessão expirou. Por favor, inicie sessão novamente.');
+      setActiveMainTab('dashboard');
+    };
+    window.addEventListener('cacuaco_session_expired', onSessionExpired);
+    return () => window.removeEventListener('cacuaco_session_expired', onSessionExpired);
+  }, []);
 
   // NAVEGAÇÃO PRINCIPAL (EXATAMENTE 6 MENUS PRINCIPAIS)
   const [activeMainTab, setActiveMainTab] = useState<MainMenuType>('dashboard');
@@ -543,6 +557,7 @@ export const AdminPage: React.FC = () => {
         } catch {}
 
         if (fsAuth.token) {
+          guardarSessao(sessionObj, fsAuth.token, 'dashboard');
           localStorage.setItem('cacuaco_admin_token', fsAuth.token);
         }
 
@@ -550,11 +565,21 @@ export const AdminPage: React.FC = () => {
         setActiveMainTab('dashboard');
         return;
       }
-    } catch {
-      // Continua para fallback local caso a rede esteja indisponível
+    } catch (err: any) {
+      if (USE_PHP_BACKEND || isPhpEnvironmentActive()) {
+        setLoginError(err?.message || 'Não foi possível autenticar no servidor PHP.');
+        return;
+      }
+      // Continua para fallback local apenas quando não está em modo PHP
     }
 
-    // 2. Fallback de autenticação local/offline
+    // Em modo PHP/MySQL, nunca permitir login por fallback local no navegador
+    if (USE_PHP_BACKEND || isPhpEnvironmentActive()) {
+      setLoginError('Credenciais inválidas ou conta inativa.');
+      return;
+    }
+
+    // 2. Fallback de autenticação local/offline (apenas modo legado/sandbox)
     const authResult = authenticateUser(loginEmail, loginSenha);
     if (authResult.success && authResult.user) {
       const user = authResult.user;
@@ -582,14 +607,11 @@ export const AdminPage: React.FC = () => {
     setLoginError(authResult.error || 'Credenciais inválidas. Verifique os seus dados.');
   };
 
-  // Manipulador de Logout
+  // Manipulador de Logout (revoga sessão no backend PHP quando ativo)
   const handleLogout = () => {
+    void apiLogoutAdmin().catch(() => {});
     try {
-      localStorage.removeItem('cacuaco_active_user_session');
-      sessionStorage.removeItem('cacuaco_active_user_session');
-      localStorage.removeItem('cacuaco_admin_session');
-      sessionStorage.removeItem('cacuaco_admin_session');
-      localStorage.removeItem('cacuaco_admin_token');
+      limparSessao();
       window.dispatchEvent(new Event('cacuaco_session_changed'));
     } catch (e) {
       console.error('Erro ao terminar sessão:', e);

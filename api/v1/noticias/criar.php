@@ -1,72 +1,74 @@
 <?php
 /**
- * CRIAR NOTÍCIA NO MYSQL
+ * CRIAR NOTÍCIA (PUBLICAÇÃO DIRETA EXIGE PERMISSÃO aprovar)
  * POST /api/v1/noticias/criar.php
  */
 
-require_once __DIR__ . '/../db.php';
 require_once __DIR__ . '/../auth_middleware.php';
 
-authenticateRequest();
-
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    sendJsonResponse(false, 'Método não permitido', null, 405);
-}
+requireHttpMethod(['POST']);
+$user = authenticateRequest(true);
+requirePermission($user, 'noticias', 'criar');
 
 $input = getJsonInput();
+$titulo = trim((string)($input['titulo'] ?? ''));
+$resumo = trim((string)($input['resumo'] ?? ''));
+$conteudo = trim((string)($input['conteudo'] ?? ''));
+$categoria = trim((string)($input['categoria'] ?? 'Geral'));
+$destaque = !empty($input['destaque']) ? 1 : 0;
+$estado = trim((string)($input['estado'] ?? 'rascunho'));
 
-$titulo    = trim($input['titulo'] ?? $input['title'] ?? '');
-$resumo    = trim($input['resumo'] ?? $input['summary'] ?? '');
-$conteudo  = trim($input['conteudo'] ?? $input['content'] ?? '');
-$categoria = trim($input['categoria'] ?? $input['category'] ?? 'Geral');
-$imagem    = trim($input['imagem'] ?? $input['image'] ?? '');
-$autor     = trim($input['autor'] ?? $input['author'] ?? 'Gabinete de Comunicação Social');
-$destaque  = !empty($input['destaque'] ?? $input['featured'] ?? false) ? 1 : 0;
-$dataPub   = trim($input['data_publicacao'] ?? $input['date'] ?? date('Y-m-d'));
-
-if (empty($titulo)) {
-    sendJsonResponse(false, 'O título da notícia é obrigatório', null, 400);
+if ($titulo === '' || $resumo === '' || $conteudo === '') {
+    sendJsonResponse(false, 'Título, resumo e conteúdo são obrigatórios.', null, 400);
 }
-if (empty($conteudo) && empty($resumo)) {
-    sendJsonResponse(false, 'O conteúdo da notícia é obrigatório', null, 400);
+if (!in_array($estado, ['rascunho', 'em_revisao', 'publicado', 'arquivado'], true)) {
+    $estado = 'rascunho';
 }
-if (empty($resumo)) {
-    $resumo = mb_substr(strip_tags($conteudo), 0, 150) . '...';
+if ($estado === 'publicado' && !hasPermission($user, 'noticias', 'aprovar')) {
+    $estado = 'em_revisao';
 }
 
 try {
     $db = getDatabaseConnection();
-    $sql = "INSERT INTO noticias (titulo, resumo, conteudo, categoria, imagem, data_publicacao, autor, destaque) 
-            VALUES (:titulo, :resumo, :conteudo, :categoria, :imagem, :dataPub, :autor, :destaque)";
+    $slug = slugify($titulo) . '-' . substr(bin2hex(random_bytes(2)), 0, 4);
+    $agora = utcNow();
+    $dirOrigem = $user['direcao_id'] ?? (isset($input['direcao_origem_id']) ? (int)$input['direcao_origem_id'] : null);
 
-    $stmt = $db->prepare($sql);
+    $db->beginTransaction();
+    $stmt = $db->prepare(
+        'INSERT INTO noticias
+            (slug, titulo, resumo, conteudo, categoria, imagem_capa_doc_id, direcao_origem_id,
+             autor_utilizador_id, autor_nome, destaque, estado, aprovado_por_id, data_publicacao, criado_em, atualizado_em)
+         VALUES
+            (:slug, :titulo, :resumo, :conteudo, :cat, :img, :dir,
+             :autor_id, :autor_nome, :destaque, :estado, :aprov_id, :datapub, :criado, :atualizado)'
+    );
     $stmt->execute([
-        ':titulo'    => $titulo,
-        ':resumo'    => $resumo,
-        ':conteudo'  => $conteudo,
-        ':categoria' => $categoria,
-        ':imagem'    => $imagem,
-        ':dataPub'   => $dataPub,
-        ':autor'     => $autor,
-        ':destaque'  => $destaque
+        ':slug'       => $slug,
+        ':titulo'     => substr($titulo, 0, 255),
+        ':resumo'     => substr($resumo, 0, 500),
+        ':conteudo'   => $conteudo,
+        ':cat'        => substr($categoria, 0, 80),
+        ':img'        => isset($input['imagem_capa_doc_id']) && $input['imagem_capa_doc_id'] !== '' ? (int)$input['imagem_capa_doc_id'] : null,
+        ':dir'        => $dirOrigem,
+        ':autor_id'   => $user['id'],
+        ':autor_nome' => $user['nome_completo'],
+        ':destaque'   => $destaque,
+        ':estado'     => $estado,
+        ':aprov_id'   => $estado === 'publicado' ? $user['id'] : null,
+        ':datapub'    => $estado === 'publicado' ? $agora : null,
+        ':criado'     => $agora,
+        ':atualizado' => $agora,
     ]);
+    $newId = (int)$db->lastInsertId();
 
-    $newId = $db->lastInsertId();
+    logAudit($db, $user['id'], 'NOTICIA_CRIADA', 'noticias', 'noticias', $newId, "Notícia criada: {$titulo} ({$estado}).");
+    $db->commit();
 
-    sendJsonResponse(true, 'Notícia criada com sucesso no MySQL', [
-        'id'          => String($newId),
-        'title'       => $titulo,
-        'summary'     => $resumo,
-        'content'     => $conteudo,
-        'category'    => $categoria,
-        'image'       => $imagem,
-        'imageUrl'    => $imagem,
-        'date'        => $dataPub,
-        'author'      => $autor,
-        'featured'    => (bool)$destaque,
-        'status'      => 'Publicado'
-    ], 201);
-
-} catch (Exception $e) {
-    sendJsonResponse(false, 'Erro ao gravar notícia no MySQL: ' . $e->getMessage(), null, 500);
+    sendJsonResponse(true, 'Notícia criada com sucesso.', ['id' => $newId, 'slug' => $slug, 'estado' => $estado], 201);
+} catch (Throwable $e) {
+    if (isset($db) && $db instanceof PDO && $db->inTransaction()) {
+        $db->rollBack();
+    }
+    handleApiException($e, 'Erro ao criar notícia.');
 }

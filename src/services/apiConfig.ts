@@ -61,6 +61,14 @@ export {
 };
 
 import { uploadImagemOtimizada } from '../utils/imageOptimizer';
+import {
+  isPhpBackendActive,
+  getPhpApiBaseUrl,
+  phpRequest,
+  phpUploadDocument,
+  getDocumentoDownloadUrl,
+  PhpApiError
+} from './phpApiClient';
 
 export {
   fsSubscreverProtocolos,
@@ -72,33 +80,169 @@ export {
   fsSubscreverEventos,
   fsSubscreverHeroSlides,
   fsListarHeroSlides,
-  fsSalvarHeroSlides
+  fsSalvarHeroSlides,
+  getDocumentoDownloadUrl,
+  PhpApiError
 };
 
 export function apiLimparLocalStorageLegado(): void {
   // Mantido para compatibilidade
 }
 
-export const USE_PHP_BACKEND = false;
-export const USE_FIREBASE_FIRESTORE = true;
+export const USE_PHP_BACKEND: boolean = isPhpBackendActive();
+export const USE_FIREBASE_FIRESTORE: boolean = !USE_PHP_BACKEND;
+
+let phpRuntimeOverride: boolean | null = null;
 
 export function getApiBaseUrl(): string {
-  return 'https://firestore.googleapis.com';
+  return isPhpEnvironmentActive() ? getPhpApiBaseUrl() : 'https://firestore.googleapis.com';
 }
 
 export const API_BASE_URL: string = getApiBaseUrl();
 
 export function isPhpEnvironmentActive(): boolean {
-  return false;
+  if (phpRuntimeOverride !== null) return phpRuntimeOverride;
+  return isPhpBackendActive();
 }
 
-export function setPhpRuntimeAvailable(_available: boolean): void {
-  // NOOP
+export function setPhpRuntimeAvailable(available: boolean): void {
+  phpRuntimeOverride = available;
 }
 
-export async function fetchPhpApi<T>(_endpoint: string, _options: RequestInit = {}): Promise<T> {
-  return {} as T;
+export async function fetchPhpApi<T = any>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  const res = await phpRequest<T>(endpoint, {
+    method: options.method || 'GET',
+    body: options.body,
+    headers: options.headers
+  });
+  return res.data;
 }
+
+// =========================================================================
+// MAPEAMENTO BIDIRECIONAL DE ESTADOS E PERFIS (REACT <-> MYSQL v2)
+// =========================================================================
+const PROTOCOL_STATUS_TO_PHP: Record<string, string> = {
+  'recebido': 'recebido',
+  'pendente': 'recebido',
+  'em análise': 'em_analise',
+  'em analise': 'em_analise',
+  'em_analise': 'em_analise',
+  'encaminhado': 'encaminhado',
+  'encaminhado para direção': 'encaminhado',
+  'encaminhado secretaria geral': 'encaminhado_secretaria_geral',
+  'encaminhado_secretaria_geral': 'encaminhado_secretaria_geral',
+  'validado pela direção': 'validado_direcao',
+  'validado_direcao': 'validado_direcao',
+  'aprovado aguarda assinatura': 'aprovado_aguarda_assinatura',
+  'aprovado_aguarda_assinatura': 'aprovado_aguarda_assinatura',
+  'convocado para assinatura': 'convocado_assinatura',
+  'convocado_assinatura': 'convocado_assinatura',
+  'em atendimento': 'em_atendimento',
+  'em_atendimento': 'em_atendimento',
+  'respondido': 'respondido',
+  'concluído': 'concluido',
+  'concluido': 'concluido',
+  'rejeitado': 'rejeitado',
+  'arquivado': 'arquivado'
+};
+
+const PROTOCOL_STATUS_FROM_PHP: Record<string, string> = {
+  'recebido': 'Recebido',
+  'em_analise': 'Em análise',
+  'encaminhado': 'Encaminhado',
+  'encaminhado_secretaria_geral': 'Encaminhado Secretaria Geral',
+  'validado_direcao': 'Validado pela Direção',
+  'aprovado_aguarda_assinatura': 'Aprovado - Aguarda Assinatura',
+  'convocado_assinatura': 'Convocado para Assinatura',
+  'em_atendimento': 'Em Atendimento',
+  'respondido': 'Respondido',
+  'concluido': 'Concluído',
+  'rejeitado': 'Rejeitado',
+  'arquivado': 'Arquivado'
+};
+
+const mapProtocolFromPhp = (p: any) => ({
+  id: String(p.id),
+  protocolo: p.numero_protocolo || p.protocolo || String(p.id),
+  cidadaoNome: p.requerente_nome || p.cidadaoNome || 'Munícipe',
+  cidadaoEmail: p.requerente_email || p.cidadaoEmail || '',
+  cidadaoTelefone: p.requerente_telefone || p.cidadaoTelefone || '',
+  bi: p.requerente_bi_nif || p.bi || '',
+  distrito: p.distrito_nome || p.distrito || 'Sede',
+  bairro: p.bairro_nome || p.bairro || 'Vila Sede',
+  tipoPedido: p.tipo_servico || p.tipoPedido || 'Geral',
+  categoria: p.categoria_assunto || p.categoria || 'Geral',
+  prioridade: p.prioridade || 'normal',
+  assunto: p.assunto || '',
+  mensagem: p.descricao || p.mensagem || '',
+  setorResponsavel: p.direcao_nome || p.setorResponsavel || 'Atendimento Geral',
+  direcaoDestinoId: p.direcao_atual_id ? String(p.direcao_atual_id) : undefined,
+  status: PROTOCOL_STATUS_FROM_PHP[p.estado] || p.estado || 'Recebido',
+  respostaOficial: p.resposta_final || p.respostaOficial,
+  dataResposta: p.data_resposta || p.dataResposta,
+  dataSubmissao: p.data_submissao || p.criado_em || '',
+  historicoTramitacao: Array.isArray(p.historico)
+    ? p.historico.map((h: any) => ({
+        data: h.criado_em || h.data || '',
+        acao: h.acao || '',
+        observacao: h.nota || h.observacao || '',
+        estadoAnterior: h.estado_anterior,
+        estadoNovo: h.estado_novo
+      }))
+    : (p.historicoTramitacao || [])
+});
+
+const mapUserFromPhp = (u: any) => ({
+  id: u.id,
+  nome: u.nome_completo || u.nome || '',
+  email: u.email || '',
+  cargo: u.cargo || '',
+  nivel: u.perfil_codigo || u.nivel || 'gestor_direcao',
+  nivel_acesso: u.perfil_codigo || u.nivel || 'gestor_direcao',
+  ambitoTipo: u.ambito || u.ambitoTipo || 'municipio',
+  direcaoId: u.direcao_id ? String(u.direcao_id) : u.direcaoId,
+  direcaoNome: u.direcao_nome || u.direcaoNome,
+  instituicaoDesignada: u.coordenador_instituicao_ativa_id
+    ? String(u.coordenador_instituicao_ativa_id)
+    : (u.instituicao_id ? String(u.instituicao_id) : u.instituicaoDesignada),
+  instituicoesIds: u.coordenador_instituicao_ativa_id
+    ? [String(u.coordenador_instituicao_ativa_id)]
+    : (u.instituicao_id ? [String(u.instituicao_id)] : u.instituicoesIds),
+  permissoes: u.permissoes || ['visualizar'],
+  status: u.estado === 'ativo' ? 'Ativa' : (u.estado || 'Ativa'),
+  mustChangePassword: Boolean(u.must_change_password)
+});
+
+const mapNewsFromPhp = (n: any) => ({
+  id: String(n.id),
+  titulo: n.titulo || n.title || '',
+  resumo: n.resumo || n.summary || '',
+  conteudo: n.conteudo || n.content || '',
+  categoria: n.categoria || n.category || 'Geral',
+  imagem: n.imagem_url || n.imagem || '',
+  data_publicacao: n.data_publicacao || n.criado_em || '',
+  autor: n.autor_nome || n.autor || 'Gabinete de Comunicação Social',
+  destaque: n.destaque ? 1 : 0,
+  estado: n.estado || 'publicado'
+});
+
+const mapInstituicaoFromPhp = (i: any) => ({
+  ...i,
+  id: String(i.id),
+  nome: i.nome || '',
+  categoria: i.categoria_codigo || i.categoria || 'escola',
+  area_setorial: i.direcao_nome || i.area_setorial || '',
+  localizacao: {
+    distrito: i.distrito_nome || i.distrito || 'Sede',
+    bairro: i.bairro_nome || i.bairro || 'Vila Sede',
+    rua: i.endereco || i.rua || ''
+  },
+  contactos: {
+    telefone: i.telefone || '',
+    email: i.email || '',
+    horario_atendimento: i.horario_atendimento || ''
+  }
+});
 
 // =========================================================================
 // MÉTODOS DIRETOS DO FIRESTORE (TOTALMENTE NATIVO NO CLOUD FIRESTORE)
@@ -107,7 +251,26 @@ export async function fetchPhpApi<T>(_endpoint: string, _options: RequestInit = 
 /**
  * 1. Autenticação Administrativa Multi-Dispositivo
  */
-export async function apiLoginAdmin(email: string, senha: string): Promise<{ token?: string; user?: any; sucesso: boolean }> {
+export async function apiLoginAdmin(email: string, senha: string): Promise<{ token?: string; user?: any; sucesso: boolean; message?: string }> {
+  if (isPhpEnvironmentActive()) {
+    const res = await phpRequest<{ token: string; utilizador: any; permissoes?: any }>('auth/login.php', {
+      method: 'POST',
+      skipAuth: true,
+      ignoreUnauthorizedEvent: true,
+      body: { email: email.trim().toLowerCase(), senha }
+    });
+    const rawUser = res.data?.utilizador || res.data;
+    const token = res.data?.token;
+    if (!token || !rawUser) {
+      return { sucesso: false, message: res.message || 'Credenciais inválidas.' };
+    }
+    return {
+      sucesso: true,
+      token,
+      user: mapUserFromPhp({ ...rawUser, permissoes: res.data?.permissoes ?? rawUser.permissoes })
+    };
+  }
+
   try {
     const cleanEmail = email.trim().toLowerCase();
     const cleanSenha = senha.trim();
@@ -152,7 +315,35 @@ export async function apiLoginAdmin(email: string, senha: string): Promise<{ tok
   return { sucesso: false };
 }
 
+export async function apiLogoutAdmin(): Promise<void> {
+  if (!isPhpEnvironmentActive()) return;
+  try {
+    await phpRequest('auth/logout.php', { method: 'POST', ignoreUnauthorizedEvent: true });
+  } catch {
+    // Mesmo que o token já tenha expirado, o chamador limpa a sessão local
+  }
+}
+
+export async function apiAlterarSenha(senhaAtual: string, novaSenha: string): Promise<{ sucesso: boolean; message?: string }> {
+  if (!isPhpEnvironmentActive()) {
+    return { sucesso: false, message: 'Alteração de senha gerida pelo servidor PHP.' };
+  }
+  try {
+    const res = await phpRequest('auth/alterar_senha.php', {
+      method: 'POST',
+      body: { senha_atual: senhaAtual, nova_senha: novaSenha }
+    });
+    return { sucesso: true, message: res.message };
+  } catch (err: any) {
+    return { sucesso: false, message: err?.message };
+  }
+}
+
 export async function apiListarUtilizadores(): Promise<any[]> {
+  if (isPhpEnvironmentActive()) {
+    const res = await phpRequest<any[]>('auth/listar.php', { query: { limit: 200 } });
+    return Array.isArray(res.data) ? res.data.map(mapUserFromPhp) : [];
+  }
   try {
     return await fsListarUtilizadores();
   } catch {
@@ -161,6 +352,26 @@ export async function apiListarUtilizadores(): Promise<any[]> {
 }
 
 export async function apiCriarUtilizador(dados: any): Promise<{ sucesso: boolean; id?: any; message?: string }> {
+  if (isPhpEnvironmentActive()) {
+    try {
+      const res = await phpRequest<{ id: number }>('auth/criar.php', {
+        method: 'POST',
+        body: {
+          nome_completo: dados.nome || dados.nome_completo,
+          email: dados.email,
+          senha: dados.senha,
+          cargo: dados.cargo,
+          perfil_codigo: dados.nivel || dados.perfil_codigo || 'gestor_direcao',
+          ambito: dados.ambito || dados.ambitoTipo || 'municipio',
+          direcao_id: dados.direcaoId ? Number(dados.direcaoId) : null,
+          instituicao_id: dados.instituicaoId ? Number(dados.instituicaoId) : null
+        }
+      });
+      return { sucesso: true, id: res.data?.id, message: res.message };
+    } catch (err: any) {
+      return { sucesso: false, message: err?.message };
+    }
+  }
   try {
     const id = dados.id || Date.now();
     await fsSalvarUtilizador({
@@ -188,6 +399,25 @@ export async function apiCriarUtilizador(dados: any): Promise<{ sucesso: boolean
 }
 
 export async function apiEditarUtilizador(dados: any): Promise<{ success: boolean; message?: string }> {
+  if (isPhpEnvironmentActive()) {
+    try {
+      await phpRequest('auth/editar.php', {
+        method: 'POST',
+        body: {
+          id: Number(dados.id),
+          nome_completo: dados.nome || dados.nome_completo,
+          cargo: dados.cargo,
+          perfil_codigo: dados.nivel || dados.perfil_codigo,
+          ambito: dados.ambitoTipo || dados.ambito,
+          direcao_id: dados.direcaoId !== undefined ? (dados.direcaoId ? Number(dados.direcaoId) : null) : undefined,
+          estado: dados.estado || (dados.status === 'Suspensa' ? 'suspenso' : dados.status === 'Inativa' ? 'inativo' : 'ativo')
+        }
+      });
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, message: err?.message };
+    }
+  }
   try {
     if (dados.id || dados.email) {
       await fsSalvarUtilizador({
@@ -218,6 +448,14 @@ export async function apiEditarUtilizador(dados: any): Promise<{ success: boolea
 }
 
 export async function apiEliminarUtilizador(id: any): Promise<{ success: boolean; message?: string }> {
+  if (isPhpEnvironmentActive()) {
+    try {
+      await phpRequest('auth/eliminar.php', { method: 'POST', body: { id: Number(id) } });
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, message: err?.message };
+    }
+  }
   try {
     await fsEliminarUtilizador(id);
     return { success: true };
@@ -229,7 +467,21 @@ export async function apiEliminarUtilizador(id: any): Promise<{ success: boolean
 /**
  * 2. Notícias Municipais
  */
-export async function apiListarNoticias(_pagina = 1, _limite = 20, categoria = ''): Promise<{ itens: any[]; paginacao?: any }> {
+export async function apiListarNoticias(pagina = 1, limite = 20, categoria = ''): Promise<{ itens: any[]; paginacao?: any }> {
+  if (isPhpEnvironmentActive()) {
+    try {
+      const res = await phpRequest<any[]>('noticias/listar.php', {
+        query: { page: pagina, limit: limite, categoria: categoria || undefined }
+      });
+      const itens = Array.isArray(res.data) ? res.data.map(mapNewsFromPhp) : [];
+      return {
+        itens,
+        paginacao: { total: res.meta?.total ?? itens.length, pagina: res.meta?.page ?? pagina, limite: res.meta?.limit ?? limite }
+      };
+    } catch {
+      return { itens: [] };
+    }
+  }
   try {
     const list = await fsListarNoticias();
     const filtradas = categoria ? list.filter(n => n.category === categoria) : list;
@@ -253,6 +505,26 @@ export async function apiListarNoticias(_pagina = 1, _limite = 20, categoria = '
 }
 
 export async function apiCriarNoticia(noticia: any): Promise<{ sucesso: boolean; id?: any; message?: string }> {
+  if (isPhpEnvironmentActive()) {
+    try {
+      const res = await phpRequest<{ id: number }>('noticias/criar.php', {
+        method: 'POST',
+        body: {
+          titulo: noticia.titulo || noticia.title,
+          resumo: noticia.resumo || noticia.summary || '',
+          conteudo: noticia.conteudo || noticia.content || '',
+          categoria: noticia.categoria || noticia.category || 'Geral',
+          destaque: Boolean(noticia.destaque || noticia.featured),
+          estado: noticia.estado || 'publicado',
+          imagem_doc_id: noticia.imagem_doc_id ?? null
+        }
+      });
+      window.dispatchEvent(new Event('municipal_news_changed'));
+      return { sucesso: true, id: res.data?.id, message: res.message };
+    } catch (err: any) {
+      return { sucesso: false, message: err?.message };
+    }
+  }
   try {
     const id = await fsSalvarNoticia({
       title: noticia.titulo || noticia.title,
@@ -272,6 +544,26 @@ export async function apiCriarNoticia(noticia: any): Promise<{ sucesso: boolean;
 }
 
 export async function apiEditarNoticia(noticia: any): Promise<{ success: boolean; message?: string }> {
+  if (isPhpEnvironmentActive()) {
+    try {
+      await phpRequest('noticias/editar.php', {
+        method: 'POST',
+        body: {
+          id: Number(noticia.id),
+          titulo: noticia.titulo || noticia.title,
+          resumo: noticia.resumo || noticia.summary || '',
+          conteudo: noticia.conteudo || noticia.content || '',
+          categoria: noticia.categoria || noticia.category || 'Geral',
+          destaque: Boolean(noticia.destaque || noticia.featured),
+          estado: noticia.estado
+        }
+      });
+      window.dispatchEvent(new Event('municipal_news_changed'));
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, message: err?.message };
+    }
+  }
   try {
     await fsSalvarNoticia({
       id: String(noticia.id),
@@ -292,6 +584,15 @@ export async function apiEditarNoticia(noticia: any): Promise<{ success: boolean
 }
 
 export async function apiEliminarNoticia(id: string | number): Promise<{ success: boolean; message?: string }> {
+  if (isPhpEnvironmentActive()) {
+    try {
+      await phpRequest('noticias/eliminar.php', { method: 'POST', body: { id: Number(id) } });
+      window.dispatchEvent(new Event('municipal_news_changed'));
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, message: err?.message };
+    }
+  }
   try {
     const cleanId = String(id || '').trim();
     if (!cleanId) return { success: false, message: 'ID da notícia inválido.' };
@@ -305,7 +606,45 @@ export async function apiEliminarNoticia(id: string | number): Promise<{ success
   }
 }
 
-export async function apiUploadImagem(file: File, _preset = 'noticia'): Promise<{ sucesso: boolean; caminho: string; url: string }> {
+export async function apiUploadDocumento(
+  file: File,
+  meta: { visibilidade?: 'publico' | 'interno' | 'restrito'; categoria_doc?: string; entidade_tipo?: string; entidade_id?: number | string } = {}
+): Promise<{ sucesso: boolean; id?: number; uuid?: string; url: string; checksum?: string; message?: string }> {
+  if (isPhpEnvironmentActive()) {
+    try {
+      const res = await phpUploadDocument(file, meta);
+      const url = res.data?.download_url || (res.data?.uuid_publico ? getDocumentoDownloadUrl(res.data.uuid_publico) : '');
+      return {
+        sucesso: true,
+        id: res.data?.id,
+        uuid: res.data?.uuid_publico,
+        url,
+        checksum: res.data?.checksum_sha256,
+        message: res.message
+      };
+    } catch (err: any) {
+      return { sucesso: false, url: '', message: err?.message };
+    }
+  }
+  const img = await apiUploadImagem(file, meta.categoria_doc || 'geral');
+  return { sucesso: img.sucesso, url: img.url };
+}
+
+export async function apiUploadImagem(file: File, _preset = 'noticia'): Promise<{ sucesso: boolean; caminho: string; url: string; docId?: number; uuid?: string }> {
+  if (isPhpEnvironmentActive()) {
+    const res = await phpUploadDocument(file, {
+      visibilidade: 'publico',
+      categoria_doc: _preset || 'imagem'
+    });
+    const url = res.data?.download_url || (res.data?.uuid_publico ? getDocumentoDownloadUrl(res.data.uuid_publico) : '');
+    return {
+      sucesso: true,
+      caminho: url,
+      url,
+      docId: res.data?.id,
+      uuid: res.data?.uuid_publico
+    };
+  }
   try {
     const res = await uploadImagemOtimizada(file, _preset as any);
     return {
@@ -361,6 +700,36 @@ export async function apiCriarProtocolo(dados: {
   visivelAtendenteGeral?: boolean;
   status?: string;
 }): Promise<{ sucesso: boolean; id?: any; numeroProtocolo?: string; message?: string }> {
+  if (isPhpEnvironmentActive()) {
+    try {
+      const res = await phpRequest<{ id: number; numero_protocolo: string }>('protocolos/criar.php', {
+        method: 'POST',
+        body: {
+          tipo_servico: dados.tipo_pedido || 'Pedido de Informação',
+          categoria_assunto: dados.categoria || 'Geral',
+          assunto: dados.assunto,
+          descricao: dados.descricao,
+          requerente_nome: dados.cidadao_nome,
+          requerente_bi_nif: dados.bi || null,
+          requerente_telefone: dados.cidadao_telefone || null,
+          requerente_email: dados.cidadao_email || null,
+          prioridade: (dados.prioridade || 'normal').toLowerCase(),
+          canal_origem: dados.canalOrigem || 'portal_publico',
+          conselho_alvo: dados.conselhoAlvo || null,
+          direcao_atual_id: dados.direcaoDestinoId && !Number.isNaN(Number(dados.direcaoDestinoId)) ? Number(dados.direcaoDestinoId) : null
+        }
+      });
+      window.dispatchEvent(new Event('municipal_protocolos_changed'));
+      return {
+        sucesso: true,
+        id: res.data?.id,
+        numeroProtocolo: res.data?.numero_protocolo,
+        message: res.message
+      };
+    } catch (err: any) {
+      return { sucesso: false, message: err?.message };
+    }
+  }
   try {
     const num = dados.protocolo || dados.numeroProtocolo || `PROT-2026-${Math.floor(100000 + Math.random() * 900000)}`;
     const compactDoc = (doc: any) => {
@@ -447,6 +816,17 @@ export async function apiCriarProtocolo(dados: {
 }
 
 export async function apiListarProtocolos(filtros: { estado?: string; search?: string } = {}): Promise<any[]> {
+  if (isPhpEnvironmentActive()) {
+    try {
+      const estadoPhp = filtros.estado ? (PROTOCOL_STATUS_TO_PHP[filtros.estado.toLowerCase()] || filtros.estado) : undefined;
+      const res = await phpRequest<any[]>('protocolos/listar.php', {
+        query: { estado: estadoPhp, search: filtros.search, limit: 200 }
+      });
+      return Array.isArray(res.data) ? res.data.map(mapProtocolFromPhp) : [];
+    } catch {
+      return [];
+    }
+  }
   try {
     const list = await fsListarProtocolos();
     let res = list;
@@ -467,7 +847,22 @@ export async function apiListarProtocolos(filtros: { estado?: string; search?: s
   }
 }
 
-export async function apiConsultarProtocolo(numeroOuBiOuTel: string): Promise<any> {
+export async function apiConsultarProtocolo(numeroOuBiOuTel: string, verificacaoPublica?: { bi?: string; telefone?: string }): Promise<any> {
+  if (isPhpEnvironmentActive()) {
+    try {
+      const keys = extrairChavesBuscaProtocolo(numeroOuBiOuTel);
+      const res = await phpRequest<any>('protocolos/detalhe.php', {
+        query: {
+          numero: keys.extractedCode || numeroOuBiOuTel.trim(),
+          bi: verificacaoPublica?.bi,
+          telefone: verificacaoPublica?.telefone
+        }
+      });
+      return res.data ? mapProtocolFromPhp(res.data) : null;
+    } catch {
+      return null;
+    }
+  }
   const keys = extrairChavesBuscaProtocolo(numeroOuBiOuTel);
   if (!keys.trimmed) return null;
   const { codeLower, codeNoSpecial, rawLower, rawNoSpecial, phoneTail } = keys;
@@ -584,6 +979,26 @@ export async function apiEditarProtocolo(dados: {
   documentoPdf?: any;
   historicoTramitacao?: any[];
 }): Promise<{ success: boolean; message?: string }> {
+  if (isPhpEnvironmentActive()) {
+    try {
+      const rawStatus = dados.status || dados.estado;
+      const estadoPhp = rawStatus ? (PROTOCOL_STATUS_TO_PHP[rawStatus.toLowerCase()] || rawStatus) : undefined;
+      await phpRequest('protocolos/editar.php', {
+        method: 'POST',
+        body: {
+          id: dados.id ? Number(dados.id) : undefined,
+          estado: estadoPhp,
+          direcao_atual_id: dados.direcaoDestinoId && !Number.isNaN(Number(dados.direcaoDestinoId)) ? Number(dados.direcaoDestinoId) : undefined,
+          resposta_final: dados.resposta_admin || dados.respostaOficial,
+          nota: dados.resposta_admin || dados.respostaOficial || undefined
+        }
+      });
+      window.dispatchEvent(new Event('municipal_protocolos_changed'));
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, message: err?.message };
+    }
+  }
   try {
     const docId = String(dados.id || dados.protocolo || dados.numero_protocolo || '');
     if (docId) {
@@ -637,6 +1052,15 @@ export async function apiEditarProtocolo(dados: {
 }
 
 export async function apiEliminarProtocolo(idOuProtocolo: string | number): Promise<{ success: boolean; message?: string }> {
+  if (isPhpEnvironmentActive()) {
+    try {
+      await phpRequest('protocolos/eliminar.php', { method: 'POST', body: { id: Number(idOuProtocolo) } });
+      window.dispatchEvent(new Event('municipal_protocolos_changed'));
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, message: err?.message };
+    }
+  }
   try {
     const list = await fsListarProtocolos();
     const found = list.find(p => p.id === String(idOuProtocolo) || p.protocolo === String(idOuProtocolo));
@@ -678,6 +1102,17 @@ export async function apiReencaminharProtocoloTransacional(
  * 4. Instituições (Escolas, Hospitais, Mercados, Cantinas, Armazéns)
  */
 export async function apiListarInstituicoes(categoria = ''): Promise<any[]> {
+  if (isPhpEnvironmentActive()) {
+    try {
+      const res = await phpRequest<any[]>('instituicoes/listar.php', {
+        query: { limit: 200, search: undefined }
+      });
+      const mapped = Array.isArray(res.data) ? res.data.map(mapInstituicaoFromPhp) : [];
+      return categoria ? mapped.filter(i => i.categoria === categoria) : mapped;
+    } catch {
+      return [];
+    }
+  }
   try {
     const list = await fsListarInstituicoes();
     if (categoria) {
@@ -690,6 +1125,18 @@ export async function apiListarInstituicoes(categoria = ''): Promise<any[]> {
 }
 
 export async function apiCriarInstituicao(dados: any): Promise<any> {
+  if (isPhpEnvironmentActive()) {
+    try {
+      const res = await phpRequest<{ id: number }>('instituicoes/criar.php', {
+        method: 'POST',
+        body: dados
+      });
+      window.dispatchEvent(new Event('municipal_instituicoes_changed'));
+      return { sucesso: true, id: res.data?.id, message: res.message };
+    } catch (err: any) {
+      return { sucesso: false, message: err?.message };
+    }
+  }
   try {
     const id = dados.id || `inst-${Date.now()}`;
     const payload: FirestoreInstituicao = {
@@ -736,6 +1183,15 @@ export async function apiCriarInstituicao(dados: any): Promise<any> {
 }
 
 export async function apiEditarInstituicao(dados: any): Promise<{ success: boolean; message?: string }> {
+  if (isPhpEnvironmentActive()) {
+    try {
+      await phpRequest('instituicoes/editar.php', { method: 'POST', body: dados });
+      window.dispatchEvent(new Event('municipal_instituicoes_changed'));
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, message: err?.message };
+    }
+  }
   try {
     await fsSalvarInstituicao(dados);
     return { success: true };
@@ -745,6 +1201,15 @@ export async function apiEditarInstituicao(dados: any): Promise<{ success: boole
 }
 
 export async function apiEliminarInstituicao(id: string | number): Promise<{ success: boolean; message?: string }> {
+  if (isPhpEnvironmentActive()) {
+    try {
+      await phpRequest('instituicoes/eliminar.php', { method: 'POST', body: { id: Number(id) } });
+      window.dispatchEvent(new Event('municipal_instituicoes_changed'));
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, message: err?.message };
+    }
+  }
   try {
     await fsEliminarInstituicao(String(id));
     return { success: true };
@@ -753,10 +1218,50 @@ export async function apiEliminarInstituicao(id: string | number): Promise<{ suc
   }
 }
 
+export async function apiAtribuirCoordenador(instituicaoId: number, utilizadorId: number): Promise<{ success: boolean; message?: string }> {
+  if (!isPhpEnvironmentActive()) return { success: false, message: 'Disponível na API PHP/MySQL.' };
+  try {
+    const res = await phpRequest('instituicoes/atribuir_coordenador.php', {
+      method: 'POST',
+      body: { instituicao_id: instituicaoId, utilizador_id: utilizadorId }
+    });
+    return { success: true, message: res.message };
+  } catch (err: any) {
+    return { success: false, message: err?.message };
+  }
+}
+
 /**
  * 5. Cadastramento Comercial (Lojas, Cantinas, Mercados, Feirantes, Armazéns)
  */
 export async function apiListarCadastramentos(): Promise<FirestoreCadastramentoComercial[]> {
+  if (isPhpEnvironmentActive()) {
+    try {
+      const res = await phpRequest<any[]>('cadastramentos/listar.php', { query: { limit: 200 } });
+      return Array.isArray(res.data)
+        ? res.data.map((c: any) => ({
+            id: String(c.id),
+            razaoSocial: c.razao_social || c.nome_comercial || '',
+            nomeFantasia: c.nome_comercial || '',
+            nif: c.nif || '',
+            ramoAtividade: c.ramo_atividade || '',
+            tipoEstabelecimento: c.tipo_estabelecimento || 'loja',
+            distrito: c.distrito_nome || '',
+            bairro: c.bairro_nome || '',
+            rua: c.endereco || '',
+            responsavelNome: c.proprietario_nome || '',
+            telefone: c.telefone || '',
+            email: c.email || '',
+            estado: c.estado_validacao || 'recebido',
+            alvaraNumero: c.numero_alvara || '',
+            observacoes: c.observacoes || '',
+            dataSubmissao: c.data_registo || c.criado_em || ''
+          }))
+        : [];
+    } catch {
+      return [];
+    }
+  }
   try {
     return await fsListarCadastramentos();
   } catch {
@@ -765,6 +1270,34 @@ export async function apiListarCadastramentos(): Promise<FirestoreCadastramentoC
 }
 
 export async function apiSalvarCadastramento(dados: any): Promise<{ sucesso: boolean; id?: string; message?: string }> {
+  if (isPhpEnvironmentActive()) {
+    try {
+      const isEdit = Boolean(dados.id && !Number.isNaN(Number(dados.id)));
+      const endpoint = isEdit ? 'cadastramentos/editar.php' : 'cadastramentos/criar.php';
+      const res = await phpRequest<{ id: number }>(endpoint, {
+        method: 'POST',
+        body: {
+          ...(isEdit ? { id: Number(dados.id) } : {}),
+          razao_social: dados.razaoSocial || dados.razao_social || null,
+          nome_comercial: dados.nomeFantasia || dados.nomeComercial || dados.razaoSocial || '',
+          tipo_estabelecimento: dados.tipoEstabelecimento || dados.tipo || 'loja',
+          ramo_atividade: dados.ramoAtividade || dados.ramo_atividade || 'Comércio Geral',
+          proprietario_nome: dados.responsavelNome || dados.responsavel || null,
+          nif: dados.nif || null,
+          telefone: dados.telefone || null,
+          email: dados.email || null,
+          endereco: dados.rua || dados.endereco || null,
+          numero_alvara: dados.alvaraNumero || null,
+          observacoes: dados.observacoes || null,
+          alvara_status: dados.alvara_status,
+          estado_validacao: dados.estado_validacao
+        }
+      });
+      return { sucesso: true, id: String(res.data?.id ?? dados.id ?? ''), message: res.message };
+    } catch (err: any) {
+      return { sucesso: false, message: err?.message };
+    }
+  }
   try {
     const id = await fsSalvarCadastramento({
       id: dados.id,
@@ -791,6 +1324,14 @@ export async function apiSalvarCadastramento(dados: any): Promise<{ sucesso: boo
 }
 
 export async function apiEliminarCadastramento(id: string): Promise<{ success: boolean; message?: string }> {
+  if (isPhpEnvironmentActive()) {
+    try {
+      await phpRequest('cadastramentos/eliminar.php', { method: 'POST', body: { id: Number(id) } });
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, message: err?.message };
+    }
+  }
   try {
     await fsEliminarCadastramento(id);
     return { success: true };
@@ -803,6 +1344,14 @@ export async function apiEliminarCadastramento(id: string): Promise<{ success: b
  * 6. Comunicação Interna & SMS Entre Direção e Painel Admin
  */
 export async function apiListarComunicados(): Promise<FirestoreComunicado[]> {
+  if (isPhpEnvironmentActive()) {
+    try {
+      const res = await phpRequest<any[]>('comunicados/listar.php', { query: { limit: 100 } });
+      return Array.isArray(res.data) ? (res.data as FirestoreComunicado[]) : [];
+    } catch {
+      return [];
+    }
+  }
   try {
     return await fsListarComunicados();
   } catch {
@@ -811,6 +1360,14 @@ export async function apiListarComunicados(): Promise<FirestoreComunicado[]> {
 }
 
 export async function apiSalvarComunicado(com: FirestoreComunicado): Promise<{ sucesso: boolean; id?: string; message?: string }> {
+  if (isPhpEnvironmentActive()) {
+    try {
+      const res = await phpRequest<{ id: number }>('comunicados/criar.php', { method: 'POST', body: com });
+      return { sucesso: true, id: String(res.data?.id ?? ''), message: res.message };
+    } catch (err: any) {
+      return { sucesso: false, message: err?.message };
+    }
+  }
   try {
     const id = await fsSalvarComunicado(com);
     return { sucesso: true, id, message: 'Mensagem/SMS sincronizada no Firestore' };
@@ -819,7 +1376,28 @@ export async function apiSalvarComunicado(com: FirestoreComunicado): Promise<{ s
   }
 }
 
+export async function apiMarcarComunicadoLido(destinatarioId: number, estadoLeitura: 'lido' | 'arquivado' = 'lido'): Promise<{ success: boolean }> {
+  if (!isPhpEnvironmentActive()) return { success: true };
+  try {
+    await phpRequest('comunicados/marcar_lido.php', {
+      method: 'POST',
+      body: { destinatario_id: destinatarioId, estado_leitura: estadoLeitura }
+    });
+    return { success: true };
+  } catch {
+    return { success: false };
+  }
+}
+
 export async function apiEliminarComunicado(id: string): Promise<{ success: boolean; message?: string }> {
+  if (isPhpEnvironmentActive()) {
+    try {
+      await phpRequest('comunicados/eliminar.php', { method: 'POST', body: { id: Number(id) } });
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, message: err?.message };
+    }
+  }
   try {
     await fsEliminarComunicado(id);
     return { success: true };
@@ -832,6 +1410,14 @@ export async function apiEliminarComunicado(id: string): Promise<{ success: bool
  * 7. Eventos Municipais
  */
 export async function apiListarEventos(): Promise<any[]> {
+  if (isPhpEnvironmentActive()) {
+    try {
+      const res = await phpRequest<any[]>('eventos/listar.php', { query: { limit: 100 } });
+      return Array.isArray(res.data) ? res.data : [];
+    } catch {
+      return [];
+    }
+  }
   try {
     return await fsListarEventos();
   } catch {
@@ -840,6 +1426,14 @@ export async function apiListarEventos(): Promise<any[]> {
 }
 
 export async function apiCriarEvento(dados: any): Promise<{ success: boolean; id?: string; message?: string }> {
+  if (isPhpEnvironmentActive()) {
+    try {
+      const res = await phpRequest<{ id: number }>('eventos/criar.php', { method: 'POST', body: dados });
+      return { success: true, id: String(res.data?.id ?? '') };
+    } catch (err: any) {
+      return { success: false, message: err?.message };
+    }
+  }
   try {
     const id = await fsSalvarEvento(dados);
     return { success: true, id };
@@ -849,6 +1443,14 @@ export async function apiCriarEvento(dados: any): Promise<{ success: boolean; id
 }
 
 export async function apiEditarEvento(dados: any): Promise<{ success: boolean; message?: string }> {
+  if (isPhpEnvironmentActive()) {
+    try {
+      await phpRequest('eventos/editar.php', { method: 'POST', body: dados });
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, message: err?.message };
+    }
+  }
   try {
     await fsSalvarEvento(dados);
     return { success: true };
@@ -858,6 +1460,14 @@ export async function apiEditarEvento(dados: any): Promise<{ success: boolean; m
 }
 
 export async function apiEliminarEvento(id: string | number): Promise<{ success: boolean; message?: string }> {
+  if (isPhpEnvironmentActive()) {
+    try {
+      await phpRequest('eventos/eliminar.php', { method: 'POST', body: { id: Number(id) } });
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, message: err?.message };
+    }
+  }
   try {
     await fsEliminarEvento(String(id));
     return { success: true };
@@ -909,6 +1519,23 @@ export const CONFIGURACOES_SITE_PADRAO: ConfiguracoesSite = {
 };
 
 export async function apiListarConfiguracoes(): Promise<ConfiguracoesSite> {
+  if (isPhpEnvironmentActive()) {
+    try {
+      const res = await phpRequest<Array<{ grupo: string; chave: string; valor: string | null }>>('configuracoes/listar.php', {
+        query: { grupo: 'portal' }
+      });
+      if (Array.isArray(res.data) && res.data.length > 0) {
+        const merged: Record<string, any> = { ...CONFIGURACOES_SITE_PADRAO };
+        for (const row of res.data) {
+          if (row.chave in merged && row.valor !== null) {
+            merged[row.chave] = row.valor;
+          }
+        }
+        return merged as ConfiguracoesSite;
+      }
+    } catch {}
+    return CONFIGURACOES_SITE_PADRAO;
+  }
   try {
     const config = await fsObterConfiguracoes();
     if (config) {
@@ -922,6 +1549,20 @@ export async function apiListarConfiguracoes(): Promise<ConfiguracoesSite> {
 }
 
 export async function apiSalvarConfiguracoes(configuracoes: Partial<ConfiguracoesSite>): Promise<{ sucesso: boolean; message?: string }> {
+  if (isPhpEnvironmentActive()) {
+    try {
+      const entries = Object.entries(configuracoes).filter(([, v]) => v !== undefined);
+      await Promise.all(entries.map(([chave, valor]) =>
+        phpRequest('configuracoes/salvar.php', {
+          method: 'POST',
+          body: { grupo: 'portal', chave, valor: valor ?? '', tipo_valor: 'texto', publica: true }
+        })
+      ));
+      return { sucesso: true, message: 'Configurações guardadas no MySQL.' };
+    } catch (err: any) {
+      return { sucesso: false, message: err?.message };
+    }
+  }
   try {
     await fsSalvarConfiguracoes(configuracoes);
     return { sucesso: true, message: 'Configurações guardadas no Firestore' };
@@ -934,6 +1575,14 @@ export async function apiSalvarConfiguracoes(configuracoes: Partial<Configuracoe
  * 9. Estatísticas
  */
 export async function apiGetEstatisticas(): Promise<any> {
+  if (isPhpEnvironmentActive()) {
+    try {
+      const res = await phpRequest<any>('estatisticas.php');
+      return { sucesso: true, estatisticas: res.data };
+    } catch {
+      return null;
+    }
+  }
   try {
     const [protocolos, noticias, instituicoes, cadastros] = await Promise.all([
       fsListarProtocolos(),
@@ -957,4 +1606,50 @@ export async function apiGetEstatisticas(): Promise<any> {
   } catch {
     return null;
   }
+}
+
+/**
+ * 10. Endpoints adicionais PHP/MySQL v2 (Carrossel, Catálogos, Agendamentos, Transportes, Galeria, FAQs, Notificações, Auditoria, Documentos)
+ */
+export async function apiListarDirecoesCatalogos() {
+  return phpRequest<any>('direcoes/listar.php', { skipAuth: true });
+}
+export async function apiListarCarrosselPhp() {
+  return phpRequest<any[]>('carrossel/listar.php');
+}
+export async function apiSalvarSlideCarrosselPhp(slide: any) {
+  return phpRequest<{ id: number }>('carrossel/salvar.php', { method: 'POST', body: slide });
+}
+export async function apiEliminarSlideCarrosselPhp(id: number) {
+  return phpRequest('carrossel/eliminar.php', { method: 'POST', body: { id } });
+}
+export async function apiListarAgendamentosPhp(estado?: string) {
+  return phpRequest<any[]>('agendamentos/listar.php', { query: { estado } });
+}
+export async function apiCriarAgendamentoPhp(dados: any) {
+  return phpRequest<{ id: number; codigo_agendamento: string }>('agendamentos/criar.php', { method: 'POST', skipAuth: true, body: dados });
+}
+export async function apiListarTransportesPhp(estado?: string) {
+  return phpRequest<any[]>('transportes/listar.php', { query: { estado } });
+}
+export async function apiCriarTransportePhp(dados: any) {
+  return phpRequest<{ id: number; numero_pedido: string }>('transportes/criar.php', { method: 'POST', body: dados });
+}
+export async function apiListarGaleriaPhp(categoria?: string) {
+  return phpRequest<any[]>('galeria/listar.php', { query: { categoria } });
+}
+export async function apiListarFaqsPhp(categoria?: string) {
+  return phpRequest<any[]>('faqs/listar.php', { query: { categoria } });
+}
+export async function apiListarNotificacoesPhp(naoLidas = false) {
+  return phpRequest<any[]>('notificacoes/listar.php', { query: { nao_lidas: naoLidas ? 1 : undefined } });
+}
+export async function apiMarcarNotificacaoLidaPhp(id?: number, marcarTodas = false) {
+  return phpRequest('notificacoes/marcar_lida.php', { method: 'POST', body: marcarTodas ? { marcar_todas: true } : { id } });
+}
+export async function apiListarAuditoriaPhp(filtros: Record<string, any> = {}) {
+  return phpRequest<any[]>('auditoria/listar.php', { query: filtros });
+}
+export async function apiListarDocumentosPhp(filtros: Record<string, any> = {}) {
+  return phpRequest<any[]>('documentos/listar.php', { query: filtros });
 }

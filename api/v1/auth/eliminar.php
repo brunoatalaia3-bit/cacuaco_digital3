@@ -1,43 +1,52 @@
 <?php
 /**
- * ELIMINAR UTILIZADOR NO MYSQL
+ * DESATIVAÇÃO LÓGICA (SOFT DELETE) DE UTILIZADOR
  * POST/DELETE /api/v1/auth/eliminar.php
  */
 
-require_once __DIR__ . '/../db.php';
 require_once __DIR__ . '/../auth_middleware.php';
 
-authenticateRequest();
-
-if (!in_array($_SERVER['REQUEST_METHOD'], ['POST', 'DELETE'])) {
-    sendJsonResponse(false, 'Método não permitido', null, 405);
-}
+requireHttpMethod(['POST', 'DELETE']);
+$actor = authenticateRequest(true);
+requirePermission($actor, 'utilizadores', 'eliminar');
 
 $input = getJsonInput();
-$id    = (int)($input['id'] ?? $_GET['id'] ?? 0);
-$email = strtolower(trim($input['email'] ?? $_GET['email'] ?? ''));
-
-if ($id <= 0 && empty($email)) {
-    sendJsonResponse(false, 'ID ou E-mail é obrigatório para remoção', null, 400);
+$id = (int)($input['id'] ?? $_GET['id'] ?? 0);
+if ($id <= 0) {
+    sendJsonResponse(false, 'ID do utilizador é obrigatório.', null, 400);
+}
+if ($id === $actor['id']) {
+    sendJsonResponse(false, 'Não pode desativar a sua própria conta.', null, 400);
 }
 
 try {
     $db = getDatabaseConnection();
+    $db->beginTransaction();
 
-    if ($id > 0) {
-        $stmt = $db->prepare("DELETE FROM usuarios_admin WHERE id = :id");
-        $stmt->execute([':id' => $id]);
-    } else {
-        $stmt = $db->prepare("DELETE FROM usuarios_admin WHERE LOWER(email) = :email");
-        $stmt->execute([':email' => $email]);
+    $agora = utcNow();
+    $stmt = $db->prepare(
+        "UPDATE utilizadores
+         SET estado = 'inativo', eliminado_em = :elim, atualizado_por_id = :actor, atualizado_em = :atualizado
+         WHERE id = :id AND eliminado_em IS NULL"
+    );
+    $stmt->execute([':elim' => $agora, ':atualizado' => $agora, ':actor' => $actor['id'], ':id' => $id]);
+
+    if ($stmt->rowCount() === 0) {
+        $db->rollBack();
+        sendJsonResponse(false, 'Utilizador não encontrado.', null, 404);
     }
 
-    if ($stmt->rowCount() > 0) {
-        sendJsonResponse(true, 'Utilizador eliminado com sucesso do MySQL');
-    } else {
-        sendJsonResponse(false, 'Nenhum utilizador encontrado com o identificador fornecido', null, 404);
-    }
+    $delCoord = $db->prepare('DELETE FROM instituicao_coordenador_ativo WHERE utilizador_id = :uid');
+    $delCoord->execute([':uid' => $id]);
 
-} catch (Exception $e) {
-    sendJsonResponse(false, 'Erro ao eliminar utilizador do MySQL: ' . $e->getMessage(), null, 500);
+    revokeAllUserSessions($db, $id);
+    logAudit($db, $actor['id'], 'UTILIZADOR_DESATIVADO', 'utilizadores', 'utilizadores', $id, 'Conta desativada logicamente (soft delete).');
+    $db->commit();
+
+    sendJsonResponse(true, 'Utilizador desativado com sucesso.');
+} catch (Throwable $e) {
+    if (isset($db) && $db instanceof PDO && $db->inTransaction()) {
+        $db->rollBack();
+    }
+    handleApiException($e, 'Erro ao desativar utilizador.');
 }

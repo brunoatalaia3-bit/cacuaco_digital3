@@ -1,53 +1,56 @@
 <?php
 /**
- * LISTAR NOTÍCIAS DO MYSQL
+ * LISTAR NOTÍCIAS (PÚBLICO SÓ PUBLICADAS OU AUTENTICADO)
  * GET /api/v1/noticias/listar.php
  */
 
-require_once __DIR__ . '/../db.php';
+require_once __DIR__ . '/../auth_middleware.php';
 
-if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
-    sendJsonResponse(false, 'Método não permitido', null, 405);
-}
+requireHttpMethod(['GET']);
+$user = authenticateRequest(false);
 
 try {
     $db = getDatabaseConnection();
-    $categoria = trim($_GET['categoria'] ?? '');
-    $limite    = (int)($_GET['limite'] ?? 50);
+    $pag = getPaginationParams();
+    $categoria = trim((string)($_GET['categoria'] ?? ''));
 
-    $sql = "SELECT id, titulo, resumo, conteudo, categoria, imagem, data_publicacao AS date, autor, destaque FROM noticias WHERE 1=1";
+    $where = ['eliminado_em IS NULL'];
     $params = [];
 
-    if (!empty($categoria)) {
-        $sql .= " AND categoria = :cat";
+    if ($user === null) {
+        $where[] = "estado = 'publicado'";
+    } else {
+        requirePermission($user, 'noticias', 'visualizar');
+    }
+
+    if ($categoria !== '') {
+        $where[] = 'categoria = :cat';
         $params[':cat'] = $categoria;
     }
 
-    $sql .= " ORDER BY data_publicacao DESC, id DESC LIMIT " . max(1, min(200, $limite));
+    $whereSql = implode(' AND ', $where);
+    $countStmt = $db->prepare("SELECT COUNT(*) FROM noticias WHERE {$whereSql}");
+    $countStmt->execute($params);
+    $total = (int)$countStmt->fetchColumn();
 
-    $stmt = $db->prepare($sql);
-    $stmt->execute($params);
-    $noticias = $stmt->fetchAll();
+    $stmt = $db->prepare(
+        "SELECT id, slug, titulo, resumo, conteudo, categoria, imagem_capa_doc_id,
+                direcao_origem_id, autor_nome, destaque, estado, data_publicacao, visualizacoes, criado_em
+         FROM noticias
+         WHERE {$whereSql}
+         ORDER BY COALESCE(data_publicacao, criado_em) DESC, id DESC
+         LIMIT :lim OFFSET :off"
+    );
+    foreach ($params as $k => $v) {
+        $stmt->bindValue($k, $v);
+    }
+    $stmt->bindValue(':lim', $pag['limit'], PDO::PARAM_INT);
+    $stmt->bindValue(':off', $pag['offset'], PDO::PARAM_INT);
+    $stmt->execute();
 
-    $formatted = array_map(function($n) {
-        return [
-            'id'          => String($n['id']),
-            'title'       => $n['titulo'],
-            'summary'     => $n['resumo'],
-            'content'     => $n['conteudo'],
-            'category'    => $n['categoria'],
-            'image'       => $n['imagem'],
-            'imageUrl'    => $n['imagem'],
-            'date'        => $n['date'],
-            'author'      => $n['autor'],
-            'featured'    => (bool)$n['destaque'],
-            'status'      => 'Publicado',
-            'publishedAt' => $n['date']
-        ];
-    }, $noticias);
-
-    sendJsonResponse(true, 'Notícias recuperadas com sucesso do MySQL', $formatted);
-
-} catch (Exception $e) {
-    sendJsonResponse(false, 'Erro ao carregar notícias do MySQL: ' . $e->getMessage(), null, 500);
+    sendJsonResponse(true, 'Notícias carregadas com sucesso.', $stmt->fetchAll(), 200, [
+        'page' => $pag['page'], 'limit' => $pag['limit'], 'total' => $total,
+    ]);
+} catch (Throwable $e) {
+    handleApiException($e, 'Erro ao listar notícias.');
 }

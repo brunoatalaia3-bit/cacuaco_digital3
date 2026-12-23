@@ -669,7 +669,7 @@ export const Administration: React.FC = () => {
               </div>
             )}
 
-            {/* Grelha organizada com os 5 botões simples e proporcionais */}
+            {/* Grelha organizada com os serviços digitais da Secretaria Geral */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
               {/* Portal do Munícipe */}
               <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 hover:bg-white hover:border-slate-300 transition-colors flex flex-col justify-between gap-3 shadow-2xs">
@@ -768,17 +768,132 @@ export const Administration: React.FC = () => {
                     Agt
                   </h4>
                   <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                    Portal do Contribuinte, formulários e modelos fiscais oficiais.
+                    Portal da Administração Geral Tributária, formulários e serviços fiscais oficiais.
                   </p>
                 </div>
                 <div className="pt-2 border-t border-slate-100 flex items-center justify-end">
                   <a
-                    href="https://portaldocontribuinte.minfin.gov.ao/modelos"
+                    href="https://agt.minfin.gov.ao/PortalAGT/#!/"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#1054A3] hover:bg-[#0D4485] text-white text-xs font-semibold rounded-lg shadow-2xs transition-colors"
                   >
                     <span>Agt</span>
+                    <ExternalLink className="w-3 h-3 text-blue-200" />
+                  </a>
+                </div>
+              </div>
+
+              {/* SILAC — Licenciamento Comercial */}
+              <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 hover:bg-white hover:border-slate-300 transition-colors flex flex-col justify-between gap-3 shadow-2xs">
+                <div className="min-w-0">
+                  <h4 className="text-sm font-bold text-slate-800 leading-tight">
+                    SILAC
+                  </h4>
+                  <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                    Serviço digital de licenciamento comercial.
+                  </p>
+                </div>
+                <div className="pt-2 border-t border-slate-100 flex items-center justify-end">
+                  <a
+                    href="https://silac.gov.ao/entrar"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#1054A3] hover:bg-[#0D4485] text-white text-xs font-semibold rounded-lg shadow-2xs transition-colors"
+                  >
+                    <span>SILAC</span>
+                    <ExternalLink className="w-3 h-3 text-blue-200" />
+                  </a>
+                </div>
+              </div>
+
+              {/* Brigadista Virtual */}
+              <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 hover:bg-white hover:border-slate-300 transition-colors flex flex-col justify-between gap-3 shadow-2xs">
+                <div className="min-w-0">
+                  <h4 className="text-sm font-bold text-slate-800 leading-tight">
+                    Brigadista Virtual
+                  </h4>
+                  <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                    Novo serviço digital de inscrição e atendimento.
+                  </p>
+                </div>
+                <div className="pt-2 border-t border-slate-100 flex items-center justify-end">
+                  <a
+                    href="https://chatbeep.app/c/inscreve-ja"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#1054A3] hover:bg-[#0D4485] text-white text-xs font-semibold rounded-lg shadow-2xs transition-colors"
+                  >
+                    <span>Brigadista virtual</span>
+                    <ExternalLink className="w-3 h-3 text-blue-200" />
+                  </a>
+                </div>
+              </div>
+
+              {/* SME — Tratamento de Passaporte */}
+              <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 hover:bg-white hover:border-slate-300 transition-colors flex flex-col justify-between gap-3 shadow-2xs">
+                <div className="min-w-0">
+                  <h4 className="text-sm font-bold text-slate-800 leading-tight">
+                    SME — Passaporte
+                  </h4>
+                  <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                    Serviço de Migração e Estrangeiros para tratamento de passaporte.
+                  </p>
+                </div>
+                <div className="pt-2 border-t border-slate-100 flex items-center justify-end">
+                  <a
+                    href="https://www.sme.gov.ao/ao/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#1054A3] hover:bg-[#0D4485] text-white text-xs font-semibold rounded-lg shadow-2xs transition-colors"
+                  >
+                    <span>SME</span>
+                    <ExternalLink className="w-3 h-3 text-blue-200" />
+                  </a>
+                </div>
+              </div>
+
+              {/* Portal do Governo de Angola */}
+              <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 hover:bg-white hover:border-slate-300 transition-colors flex flex-col justify-between gap-3 shadow-2xs">
+                <div className="min-w-0">
+                  <h4 className="text-sm font-bold text-slate-800 leading-tight">
+                    Portal do Governo
+                  </h4>
+                  <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                    Repositório oficial para consulta de decretos presidenciais, legislação, comunicados, formulários e informações sobre os órgãos executivos.
+                  </p>
+                </div>
+                <div className="pt-2 border-t border-slate-100 flex items-center justify-end">
+                  <a
+                    href="https://governo.gov.ao/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#1054A3] hover:bg-[#0D4485] text-white text-xs font-semibold rounded-lg shadow-2xs transition-colors"
+                  >
+                    <span>Governo de Angola</span>
+                    <ExternalLink className="w-3 h-3 text-blue-200" />
+                  </a>
+                </div>
+              </div>
+
+              {/* INFOSI */}
+              <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 hover:bg-white hover:border-slate-300 transition-colors flex flex-col justify-between gap-3 shadow-2xs">
+                <div className="min-w-0">
+                  <h4 className="text-sm font-bold text-slate-800 leading-tight">
+                    INFOSI
+                  </h4>
+                  <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                    Plataforma do Instituto Nacional de Fomento da Sociedade de Informação que gere o registo de domínios .ao, homologação de software e serviços tecnológicos do Estado.
+                  </p>
+                </div>
+                <div className="pt-2 border-t border-slate-100 flex items-center justify-end">
+                  <a
+                    href="https://infosi.gov.ao/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#1054A3] hover:bg-[#0D4485] text-white text-xs font-semibold rounded-lg shadow-2xs transition-colors"
+                  >
+                    <span>INFOSI</span>
                     <ExternalLink className="w-3 h-3 text-blue-200" />
                   </a>
                 </div>

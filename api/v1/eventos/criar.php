@@ -1,59 +1,73 @@
 <?php
 /**
- * CRIAR EVENTO NO MYSQL
+ * CRIAR EVENTO MUNICIPAL
  * POST /api/v1/eventos/criar.php
  */
 
-require_once __DIR__ . '/../db.php';
 require_once __DIR__ . '/../auth_middleware.php';
 
-authenticateRequest();
-
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    sendJsonResponse(false, 'Método não permitido', null, 405);
-}
+requireHttpMethod(['POST']);
+$user = authenticateRequest(true);
+requirePermission($user, 'eventos', 'criar');
 
 $input = getJsonInput();
+$titulo = trim((string)($input['titulo'] ?? ''));
+$descricao = trim((string)($input['descricao'] ?? ''));
+$categoria = trim((string)($input['categoria'] ?? 'Institucional'));
+$dataEvento = trim((string)($input['data_evento'] ?? $input['data'] ?? ''));
+$horaEvento = trim((string)($input['hora_evento'] ?? $input['hora'] ?? ''));
+$localEvento = trim((string)($input['local_evento'] ?? $input['local'] ?? ''));
+$estado = trim((string)($input['estado'] ?? 'em_revisao'));
 
-$titulo    = trim($input['titulo'] ?? $input['title'] ?? '');
-$descricao = trim($input['descricao'] ?? $input['description'] ?? '');
-$categoria = trim($input['categoria'] ?? 'Geral');
-$data      = trim($input['data'] ?? $input['date'] ?? date('Y-m-d'));
-$local     = trim($input['local'] ?? $input['location'] ?? 'Cacuaco');
-$imagem    = trim($input['imagem'] ?? $input['image'] ?? '');
-$status    = trim($input['status'] ?? 'Publicado');
-
-if (empty($titulo)) {
-    sendJsonResponse(false, 'O título do evento é obrigatório', null, 400);
+if ($titulo === '' || $descricao === '' || $dataEvento === '' || $localEvento === '') {
+    sendJsonResponse(false, 'Título, descrição, data_evento e local_evento são obrigatórios.', null, 400);
+}
+if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $dataEvento)) {
+    sendJsonResponse(false, 'Formato inválido para data_evento (use AAAA-MM-DD).', null, 400);
+}
+if (!in_array($estado, ['rascunho', 'em_revisao', 'publicado', 'cancelado', 'arquivado'], true)) {
+    $estado = 'em_revisao';
+}
+if ($estado === 'publicado' && !hasPermission($user, 'eventos', 'aprovar')) {
+    $estado = 'em_revisao';
 }
 
 try {
     $db = getDatabaseConnection();
+    $agora = utcNow();
+    $db->beginTransaction();
 
-    $stmt = $db->prepare("INSERT INTO eventos (titulo, descricao, categoria, data, local, imagem, status) VALUES (:titulo, :desc, :cat, :data, :local, :img, :status)");
+    $stmt = $db->prepare(
+        'INSERT INTO eventos
+            (titulo, descricao, categoria, data_evento, hora_evento, local_evento,
+             imagem_doc_id, direcao_origem_id, submetido_por_id, aprovado_por_id, estado, criado_em, atualizado_em)
+         VALUES
+            (:titulo, :desc, :cat, :data, :hora, :local,
+             :img, :dir, :subm, :aprov, :estado, :criado, :atualizado)'
+    );
     $stmt->execute([
-        ':titulo' => $titulo,
-        ':desc'   => $descricao,
-        ':cat'    => $categoria,
-        ':data'   => $data,
-        ':local'  => $local,
-        ':img'    => $imagem,
-        ':status' => $status
+        ':titulo'     => substr($titulo, 0, 255),
+        ':desc'       => $descricao,
+        ':cat'        => substr($categoria, 0, 80),
+        ':data'       => $dataEvento,
+        ':hora'       => $horaEvento !== '' ? $horaEvento : null,
+        ':local'      => substr($localEvento, 0, 255),
+        ':img'        => isset($input['imagem_doc_id']) && $input['imagem_doc_id'] !== '' ? (int)$input['imagem_doc_id'] : null,
+        ':dir'        => $user['direcao_id'] ?? (isset($input['direcao_origem_id']) ? (int)$input['direcao_origem_id'] : null),
+        ':subm'       => $user['id'],
+        ':aprov'      => $estado === 'publicado' ? $user['id'] : null,
+        ':estado'     => $estado,
+        ':criado'     => $agora,
+        ':atualizado' => $agora,
     ]);
+    $newId = (int)$db->lastInsertId();
+    logAudit($db, $user['id'], 'EVENTO_CRIADO', 'eventos', 'eventos', $newId, "Evento criado: {$titulo} ({$estado}).");
+    $db->commit();
 
-    $newId = $db->lastInsertId();
-
-    sendJsonResponse(true, 'Evento criado com sucesso no MySQL', [
-        'id'        => String($newId),
-        'titulo'    => $titulo,
-        'descricao' => $descricao,
-        'categoria' => $categoria,
-        'data'      => $data,
-        'local'     => $local,
-        'imagem'    => $imagem,
-        'status'    => $status
-    ], 201);
-
-} catch (Exception $e) {
-    sendJsonResponse(false, 'Erro ao criar evento no MySQL: ' . $e->getMessage(), null, 500);
+    sendJsonResponse(true, 'Evento criado com sucesso.', ['id' => $newId, 'estado' => $estado], 201);
+} catch (Throwable $e) {
+    if (isset($db) && $db instanceof PDO && $db->inTransaction()) {
+        $db->rollBack();
+    }
+    handleApiException($e, 'Erro ao criar evento.');
 }

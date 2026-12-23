@@ -58,6 +58,7 @@ import { resolverDataUrlDocumento } from '../../utils/attachmentStorage';
 import { ComunicadoInstitucional } from '../../types';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { db } from '../../firebase/config';
+import { isPhpBackendActive } from '../../services/phpApiClient';
 import { apiEditarProtocolo, apiReencaminharProtocoloTransacional } from '../../services/apiConfig';
 import { deduplicateProtocols, sortByArrivalOrder, normalizeProtocolCode, getProtocolDeduplicationKey } from '../../utils/protocolDeduplication';
 import { usePagination } from '../../hooks/usePagination';
@@ -176,47 +177,51 @@ export const AdminAtendenteBalcao: React.FC<AdminAtendenteBalcaoProps> = ({
     setProtocolos(getStoredProtocols());
     setComunicados(getStoredComunicadosInstitucionais());
 
-    sincronizarProtocolosComFirestore().catch(() => {});
-    sincronizarComunicadosComFirestore().catch(() => {});
+    let unsubProt = () => {};
+    let unsubCom = () => {};
+    if (!isPhpBackendActive()) {
+      sincronizarProtocolosComFirestore().catch(() => {});
+      sincronizarComunicadosComFirestore().catch(() => {});
 
-    const unsubProt = onSnapshot(collection(db, 'protocolos'), (snapshot) => {
-      if (snapshot.empty) {
-        setProtocolos([]);
-      } else {
-        const localMap = new Map(getStoredProtocols().map(lp => [getProtocolDeduplicationKey(lp), lp]));
-        const firestoreList = snapshot.docs.map(docSnap => {
-          const data = docSnap.data() as any;
-          const protCode = data.protocolo || docSnap.id;
-          const localMatch = localMap.get(getProtocolDeduplicationKey({ id: docSnap.id, protocolo: protCode }));
-          return {
-            ...localMatch,
-            ...data,
-            id: docSnap.id,
-            protocolo: protCode,
-            anexos: (Array.isArray(data.anexos) && data.anexos.length > 0) ? data.anexos : (localMatch?.anexos || []),
-            documentoAnexo: data.documentoAnexo || localMatch?.documentoAnexo,
-            fichaOficialPdf: data.fichaOficialPdf || localMatch?.fichaOficialPdf,
-            documentoPdf: data.documentoPdf || localMatch?.documentoPdf,
-            fotoUrl: data.fotoUrl || localMatch?.fotoUrl,
-            dadosCriacaoEntidade: data.dadosCriacaoEntidade || localMatch?.dadosCriacaoEntidade
-          } as CitizenProtocol;
-        });
-        setProtocolos(deduplicateProtocols(firestoreList));
-      }
-    }, (err) => {
-      console.warn('Escuta em tempo real de protocolos:', err);
-    });
+      unsubProt = onSnapshot(collection(db, 'protocolos'), (snapshot) => {
+        if (snapshot.empty) {
+          setProtocolos([]);
+        } else {
+          const localMap = new Map(getStoredProtocols().map(lp => [getProtocolDeduplicationKey(lp), lp]));
+          const firestoreList = snapshot.docs.map(docSnap => {
+            const data = docSnap.data() as any;
+            const protCode = data.protocolo || docSnap.id;
+            const localMatch = localMap.get(getProtocolDeduplicationKey({ id: docSnap.id, protocolo: protCode }));
+            return {
+              ...localMatch,
+              ...data,
+              id: docSnap.id,
+              protocolo: protCode,
+              anexos: (Array.isArray(data.anexos) && data.anexos.length > 0) ? data.anexos : (localMatch?.anexos || []),
+              documentoAnexo: data.documentoAnexo || localMatch?.documentoAnexo,
+              fichaOficialPdf: data.fichaOficialPdf || localMatch?.fichaOficialPdf,
+              documentoPdf: data.documentoPdf || localMatch?.documentoPdf,
+              fotoUrl: data.fotoUrl || localMatch?.fotoUrl,
+              dadosCriacaoEntidade: data.dadosCriacaoEntidade || localMatch?.dadosCriacaoEntidade
+            } as CitizenProtocol;
+          });
+          setProtocolos(deduplicateProtocols(firestoreList));
+        }
+      }, (err) => {
+        console.warn('Escuta em tempo real de protocolos:', err);
+      });
 
-    const unsubCom = onSnapshot(collection(db, 'comunicados_institucionais'), (snapshot) => {
-      if (snapshot.empty) {
-        setComunicados([]);
-      } else {
-        const firestoreComs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as ComunicadoInstitucional[];
-        setComunicados(firestoreComs);
-      }
-    }, (err) => {
-      console.warn('Escuta em tempo real de comunicados:', err);
-    });
+      unsubCom = onSnapshot(collection(db, 'comunicados_institucionais'), (snapshot) => {
+        if (snapshot.empty) {
+          setComunicados([]);
+        } else {
+          const firestoreComs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as ComunicadoInstitucional[];
+          setComunicados(firestoreComs);
+        }
+      }, (err) => {
+        console.warn('Escuta em tempo real de comunicados:', err);
+      });
+    }
 
     const handleLocalProtChange = () => setProtocolos(getStoredProtocols());
     const handleLocalComChange = () => setComunicados(getStoredComunicadosInstitucionais());

@@ -16,6 +16,7 @@ import {
   Unsubscribe 
 } from 'firebase/firestore';
 import { db, auth } from '../firebase/config';
+import { isPhpBackendActive } from './phpApiClient';
 
 export enum OperationType {
   CREATE = 'create',
@@ -389,6 +390,7 @@ export async function fsListarProtocolos(): Promise<FirestoreProtocolo[]> {
 }
 
 export function fsSubscreverProtocolos(callback: (protocolos: FirestoreProtocolo[]) => void): Unsubscribe {
+  if (isPhpBackendActive()) return () => {};
   return onSnapshot(collection(db, 'protocolos'), (snapshot) => {
     const proms = deduplicarDocsProtocoloFirestore(
       snapshot.docs.map(d => ({ id: d.id, ...d.data() } as FirestoreProtocolo))
@@ -774,6 +776,7 @@ export async function fsListarNoticias(): Promise<FirestoreNoticia[]> {
 }
 
 export function fsSubscreverNoticias(callback: (noticias: FirestoreNoticia[]) => void): Unsubscribe {
+  if (isPhpBackendActive()) return () => {};
   return onSnapshot(collection(db, 'noticias'), (snapshot) => {
     const items = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as FirestoreNoticia));
     callback(items);
@@ -827,6 +830,7 @@ export async function fsListarInstituicoes(): Promise<FirestoreInstituicao[]> {
 }
 
 export function fsSubscreverInstituicoes(callback: (insts: FirestoreInstituicao[]) => void): Unsubscribe {
+  if (isPhpBackendActive()) return () => {};
   return onSnapshot(collection(db, 'instituicoes'), (snapshot) => {
     const items = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as FirestoreInstituicao));
     callback(items);
@@ -864,6 +868,7 @@ export async function fsListarCadastramentos(): Promise<FirestoreCadastramentoCo
 }
 
 export function fsSubscreverCadastramentos(callback: (cadastramentos: FirestoreCadastramentoComercial[]) => void): Unsubscribe {
+  if (isPhpBackendActive()) return () => {};
   return onSnapshot(collection(db, 'cadastramentos_comerciais'), (snapshot) => {
     const items = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as FirestoreCadastramentoComercial));
     callback(items);
@@ -903,6 +908,7 @@ export async function fsListarComunicados(): Promise<FirestoreComunicado[]> {
 }
 
 export function fsSubscreverComunicados(callback: (coms: FirestoreComunicado[]) => void): Unsubscribe {
+  if (isPhpBackendActive()) return () => {};
   return onSnapshot(collection(db, 'comunicados_institucionais'), (snapshot) => {
     const items = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as FirestoreComunicado));
     callback(items);
@@ -949,6 +955,7 @@ export async function fsListarUtilizadores(): Promise<FirestoreUsuario[]> {
 }
 
 export function fsSubscreverUtilizadores(callback: (users: FirestoreUsuario[]) => void): Unsubscribe {
+  if (isPhpBackendActive()) return () => {};
   return onSnapshot(collection(db, 'usuarios'), (snapshot) => {
     const items = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as FirestoreUsuario));
     callback(items);
@@ -1044,6 +1051,7 @@ export async function fsEliminarEvento(id: string): Promise<void> {
 }
 
 export function fsSubscreverEventos(callback: (eventos: FirestoreEvento[]) => void): Unsubscribe {
+  if (isPhpBackendActive()) return () => {};
   return onSnapshot(collection(db, 'eventos'), (snapshot) => {
     const items = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as FirestoreEvento));
     callback(items);
@@ -1110,6 +1118,7 @@ export async function fsSalvarHeroSlides(slides: FirestoreHeroSlide[]): Promise<
 }
 
 export function fsSubscreverHeroSlides(callback: (slides: FirestoreHeroSlide[]) => void): Unsubscribe {
+  if (isPhpBackendActive()) return () => {};
   return onSnapshot(doc(db, 'configuracoes', 'carrossel'), (snapshot) => {
     if (snapshot.exists() && Array.isArray(snapshot.data()?.slides)) {
       callback(snapshot.data().slides);
@@ -1128,6 +1137,7 @@ export async function fsSalvarConfiguracao(chave: string, dados: any): Promise<v
 }
 
 export function fsSubscreverConfiguracao(chave: string, callback: (dados: any) => void): Unsubscribe {
+  if (isPhpBackendActive()) return () => {};
   return onSnapshot(doc(db, 'configuracoes', chave), (snapshot) => {
     if (snapshot.exists() && snapshot.data()?.dados) {
       callback(snapshot.data().dados);

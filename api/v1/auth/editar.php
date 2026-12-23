@@ -1,76 +1,102 @@
 <?php
 /**
- * EDITAR UTILIZADOR NO MYSQL
+ * EDITAR UTILIZADOR (REVOGA SESSÕES EM SUSPENSÃO OU MUDANÇA DE PERFIL)
  * POST/PUT /api/v1/auth/editar.php
  */
 
-require_once __DIR__ . '/../db.php';
 require_once __DIR__ . '/../auth_middleware.php';
 
-authenticateRequest();
-
-if (!in_array($_SERVER['REQUEST_METHOD'], ['POST', 'PUT'])) {
-    sendJsonResponse(false, 'Método não permitido', null, 405);
-}
+requireHttpMethod(['POST', 'PUT', 'PATCH']);
+$actor = authenticateRequest(true);
+requirePermission($actor, 'utilizadores', 'editar');
 
 $input = getJsonInput();
-$id    = (int)($input['id'] ?? 0);
-$nome  = trim($input['nome'] ?? '');
-$email = strtolower(trim($input['email'] ?? ''));
-$cargo = trim($input['cargo'] ?? '');
-$nivel = trim($input['nivel'] ?? '');
-$senha = trim($input['senha'] ?? '');
-$status = trim($input['status'] ?? '');
-
-if ($id <= 0 && empty($email)) {
-    sendJsonResponse(false, 'ID ou E-mail é obrigatório para identificação do utilizador', null, 400);
+$id = (int)($input['id'] ?? 0);
+if ($id <= 0) {
+    sendJsonResponse(false, 'ID do utilizador é obrigatório.', null, 400);
 }
 
 try {
     $db = getDatabaseConnection();
+    $curStmt = $db->prepare(
+        'SELECT u.*, p.codigo AS perfil_codigo, p.nivel_hierarquia
+         FROM utilizadores u
+         JOIN perfis_acesso p ON p.id = u.perfil_id
+         WHERE u.id = :id AND u.eliminado_em IS NULL
+         LIMIT 1'
+    );
+    $curStmt->execute([':id' => $id]);
+    $current = $curStmt->fetch();
+    if (!$current) {
+        sendJsonResponse(false, 'Utilizador não encontrado.', null, 404);
+    }
+
+    if ($actor['perfil_codigo'] !== 'admin_geral' && (int)$current['nivel_hierarquia'] <= (int)$actor['nivel_hierarquia']) {
+        sendJsonResponse(false, 'Sem permissão para alterar este utilizador.', null, 403);
+    }
 
     $updates = [];
-    $params  = [];
+    $params = [':id' => $id, ':actor' => $actor['id'], ':agora' => utcNow()];
+    $mustRevokeSessions = false;
+    $newEstado = $current['estado'];
 
-    if (!empty($nome)) {
-        $updates[] = "nome = :nome";
-        $params[':nome'] = $nome;
+    if (isset($input['nome']) || isset($input['nome_completo'])) {
+        $nome = trim((string)($input['nome'] ?? $input['nome_completo']));
+        if ($nome !== '') {
+            $updates[] = 'nome_completo = :nome';
+            $params[':nome'] = $nome;
+        }
     }
-    if (!empty($cargo)) {
-        $updates[] = "cargo = :cargo";
-        $params[':cargo'] = $cargo;
+    if (array_key_exists('telefone', $input)) {
+        $updates[] = 'telefone = :tel';
+        $params[':tel'] = trim((string)$input['telefone']) ?: null;
     }
-    if (!empty($nivel)) {
-        $updates[] = "nivel_acesso = :nivel";
-        $params[':nivel'] = $nivel;
+    if (array_key_exists('cargo', $input)) {
+        $updates[] = 'cargo = :cargo';
+        $params[':cargo'] = trim((string)$input['cargo']) ?: null;
     }
-    if (!empty($senha)) {
-        $updates[] = "senha_hash = :hash";
-        $params[':hash'] = password_hash($senha, PASSWORD_DEFAULT);
-    }
-    if (!empty($status)) {
-        $updates[] = "ativo = :ativo";
-        $params[':ativo'] = ($status === 'Ativa' || $status === '1') ? 1 : 0;
+    if (isset($input['estado'])) {
+        $estado = trim((string)$input['estado']);
+        if (!in_array($estado, ['pendente', 'ativo', 'suspenso', 'inativo'], true)) {
+            sendJsonResponse(false, 'Estado inválido.', null, 400);
+        }
+        $updates[] = 'estado = :estado';
+        $params[':estado'] = $estado;
+        $newEstado = $estado;
+        if ($estado !== 'ativo') {
+            $mustRevokeSessions = true;
+        }
     }
 
     if (empty($updates)) {
-        sendJsonResponse(false, 'Nenhum campo fornecido para atualização', null, 400);
+        sendJsonResponse(false, 'Nenhum campo válido fornecido para atualização.', null, 400);
     }
 
-    $sql = "UPDATE usuarios_admin SET " . implode(', ', $updates) . " ";
-    if ($id > 0) {
-        $sql .= "WHERE id = :id";
-        $params[':id'] = $id;
-    } else {
-        $sql .= "WHERE LOWER(email) = :email";
-        $params[':email'] = $email;
-    }
+    $updates[] = 'atualizado_por_id = :actor';
+    $updates[] = 'atualizado_em = :agora';
 
+    $db->beginTransaction();
+
+    $sql = 'UPDATE utilizadores SET ' . implode(', ', $updates) . ' WHERE id = :id';
     $stmt = $db->prepare($sql);
     $stmt->execute($params);
 
-    sendJsonResponse(true, 'Utilizador atualizado com sucesso no MySQL');
+    if ($newEstado !== 'ativo') {
+        $delCoord = $db->prepare('DELETE FROM instituicao_coordenador_ativo WHERE utilizador_id = :uid');
+        $delCoord->execute([':uid' => $id]);
+    }
 
-} catch (Exception $e) {
-    sendJsonResponse(false, 'Erro ao atualizar utilizador no MySQL: ' . $e->getMessage(), null, 500);
+    if ($mustRevokeSessions) {
+        revokeAllUserSessions($db, $id);
+    }
+
+    logAudit($db, $actor['id'], 'UTILIZADOR_EDITADO', 'utilizadores', 'utilizadores', $id, 'Dados do utilizador atualizados.');
+    $db->commit();
+
+    sendJsonResponse(true, 'Utilizador atualizado com sucesso.');
+} catch (Throwable $e) {
+    if (isset($db) && $db instanceof PDO && $db->inTransaction()) {
+        $db->rollBack();
+    }
+    handleApiException($e, 'Erro ao atualizar utilizador.');
 }

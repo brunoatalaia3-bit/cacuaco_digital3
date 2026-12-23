@@ -24,6 +24,7 @@ import {
 } from '../../data/municipalStore';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { db } from '../../firebase/config';
+import { isPhpBackendActive } from '../../services/phpApiClient';
 import { LISTA_DIRECOES_MUNICIPAIS, getDestinatariosPermitidosEnvio, matchesProtocolToDirecao, isMatchingDirecaoId, normalizeDirecaoId } from '../../utils/rbac';
 import { usePagination } from '../../hooks/usePagination';
 import { PaginationControls } from '../common/PaginationControls';
@@ -232,62 +233,65 @@ export const AdminComunicacoesSMS: React.FC<AdminComunicacoesSMSProps> = ({
     markAllSmsAsRead();
     loadData();
 
-    // Sincronização remota inicial com o Firestore
-    sincronizarComunicadosComFirestore().then(coms => {
-      setComunicados(coms);
-    }).catch(() => {});
+    // Sincronização remota inicial com o Firestore (apenas quando modo PHP está desativado)
+    if (!isPhpBackendActive()) {
+      sincronizarComunicadosComFirestore().then(coms => {
+        setComunicados(coms);
+      }).catch(() => {});
 
-    sincronizarProtocolosComFirestore().then(prots => {
-      setCitizenProtocols(prots);
-    }).catch(() => {});
+      sincronizarProtocolosComFirestore().then(prots => {
+        setCitizenProtocols(prots);
+      }).catch(() => {});
+    }
 
-    // Escuta em tempo real do Cloud Firestore: comunicados e SMS
+    // Escuta em tempo real do Cloud Firestore (desativada quando backend PHP está ativo)
     let unsubComunicados = () => {};
-    try {
-      unsubComunicados = onSnapshot(collection(db, 'comunicados_institucionais'), (snapshot) => {
-        if (snapshot.empty) {
-          setComunicados([]);
-          saveStoredComunicadosInstitucionais([]);
-        } else {
-          const list = snapshot.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data() } as ComunicadoInstitucional));
-          setComunicados(list);
-          saveStoredComunicadosInstitucionais(list);
-        }
-      }, (err) => console.warn('Erro ao escutar comunicados em tempo real:', err));
-    } catch {}
-
-    // Escuta em tempo real do Cloud Firestore: protocolos
     let unsubProtocolos = () => {};
-    try {
-      unsubProtocolos = onSnapshot(collection(db, 'protocolos'), (snapshot) => {
-        if (snapshot.empty) {
-          setCitizenProtocols([]);
-          saveStoredProtocols([]);
-        } else {
-          const localMap = new Map(getStoredProtocols().map(lp => [getProtocolDeduplicationKey(lp), lp]));
-          const rawList = snapshot.docs.map(docSnap => {
-            const data = docSnap.data() as any;
-            const protCode = data.protocolo || docSnap.id;
-            const localMatch = localMap.get(getProtocolDeduplicationKey({ id: docSnap.id, protocolo: protCode }));
-            return {
-              ...localMatch,
-              ...data,
-              id: docSnap.id,
-              protocolo: protCode,
-              anexos: (Array.isArray(data.anexos) && data.anexos.length > 0) ? data.anexos : (localMatch?.anexos || []),
-              documentoAnexo: data.documentoAnexo || localMatch?.documentoAnexo,
-              fichaOficialPdf: data.fichaOficialPdf || localMatch?.fichaOficialPdf,
-              documentoPdf: data.documentoPdf || localMatch?.documentoPdf,
-              fotoUrl: data.fotoUrl || localMatch?.fotoUrl,
-              dadosCriacaoEntidade: data.dadosCriacaoEntidade || localMatch?.dadosCriacaoEntidade
-            } as CitizenProtocol;
-          });
-          const list = deduplicateProtocols(rawList);
-          setCitizenProtocols(list);
-          saveStoredProtocols(list);
-        }
-      }, (err) => console.warn('Erro ao escutar protocolos em tempo real:', err));
-    } catch {}
+    if (!isPhpBackendActive()) {
+      try {
+        unsubComunicados = onSnapshot(collection(db, 'comunicados_institucionais'), (snapshot) => {
+          if (snapshot.empty) {
+            setComunicados([]);
+            saveStoredComunicadosInstitucionais([]);
+          } else {
+            const list = snapshot.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data() } as ComunicadoInstitucional));
+            setComunicados(list);
+            saveStoredComunicadosInstitucionais(list);
+          }
+        }, (err) => console.warn('Erro ao escutar comunicados em tempo real:', err));
+      } catch {}
+
+      try {
+        unsubProtocolos = onSnapshot(collection(db, 'protocolos'), (snapshot) => {
+          if (snapshot.empty) {
+            setCitizenProtocols([]);
+            saveStoredProtocols([]);
+          } else {
+            const localMap = new Map(getStoredProtocols().map(lp => [getProtocolDeduplicationKey(lp), lp]));
+            const rawList = snapshot.docs.map(docSnap => {
+              const data = docSnap.data() as any;
+              const protCode = data.protocolo || docSnap.id;
+              const localMatch = localMap.get(getProtocolDeduplicationKey({ id: docSnap.id, protocolo: protCode }));
+              return {
+                ...localMatch,
+                ...data,
+                id: docSnap.id,
+                protocolo: protCode,
+                anexos: (Array.isArray(data.anexos) && data.anexos.length > 0) ? data.anexos : (localMatch?.anexos || []),
+                documentoAnexo: data.documentoAnexo || localMatch?.documentoAnexo,
+                fichaOficialPdf: data.fichaOficialPdf || localMatch?.fichaOficialPdf,
+                documentoPdf: data.documentoPdf || localMatch?.documentoPdf,
+                fotoUrl: data.fotoUrl || localMatch?.fotoUrl,
+                dadosCriacaoEntidade: data.dadosCriacaoEntidade || localMatch?.dadosCriacaoEntidade
+              } as CitizenProtocol;
+            });
+            const list = deduplicateProtocols(rawList);
+            setCitizenProtocols(list);
+            saveStoredProtocols(list);
+          }
+        }, (err) => console.warn('Erro ao escutar protocolos em tempo real:', err));
+      } catch {}
+    }
 
     window.addEventListener('cacuaco_comunicados_changed', loadData);
     window.addEventListener('municipal_protocols_changed', loadData);

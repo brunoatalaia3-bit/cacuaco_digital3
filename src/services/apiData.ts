@@ -70,6 +70,7 @@ import {
   FirestoreNoticia,
   FirestoreUsuario
 } from './firestoreService';
+import { isPhpBackendActive, phpRequest } from './phpApiClient';
 
 const KEY_INSTITUICOES = 'cacuaco_instituicoes_unificadas_v2';
 const KEY_SCHOOLS = 'cacuaco_schools_data_prod_v1';
@@ -120,6 +121,62 @@ export function initializeRealtimeDataSync(): () => void {
     return () => {};
   }
   state.initialized = true;
+
+  // Modo PHP/MySQL v2: não abre listeners Firestore; carrega dados da API REST PHP
+  if (isPhpBackendActive()) {
+    const syncFromPhp = async () => {
+      try {
+        const [instRes, newsRes] = await Promise.allSettled([
+          phpRequest<any[]>('instituicoes/listar.php', { skipAuth: false }),
+          phpRequest<any[]>('noticias/listar.php', { skipAuth: false })
+        ]);
+        if (instRes.status === 'fulfilled' && Array.isArray(instRes.value?.data)) {
+          const docs = instRes.value.data.map((i: any) => ({
+            ...i,
+            id: String(i.id),
+            categoria: i.categoria_codigo || i.categoria || 'escola',
+            area_setorial: i.direcao_nome || i.area_setorial || '',
+            localizacao: {
+              distrito: i.distrito_nome || i.distrito || 'Sede',
+              bairro: i.bairro_nome || i.bairro || 'Vila Sede',
+              rua: i.endereco || i.rua || ''
+            }
+          })) as InstituicaoMunicipal[];
+          state.instituicoes = docs;
+          state.escolas = docs.filter(i => i.categoria === 'escola' || (i.area_setorial || '').toLowerCase().includes('educa')).map(normalizeEscola);
+          state.healthFacilities = docs.filter(i => ['hospital', 'centro_saude', 'posto_saude'].includes(i.categoria) || (i.area_setorial || '').toLowerCase().includes('saúd')).map(normalizeHealthFacility);
+          window.dispatchEvent(new Event('municipal_instituicoes_changed'));
+          window.dispatchEvent(new Event('municipal_schools_changed'));
+          window.dispatchEvent(new Event('municipal_health_changed'));
+        }
+        if (newsRes.status === 'fulfilled' && Array.isArray(newsRes.value?.data)) {
+          state.noticias = newsRes.value.data.map((n: any) => ({
+            id: String(n.id),
+            title: n.titulo || n.title || 'Notícia Oficial',
+            summary: n.resumo || n.summary || '',
+            content: n.conteudo || n.content || '',
+            category: n.categoria || n.category || 'Institucional',
+            image: n.imagem_url || n.imagem || '/adm_fernando_joao_1783077231745.webp',
+            imageUrl: n.imagem_url || n.imagem || '',
+            date: n.data_publicacao || n.criado_em || new Date().toISOString().split('T')[0],
+            featured: Boolean(n.destaque),
+            author: n.autor_nome || 'Gabinete de Comunicação Social e Imprensa',
+            status: n.estado === 'publicado' ? 'Publicado' : (n.estado || 'Rascunho'),
+            views: Number(n.visualizacoes) || 0
+          })) as ExtendedNewsItem[];
+          window.dispatchEvent(new Event('municipal_news_changed'));
+        }
+        window.dispatchEvent(new Event('municipal_statistics_changed'));
+        notifySubscribers();
+      } catch (err) {
+        console.warn('Falha ao sincronizar estado inicial via API PHP:', err);
+      }
+    };
+    void syncFromPhp();
+    return () => {
+      state.initialized = false;
+    };
+  }
 
   // 1. Subscrição em Tempo Real: Instituições (Escolas, Hospitais, Mercados, etc.)
   try {
